@@ -7,9 +7,11 @@ from typing import Any
 
 from app.features.volume_report.extraction.continuation import continuation_grid
 from app.features.volume_report.extraction.evm_parser import ParsedEvm, parse_evm_sheet
+from app.features.volume_report.extraction.expense import ParsedExpense, parse_expense_sheet
 from app.features.volume_report.extraction.income_totals import IncomeTotals, detect_basis, parse_income_totals
 
 from app.features.volume_report.extraction.income_parser import ParsedSheet, parse_income_sheet
+from app.features.volume_report.extraction.line_prices import ParsedLinePrices, parse_line_prices
 from app.features.volume_report.extraction.normalize import Lexicon
 from app.features.volume_report.extraction.pv_plan import ParsedPvPlan, parse_pv_plan
 from app.features.volume_report.extraction.period_range import PeriodRange, find_period_range
@@ -27,6 +29,9 @@ class FileExtraction:
     suggested_company: str | None = None
     title_period: PeriodRange | None = None  # the period most of the sheet titles name (a forecast file's own period), if any
     warnings: list[dict[str, Any]] = field(default_factory=list)
+    # Opt-in analytics passes (settings.vr_analytics_enabled): never filled by the default quantity pipeline.
+    expenses: list[ParsedExpense] = field(default_factory=list)
+    line_prices: list[ParsedLinePrices] = field(default_factory=list)
 
 
 def _log_entry(probe: SheetProbe, parsed: ParsedSheet | None) -> dict[str, Any]:
@@ -66,9 +71,11 @@ def extract_file(
     pv_only: bool = False,
     evm_only: bool = False,
     file_name: str | None = None,
+    with_analytics: bool = False,
 ) -> FileExtraction:
     """Blocking (file I/O): run in a worker/thread. `file_name` is the name the user gave the file: the stored path is `<uuid>.<ext>`,
-    so without it a "پیش بینی" in the file name (the only hint of some forecasts) would never be seen."""
+    so without it a "پیش بینی" in the file name (the only hint of some forecasts) would never be seen.
+    `with_analytics` turns on the opt-in expense / unit-price passes; off = exactly the pre-analytics behaviour."""
     display_name = file_name or os.path.basename(path)
     result = FileExtraction()
     last_income: ParsedSheet | None = None
@@ -109,6 +116,28 @@ def extract_file(
                 if totals is not None:
                     totals_basis = "planned" if force_planned else detect_basis(sheet.name, sheet.rows(), display_name, period_label)
                     result.income_totals.append((sheet.name, totals_basis, totals))
+            if with_analytics and not sheet.is_hidden and not pv_only and not force_planned and probe.kind in ("expense", "other"):
+                # Opt-in weekly cost sheets ("گزارش هزینه پروژه …"). A misspelled «هرینه …» name classifies as
+                # "other", so content is the real test; a None here keeps the old sheet_log entry untouched.
+                try:
+                    expense = parse_expense_sheet(sheet.name, sheet.rows())
+                except Exception:  # noqa: BLE001 - an unreadable expense sheet is a warning, never a failed report
+                    expense = None
+                    result.warnings.append({"code": "expense_parse_failed", "sheet": sheet.name})
+                if expense is not None and (expense.sections or expense.totals):
+                    result.expenses.append(expense)
+                    result.warnings.extend({**w, "sheet": sheet.name} for w in expense.warnings)
+                    result.sheet_log.append({
+                        "sheet": probe.sheet, "visibility": probe.visibility, "kind": "expense", "used": True, "reason": None,
+                        "site_name": expense.site_name,
+                        "machines": len(next((s.machines for s in expense.sections if s.kind == "machine"), [])),
+                        "sections": [s.kind for s in expense.sections],
+                        "cost_month": str(expense.totals.get("month")) if expense.totals.get("month") is not None else None,
+                    })
+                    continue
+                if expense is not None:
+                    # Detected but unreadable: keep the ordinary unused entry, record why.
+                    result.warnings.extend({**w, "sheet": sheet.name} for w in expense.warnings)
             if not sheet.is_hidden and probe.kind == "other" and _unreadable(sheet.rows()):
                 # Broken font encoding: the PDF holds control characters instead of letters, nothing can be read from it.
                 if not any(w.get("code") == "unreadable_pdf_font" for w in result.warnings):
@@ -132,6 +161,15 @@ def extract_file(
                     continuation = True
             if parsed is not None and parsed.status == "ok" and not continuation:
                 last_income = parsed
+            if with_analytics and parsed is not None and parsed.status == "ok" and not continuation:
+                # Unit prices of the coefficient layout, keyed to the same (sheet, row_no) the quantities used.
+                # Reading them again from the raw rows keeps the quantity pass completely untouched.
+                try:
+                    prices = parse_line_prices(sheet.name, sheet.rows())
+                except Exception:  # noqa: BLE001 - prices are enrichment, they must not break the quantity pass
+                    prices = None
+                if prices is not None:
+                    result.line_prices.append(prices)
             if parsed is not None and probe.kind == "planned" and parsed.status != "ok":
                 # A forecast sheet we cannot read is never worth a layout question: the actuals do not depend on it.
                 entry = _log_entry(probe, parsed)

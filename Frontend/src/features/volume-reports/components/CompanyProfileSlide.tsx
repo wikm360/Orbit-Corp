@@ -1,8 +1,8 @@
 "use client";
 
 import { formatBillionRial, formatRatio } from "../lib/format";
-import { toFa } from "../lib/jalali";
-import type { EvmCompany, EvmFigures } from "../types";
+import { formatWeekLabel, toFa } from "../lib/jalali";
+import type { EvmCompany, EvmFigures, EvmHistoryPoint } from "../types";
 
 /** Per-company page of the management presentation, built on the company TOTAL only (so the layout never depends on how many
  *  projects the company has): figure tiles, SPI / CPI dials, PV · EV · ev · AC columns, an SPI×CPI map where every project is
@@ -24,22 +24,6 @@ const num = (value: string | null | undefined): number | null => {
 };
 
 const toneColor = (value: number | null): string => (value === null ? "#cbd5e1" : value >= 1 ? GOOD : value >= 0.9 ? WATCH : BAD);
-
-/** Whole-rial difference a − b as a decimal string (integer arithmetic, no floats); null when an operand is missing. */
-function diffRial(a: string | null, b: string | null): string | null {
-  if (a === null || b === null) return null;
-  const left = /^(-?)(\d+)/.exec(a.trim());
-  const right = /^(-?)(\d+)/.exec(b.trim());
-  if (!left || !right) return null;
-  const signed = (m: RegExpExecArray) => (m[1] ? -BigInt(m[2]!) : BigInt(m[2]!));
-  return (signed(left) - signed(right)).toString();
-}
-
-function signedBillion(value: string | null): string {
-  if (value === null) return "—";
-  const text = formatBillionRial(value);
-  return value.startsWith("-") || text === "—" || /^[۰٫]+$/.test(text) ? text : `+${text}`;
-}
 
 function Card({ title, note, children, className = "" }: { title: string; note?: string; children: React.ReactNode; className?: string }) {
   return (
@@ -164,30 +148,145 @@ function RatioMap({ company }: { company: EvmCompany }) {
   );
 }
 
-// ---- reading ------------------------------------------------------------------------------------------------------
+// ---- EV trend bar chart ---------------------------------------------------------------------------------------------
 
-function verdict(spi: number | null, cpi: number | null): { title: string; text: string; color: string } | null {
-  if (spi === null && cpi === null) return null;
-  const ahead = spi !== null && spi >= 0.95;
-  const cheap = cpi !== null && cpi >= 0.95;
-  if (spi !== null && cpi !== null) {
-    if (ahead && cheap) return { title: "عملکرد مطلوب", text: "پیشرفت مطابق برنامه و هزینه‌ها در محدوده‌ی کارکرد است.", color: GOOD };
-    if (ahead) return { title: "پیشرفت خوب، هزینه‌ی بالا", text: "برنامه‌ی زمانی رعایت شده، اما هزینه‌ی واقعی از کارکرد بیشتر است.", color: WATCH };
-    if (cheap) return { title: "هزینه تحت کنترل، پیشرفت کند", text: "هزینه‌ها مهار شده، اما کارکرد از برنامه عقب است.", color: WATCH };
-    return { title: "نیازمند توجه", text: "کارکرد از برنامه عقب است و هزینه‌ی واقعی از کارکرد بیشتر شده است.", color: BAD };
+function formatPeriodShort(p: EvmHistoryPoint): string {
+  if (p.period_label) {
+    const stripped = p.period_label.replace(/\s*[۱-۴1-4][۰-۹0-9]{3}\b/g, "").trim();
+    if (stripped) return stripped;
   }
-  return cpi !== null
-    ? { title: cheap ? "هزینه تحت کنترل" : "فشار هزینه", text: "برنامه‌ی زمانی در فایل ثبت نشده؛ فقط شاخص هزینه قابل ارزیابی است.", color: cheap ? GOOD : BAD }
-    : { title: ahead ? "مطابق برنامه" : "عقب از برنامه", text: "هزینه‌ی واقعی در فایل ثبت نشده؛ فقط شاخص زمانی قابل ارزیابی است.", color: ahead ? GOOD : BAD };
+  if (p.period_start) {
+    return formatWeekLabel(p.period_start);
+  }
+  return "دوره";
 }
 
-function Deviation({ label, value }: { label: string; value: string | null }) {
-  const color = value === null ? MUTED : value.startsWith("-") ? BAD : GOOD;
+function EvTrendChart({ points }: { points: EvmHistoryPoint[] }) {
+  const max = Math.max(1, ...points.map((p) => num(p.ev) ?? 0));
+  const count = Math.max(1, points.length);
+
+  const W = 1100;
+  const H = 140;
+  const base = 88;
+  const top = 22;
+  const slot = W / count;
+  const bw = Math.min(84, Math.max(40, slot * 0.44));
+
   return (
-    <div className="px-7">
-      <p className="text-[13px] text-slate-500">{label}</p>
-      <p className="text-[28px] font-black tabular-nums leading-tight" style={{ color }} dir="ltr">{signedBillion(value)}</p>
-    </div>
+    <svg
+      viewBox={`0 0 ${W} ${H}`}
+      className="min-h-0 w-full flex-1"
+      style={{ direction: "ltr" }}
+      role="img"
+      aria-label="روند ارزش کسب‌شده (EV)"
+    >
+      {[0.5, 1].map((g) => (
+        <line
+          key={g}
+          x1={16}
+          x2={W - 16}
+          y1={base - (base - top) * g}
+          y2={base - (base - top) * g}
+          stroke="#efede6"
+          strokeWidth={1}
+          strokeDasharray="4 4"
+        />
+      ))}
+      <line x1={16} x2={W - 16} y1={base} y2={base} stroke="#dcd8cb" strokeWidth={1.5} />
+
+      {points.map((p, i) => {
+        const v = num(p.ev);
+        const h = v !== null && v > 0 ? Math.max(6, (v / max) * (base - top)) : 0;
+        const cx = slot * i + slot / 2;
+        const x = cx - bw / 2;
+        const isCurrent = Boolean(p.is_current);
+
+        const barColor = isCurrent ? NAVY : "#525887";
+        const label = formatPeriodShort(p);
+        const highlightW = Math.min(slot - 16, 200);
+
+        return (
+          <g key={p.report_id || i}>
+            {isCurrent && (
+              <rect
+                x={cx - highlightW / 2}
+                y={6}
+                width={highlightW}
+                height={H - 12}
+                rx={12}
+                fill={GOLD}
+                fillOpacity={0.09}
+                stroke={GOLD}
+                strokeWidth={1.2}
+                strokeDasharray="4 4"
+              />
+            )}
+
+            {v !== null && v > 0 ? (
+              <rect
+                x={x}
+                y={base - h}
+                width={bw}
+                height={h}
+                rx={7}
+                fill={barColor}
+              />
+            ) : (
+              <circle cx={cx} cy={base - 4} r={3.5} fill="#cbd5e1" />
+            )}
+
+            {isCurrent && v !== null && v > 0 && (
+              <rect
+                x={x}
+                y={base - h}
+                width={bw}
+                height={4}
+                rx={2}
+                fill={GOLD}
+              />
+            )}
+
+            <text
+              x={cx}
+              y={(v === null || v <= 0 ? base : base - h) - 8}
+              textAnchor="middle"
+              fontSize={isCurrent ? 20 : 17}
+              fontWeight={900}
+              fill={isCurrent ? NAVY : "#334155"}
+            >
+              {v !== null && v > 0 ? formatBillionRial(p.ev) : "—"}
+            </text>
+
+            <text
+              x={cx}
+              y={isCurrent ? base + 19 : base + 24}
+              textAnchor="middle"
+              fontSize={isCurrent ? 13.5 : 13}
+              fontWeight={isCurrent ? 900 : 600}
+              fill={isCurrent ? NAVY : MUTED}
+            >
+              {label}
+            </text>
+
+            {isCurrent && (
+              <g transform={`translate(${cx - 30}, ${base + 25})`}>
+                <rect width={60} height={18} rx={9} fill={GOLD} />
+                <text
+                  x={30}
+                  y={13}
+                  textAnchor="middle"
+                  fontSize={10.5}
+                  fontWeight={900}
+                  fill={NAVY}
+                >
+                  هفته جاری
+                </text>
+              </g>
+            )}
+          </g>
+        );
+      })}
+    </svg>
   );
 }
 
@@ -202,9 +301,18 @@ export function CompanyProfileBody({ evm }: { evm: EvmCompany | null }) {
     );
   }
   const t = evm.total;
-  const read = verdict(num(t.spi), num(t.cpi));
-  const sv = diffRial(t.ev, t.pv);
-  const cv = diffRial(t.ev_net, t.ac);
+  const currentEv = t.ev ?? evm.reported_total?.ev ?? null;
+  const history = evm.ev_history && evm.ev_history.length > 0
+    ? evm.ev_history
+    : [{
+        report_id: "current",
+        period_label: "دوره جاری",
+        period_start: "",
+        period_end: "",
+        ev: currentEv,
+        is_current: true,
+      }];
+
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
       <div className="grid min-h-0 flex-1 gap-4" style={{ gridTemplateColumns: "340px 1fr 1fr" }}>
@@ -222,16 +330,9 @@ export function CompanyProfileBody({ evm }: { evm: EvmCompany | null }) {
         </Card>
       </div>
 
-      <div className="flex shrink-0 items-center rounded-2xl border border-[#252850]/10 bg-white px-6 py-3.5 shadow-sm" style={{ borderInlineStart: `6px solid ${read?.color ?? "#cbd5e1"}` }}>
-        <div className="min-w-0 flex-1">
-          <p className="text-[21px] font-black" style={{ color: read?.color ?? NAVY }}>{read?.title ?? "خوانش مدیریتی"}</p>
-          <p className="mt-0.5 text-[14px] leading-relaxed text-slate-600">{read?.text ?? "داده‌ی کافی برای ارزیابی در فایل ثبت نشده است."}</p>
-        </div>
-        <div className="flex shrink-0 divide-x divide-slate-200 divide-x-reverse">
-          <Deviation label="انحراف زمانی (EV − PV)" value={sv} />
-          <Deviation label="انحراف هزینه (ev − AC)" value={cv} />
-        </div>
-      </div>
+      <Card title="روند ارزش کسب‌شده (EV)" note="میلیارد ریال" className="h-[195px] shrink-0">
+        <EvTrendChart points={history} />
+      </Card>
     </div>
   );
 }

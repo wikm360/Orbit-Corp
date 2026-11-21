@@ -209,10 +209,20 @@ export interface EvmTotal extends EvmFigures { projects: number }
 export interface EvmIncome {
   sheets: number; statement_base: string | null; statement_coef: string | null; adjustment: string | null; income_total: string | null; cumulative: string | null;
 }
+export interface EvmHistoryPoint {
+  report_id: string;
+  period_label: string;
+  period_start: string;
+  period_end: string;
+  ev: string | null;
+  is_current?: boolean;
+}
+
 export interface EvmCompany {
   company_id: string; company: string; projects: EvmProject[]; total: EvmTotal; income: EvmIncome | null;
   /** The "جمع" row the file itself printed (only when exactly one file of the company has it). */
   reported_total: (EvmFigures & { projects: number; project: string | null }) | null;
+  ev_history?: EvmHistoryPoint[];
 }
 export interface EvmBasis { companies: EvmCompany[]; holding: EvmTotal | null }
 export type PvMode = "auto" | "manual";

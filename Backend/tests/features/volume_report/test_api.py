@@ -508,6 +508,8 @@ async def test_evm_is_read_per_project_company_and_holding_without_any_forecast_
     assert Decimal(a["total"]["ev"]) == 100 * B and a["total"]["cpi"] == "0.94" and a["total"]["spi"] == "0.67"  # ratios of sums
     assert a["reported_total"]["spi"] == "0.67"
     assert Decimal(data["actual"]["holding"]["ev"]) == 110 * B and Decimal(data["actual"]["holding"]["ac"]) == 84 * B
+    assert len(a["ev_history"]) == 1 and a["ev_history"][0]["is_current"] is True
+    assert Decimal(a["ev_history"][0]["ev"]) == 100 * B
     # re-running replaces (never duplicates) the rows; a non-member is refused
     assert (await client.post(f"{API}/{rid}/run", headers=leader)).status_code == 202
     await pipeline.run_report(uuid.UUID(rid))
@@ -515,6 +517,26 @@ async def test_evm_is_read_per_project_company_and_holding_without_any_forecast_
     assert sum(len(c["projects"]) for c in again["actual"]["companies"]) == 3
     outsider, _ = await _register(client, "evm-outsider@example.com")
     assert (await client.get(f"{API}/{rid}/evm", headers=outsider)).status_code == 403
+
+
+async def test_evm_history_per_company_across_multiple_reports(client, tmp_path):
+    _, leader, leader_id, project_id, _ = await _world(client, "evm-history")
+    alef = await _company(client, leader, "شرکت الف")
+    doc1 = await _evm_document(tmp_path, project_id, leader_id, [[1, "پروژه الف", 1_000 * B, 100e9, 100e9, 80e9, 60e9, 50e9, 1.2, 0.8]])
+    doc2 = await _evm_document(tmp_path, project_id, leader_id, [[1, "پروژه الف", 1_000 * B, 100e9, 100e9, 120e9, 90e9, 50e9, 1.2, 1.2]])
+    rid1 = await _evm_report(client, leader, project_id, [{"document_id": doc1, "company_id": alef}], "2026-11-02", "2026-11-08")
+    rid2 = await _evm_report(client, leader, project_id, [{"document_id": doc2, "company_id": alef}], "2026-11-09", "2026-11-15")
+
+    data = await _evm(client, leader, rid2)
+    a, _ = _project(data, "شرکت الف", "پروژه الف")
+    assert len(a["ev_history"]) == 2
+    assert a["ev_history"][0]["report_id"] == rid1
+    assert Decimal(a["ev_history"][0]["ev"]) == 80 * B
+    assert a["ev_history"][0]["is_current"] is False
+
+    assert a["ev_history"][1]["report_id"] == rid2
+    assert Decimal(a["ev_history"][1]["ev"]) == 120 * B
+    assert a["ev_history"][1]["is_current"] is True
 
 
 async def test_pv_comes_from_the_forecast_of_the_same_period_and_never_from_the_next_one(client, tmp_path):

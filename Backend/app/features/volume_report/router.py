@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.dependencies import UserContext, get_current_user_context
 from app.core.exceptions import BadRequestError, ConflictError, NotFoundError
@@ -398,6 +399,24 @@ async def previous_actuals(group_by: str = Query("holding", pattern="^(holding|c
 async def evm(report: Report = Depends(get_report_for_member), db: AsyncSession = Depends(get_db)):
     """PV / EV / AC / CPI / SPI per project and per company, read from the EVM summary page of each file (actual + planned)."""
     return await service.get_evm(db, report)
+
+
+@router.get("/{report_id}/analytics")
+async def report_analytics(report: Report = Depends(get_report_for_member), db: AsyncSession = Depends(get_db)):
+    """فاز ۱ (opt-in `VR_ANALYTICS_ENABLED`): achievement + plan anomalies, the weekly EVM series of this project,
+    per-company trust score, and weekly cost summaries. Read-only over stored data; 404 while the flag is off."""
+    if not get_settings().vr_analytics_enabled:
+        raise NotFoundError("Analytics is disabled")
+    return await service.get_analytics(db, report)
+
+
+@router.get("/{report_id}/expenses")
+async def report_expenses(report: Report = Depends(get_report_for_member), db: AsyncSession = Depends(get_db)):
+    """فاز ۱ (opt-in `VR_ANALYTICS_ENABLED`): the weekly expense sheets ("گزارش هزینه پروژه") of this report's files.
+    404 while the flag is off."""
+    if not get_settings().vr_analytics_enabled:
+        raise NotFoundError("Analytics is disabled")
+    return await service.get_expenses(db, report)
 
 
 @router.post("/{report_id}/evm/reparse")

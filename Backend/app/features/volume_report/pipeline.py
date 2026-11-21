@@ -65,7 +65,7 @@ async def _parse_files(db: AsyncSession, report: Report, lexicon, overrides: dic
             if document is None or document.project_id != report.project_id:
                 raise ValueError("Source document is no longer available")
             path = service.resolve_document_path(document)
-            extraction = await asyncio.to_thread(extract_file, path, lexicon, report.period_label, overrides.get(rfile.id), rfile.kind == "monthly_plan" or rfile.forecast_for != "auto", rfile.kind == "monthly_pv", file_name=rfile.filename)
+            extraction = await asyncio.to_thread(extract_file, path, lexicon, report.period_label, overrides.get(rfile.id), rfile.kind == "monthly_plan" or rfile.forecast_for != "auto", rfile.kind == "monthly_pv", file_name=rfile.filename, with_analytics=get_settings().vr_analytics_enabled)
         except Exception as exc:
             logger.warning("Volume report %s: file %s failed: %s", report.id, rfile.filename, exc)
             rfile.status = FileStatus.FAILED
@@ -99,6 +99,14 @@ async def _parse_files(db: AsyncSession, report: Report, lexicon, overrides: dic
                 ))
         rfile.status = FileStatus.PARSED
         parsed_ok += 1
+        if get_settings().vr_analytics_enabled:
+            # Opt-in pass: must never affect the quantities/review above — any failure is a warning on the file.
+            try:
+                await service.store_analytics_extraction(db, report, rfile, extraction)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Volume report %s: analytics pass failed for %s: %s", report.id, rfile.filename, exc)
+                rfile.warnings.append({"code": "analytics_store_failed"})
+                await activity.log_activity(db, report.id, "parse", f"خواندن هزینه/قیمت فایل «{rfile.filename}» ناموفق بود", kind="warn", commit=False)
         await db.flush()
     return parsed_ok
 

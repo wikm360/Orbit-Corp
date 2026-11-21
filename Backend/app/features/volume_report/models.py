@@ -619,3 +619,53 @@ class Setting(Base):
 
     key: Mapped[str] = mapped_column(String(64), primary_key=True)
     value: Mapped[dict | int | str | list] = mapped_column(JSONB, nullable=False)
+
+
+class ExpenseRow(Base):
+    """One row of a weekly expense sheet ("گزارش هزینه پروژه"): a machine, a subcontractor, a material/consumable/
+    running-cost line, the labor line, or a total (name IS NULL). Opt-in (`vr_analytics_enabled`): failures are
+    warnings on the file, never a failed report. Rial amounts; never shown to the LLM."""
+
+    __tablename__ = "vr_expense_rows"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    report_file_id: Mapped[uuid.UUID] = _fk("vr_report_files", "CASCADE", index=True)
+    sheet_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    row_no: Mapped[int] = mapped_column(Integer, nullable=False)
+    # machine | subcontractor | material | consumable | running | labor | total
+    section: Mapped[str] = mapped_column(String(20), nullable=False)
+    # None on section-total rows (name IS NULL marks a "جمع (ریال)" line, so summaries never double count).
+    name: Mapped[str | None] = mapped_column(Text, nullable=True)
+    code: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    statuses: Mapped[dict] = mapped_column(JSONB, default=dict, nullable=False)  # active/ready/broken/no_driver/no_fuel
+    hours: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    unit_rate: Mapped[Decimal | None] = mapped_column(Numeric(24, 2), nullable=True)
+    quantity: Mapped[Decimal | None] = mapped_column(Numeric(20, 4), nullable=True)
+    cost: Mapped[Decimal | None] = mapped_column(Numeric(24, 2), nullable=True)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # "month" | "project_to_date" | "year_to_date" — set only on section == "total" rows.
+    cost_kind: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    headcount: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+    # The site its title names, matched against the company's existing sites (lookup only: never creates one).
+    site_id: Mapped[uuid.UUID | None] = _fk("vr_sites", "SET NULL", nullable=True)
+    created_at: Mapped[datetime] = _now()
+
+
+class LinePrice(Base):
+    """Unit price / totals of one income-sheet row in the coefficient layout («قیمت واحد» + ضرایب), keyed like
+    `vr_lines` (report_file, sheet, row_no) but written by a separate opt-in pass, so prices can never alter what
+    the quantities say. Money is read by code and stays out of every prompt."""
+
+    __tablename__ = "vr_line_prices"
+    __table_args__ = (UniqueConstraint("report_file_id", "sheet_name", "row_no", name="uq_vr_line_prices_row"),)
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    report_file_id: Mapped[uuid.UUID] = _fk("vr_report_files", "CASCADE", index=True)
+    sheet_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    row_no: Mapped[int] = mapped_column(Integer, nullable=False)
+    # quantity | lump ("مقطوع": the price column holds the lump sum)
+    kind: Mapped[str] = mapped_column(String(10), nullable=False, default="quantity", server_default="quantity")
+    unit_price: Mapped[Decimal | None] = mapped_column(Numeric(24, 2), nullable=True)
+    base_total: Mapped[Decimal | None] = mapped_column(Numeric(24, 2), nullable=True)
+    adjusted_total: Mapped[Decimal | None] = mapped_column(Numeric(24, 2), nullable=True)
+    created_at: Mapped[datetime] = _now()

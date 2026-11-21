@@ -24,7 +24,7 @@ from app.features.volume_report import compute, jalali, memory
 from app.features.volume_report.extraction.normalize import Lexicon, LexiconEntry as LexEntry, normalize_text
 from app.features.volume_report.extraction.period_range import find_period_range, resolve_period
 from app.features.volume_report.models import (
-    Classification, ClassificationSource, Company, Conversion, Decision, EvmRow, FileStatus, EvmExclusion, IncomeTotal, ItemRule, PvPlanRow, PvOverride, DecisionSource, Disposition, Effect,
+    Classification, ClassificationSource, Company, Conversion, Decision, EvmRow, ExpenseRow, FileStatus, EvmExclusion, IncomeTotal, ItemRule, LinePrice, PvPlanRow, PvOverride, DecisionSource, Disposition, Effect,
     Dimension, ExcludeReason, Item, Line, LexiconKind, LineResult, Question, QuestionStatus, Report, ReportFile, ReportStatus, Result,
     ResultScope, Role, Site, SiteKind, Snapshot, LexiconEntry,
 )
@@ -985,6 +985,62 @@ async def store_evm_extraction(db: AsyncSession, report: Report, rfile: ReportFi
         await activity.log_activity(db, report.id, "parse", f"فایل «{rfile.filename}»: {n} ردیف EVM (PV/EV/AC/CPI/SPI) خوانده شد", kind="success", commit=False)
 
 
+async def store_analytics_extraction(db: AsyncSession, report: Report, rfile: ReportFile, extraction) -> None:
+    """Opt-in (`vr_analytics_enabled`): replaces the expense rows and line prices of one file. Runs after the income
+    lines are stored, so an expense sheet's site is matched against sites that already exist — lookup only, it never
+    creates a site (a stale/foreign title must not grow the site list)."""
+    from app.features.volume_report.extraction.normalize import site_key
+
+    await db.execute(delete(ExpenseRow).where(ExpenseRow.report_file_id == rfile.id))
+    await db.execute(delete(LinePrice).where(LinePrice.report_file_id == rfile.id))
+    sites: dict[str, uuid.UUID] = {}
+    if extraction.expenses:
+        for site in (await db.execute(select(Site).where(Site.company_id == rfile.company_id))).scalars():
+            sites[site_key(site.name_norm)] = site.id
+    for expense in getattr(extraction, "expenses", []):
+        site_id = sites.get(site_key(expense.site_name_norm)) if expense.site_name_norm else None
+        for section in expense.sections:
+            for machine in section.machines:
+                db.add(ExpenseRow(
+                    report_file_id=rfile.id, sheet_name=expense.sheet_name, row_no=machine.row_no, section="machine",
+                    name=machine.name, code=machine.code,
+                    statuses={k: float(v) for k, v in machine.statuses.items() if v is not None},
+                    hours=machine.hours, unit_rate=machine.unit_rate, cost=machine.cost, description=machine.description,
+                    site_id=site_id,
+                ))
+            if section.kind != "machine":
+                for item in section.items:
+                    db.add(ExpenseRow(
+                        report_file_id=rfile.id, sheet_name=expense.sheet_name, row_no=item.row_no, section=section.kind,
+                        name=item.description, quantity=item.quantity, unit_rate=item.unit_price, cost=item.cost,
+                        site_id=site_id,
+                    ))
+            if section.total is not None:
+                db.add(ExpenseRow(
+                    report_file_id=rfile.id, sheet_name=expense.sheet_name, row_no=0, section=section.kind,
+                    name=None, cost=section.total, site_id=site_id,
+                ))
+        if expense.labor_headcount is not None or expense.labor_cost is not None:
+            db.add(ExpenseRow(
+                report_file_id=rfile.id, sheet_name=expense.sheet_name, row_no=0, section="labor",
+                name=None, cost=expense.labor_cost, headcount=expense.labor_headcount, site_id=site_id,
+            ))
+        for kind, value in expense.totals.items():
+            if value is not None:
+                db.add(ExpenseRow(
+                    report_file_id=rfile.id, sheet_name=expense.sheet_name, row_no=0, section="total",
+                    name=None, cost=value, cost_kind=kind, site_id=site_id,
+                ))
+    for prices in getattr(extraction, "line_prices", []):
+        for row in prices.rows:
+            db.add(LinePrice(
+                report_file_id=rfile.id, sheet_name=prices.sheet_name, row_no=row.row_no, kind=row.kind,
+                unit_price=row.unit_price, base_total=row.base_total, adjusted_total=row.adjusted_total,
+            ))
+    if extraction.expenses:
+        await activity.log_activity(db, report.id, "parse", f"فایل «{rfile.filename}»: {len(extraction.expenses)} شیت هزینه خوانده شد", kind="success", commit=False)
+
+
 async def reparse_evm(db: AsyncSession, report: Report) -> dict:
     """Reads the EVM rows, income totals and PV plan of every file again, without a new run: the lines, the review and the PV the
     user typed are untouched. Typed PVs are matched by project name, so they survive as long as the name is read the same."""
@@ -1013,6 +1069,101 @@ async def reparse_evm(db: AsyncSession, report: Report) -> dict:
         await store_evm_extraction(db, report, rfile, extraction)
     await db.commit()
     return await get_evm(db, report)
+
+
+async def _attach_company_ev_history(db: AsyncSession, report: Report, companies: list[dict]) -> None:
+    """Enriches each company dict with `ev_history`: a chronological list of recent periods up to the current week."""
+    past_reports = (await db.execute(
+        select(Report).where(
+            Report.project_id == report.project_id,
+            Report.id != report.id,
+            Report.period_type == report.period_type,
+            Report.period_start < report.period_start,
+            Report.status.notin_((ReportStatus.DRAFT, ReportStatus.FAILED, ReportStatus.PROCESSING)),
+        ).order_by(Report.period_start.asc(), Report.version.asc(), Report.created_at.asc())
+    )).scalars().all()
+
+    reports_by_period: dict[date, Report] = {}
+    for r in past_reports:
+        reports_by_period[r.period_start] = r
+    unique_past = sorted(reports_by_period.values(), key=lambda r: r.period_start)
+    if len(unique_past) > 7:
+        unique_past = unique_past[-7:]
+
+    past_ev_map: dict[tuple[uuid.UUID, uuid.UUID], str | None] = {}
+    if unique_past:
+        past_ids = [r.id for r in unique_past]
+        past_rows = (await db.execute(
+            select(EvmRow, ReportFile.report_id, ReportFile.company_id)
+            .join(ReportFile, ReportFile.id == EvmRow.report_file_id)
+            .where(
+                ReportFile.report_id.in_(past_ids),
+                EvmRow.basis == "actual",
+            )
+            .order_by(ReportFile.created_at, EvmRow.sheet_name, EvmRow.row_no)
+        )).all()
+
+        past_exclusions = (await db.execute(
+            select(EvmExclusion.report_id, EvmExclusion.company_id, EvmExclusion.project_key)
+            .where(EvmExclusion.report_id.in_(past_ids))
+        )).all()
+        excluded_set = {(r_id, c_id, p_key) for r_id, c_id, p_key in past_exclusions}
+
+        best_rows: dict[tuple[uuid.UUID, uuid.UUID, str], EvmRow] = {}
+        total_rows: dict[tuple[uuid.UUID, uuid.UUID], list[EvmRow]] = {}
+        for row, r_id, c_id in past_rows:
+            if row.is_total:
+                total_rows.setdefault((r_id, c_id), []).append(row)
+                continue
+            if not row.project_name:
+                continue
+            pkey = normalize_text(row.project_name)
+            if (r_id, c_id, pkey) in excluded_set:
+                continue
+            key = (r_id, c_id, pkey)
+            figures = lambda r: sum(v is not None for v in (r.pv, r.ev, r.ev_net, r.ac))  # noqa: E731
+            if key not in best_rows or figures(row) > figures(best_rows[key]):
+                best_rows[key] = row
+
+        projects_by_rc: dict[tuple[uuid.UUID, uuid.UUID], list[EvmRow]] = {}
+        for (r_id, c_id, _), row in best_rows.items():
+            projects_by_rc.setdefault((r_id, c_id), []).append(row)
+
+        all_keys = set(projects_by_rc.keys()) | set(total_rows.keys())
+        for r_id, c_id in all_keys:
+            p_rows = projects_by_rc.get((r_id, c_id), [])
+            if p_rows:
+                ev_vals = [r.ev for r in p_rows if r.ev is not None]
+                past_ev_map[(r_id, c_id)] = _opt(sum(ev_vals, Decimal(0))) if ev_vals else None
+            else:
+                t_rows = total_rows.get((r_id, c_id), [])
+                if t_rows and t_rows[0].ev is not None:
+                    past_ev_map[(r_id, c_id)] = _opt(t_rows[0].ev)
+
+    for company in companies:
+        cid = company["company_id"]
+        history = []
+        for r in unique_past:
+            history.append({
+                "report_id": str(r.id),
+                "period_label": r.period_label,
+                "period_start": str(r.period_start),
+                "period_end": str(r.period_end),
+                "ev": past_ev_map.get((r.id, cid)),
+                "is_current": False,
+            })
+        curr_ev = company["total"].get("ev")
+        if curr_ev is None and company.get("reported_total"):
+            curr_ev = company["reported_total"].get("ev")
+        history.append({
+            "report_id": str(report.id),
+            "period_label": report.period_label,
+            "period_start": str(report.period_start),
+            "period_end": str(report.period_end),
+            "ev": curr_ev,
+            "is_current": True,
+        })
+        company["ev_history"] = history
 
 
 async def get_evm(db: AsyncSession, report: Report) -> dict:
@@ -1165,6 +1316,7 @@ async def get_evm(db: AsyncSession, report: Report) -> dict:
         company["reported_total"] = ({**_evm_total(reported), **_evm_row_read(reported[0])}
                                      if len(reported) == 1 and company["company_id"] not in overridden else None)
         out.append(company)
+    await _attach_company_ev_history(db, report, out)
     all_rows = [SimpleNamespace(**{k: p[k] and Decimal(p[k]) for k in ("pv", "ev", "ev_net", "ac", "contract_amount", "bcws")}) for c in out for p in c["projects"]]
     known = {(c["company_id"], normalize_text(p["project"] or "")) for c in out for p in c["projects"]}
     unmatched = [{"company_id": cid, "project": o_name, "pv": _opt(pv)} for (cid, key), (o_name, pv) in overrides_named.items() if (cid, key) not in known]
@@ -1521,3 +1673,174 @@ async def generate_company_narrative(
         "cleaned_text": content,
         "items": items,
     }
+
+
+# ---- analytics (فاز ۱, opt-in) -----------------------------------------------------------------------------------
+
+async def _result_rows(db: AsyncSession, report: Report) -> list[dict]:
+    rows = (await db.execute(
+        select(Result, Item.key, Site.name, Company.name)
+        .join(Item, Item.id == Result.item_id)
+        .join(Site, Site.id == Result.site_id)
+        .join(Company, Company.id == Result.company_id)
+        .where(Result.report_id == report.id, Result.scope == ResultScope.SITE)
+    )).all()
+    return [
+        {
+            "period_end": report.period_end, "company_id": result.company_id, "company": company_name,
+            "site_id": result.site_id, "site": site_name, "item": item_key, "unit": result.unit,
+            "basis": result.basis, "qty": result.qty,
+        }
+        for result, item_key, site_name, company_name in rows
+    ]
+
+
+async def _open_question_count(db: AsyncSession, report: Report) -> int:
+    return int((await db.execute(
+        select(func.count()).select_from(Question)
+        .where(Question.report_id == report.id, Question.status.in_((QuestionStatus.OPEN, QuestionStatus.ASKED)))
+    )).scalar() or 0)
+
+
+async def get_analytics(db: AsyncSession, report: Report) -> dict:
+    """Read-only aggregation over data already stored (no recompute): achievement + anomalies, the weekly EVM series
+    of every report of this project, per-company trust, and weekly cost summaries when expense sheets were parsed."""
+    from app.features.volume_report import analytics
+
+    previous = await _previous_report(db, report)
+    achievement = analytics.achievement_rows(await _result_rows(db, report), await _result_rows(db, previous) if previous else [])
+
+    series_rows = (await db.execute(
+        select(EvmRow, Report.period_end, Company.id, Company.name)
+        .join(ReportFile, ReportFile.id == EvmRow.report_file_id)
+        .join(Report, Report.id == ReportFile.report_id)
+        .join(Company, Company.id == ReportFile.company_id)
+        .where(Report.project_id == report.project_id, EvmRow.basis == "actual", EvmRow.is_total.is_(False))
+    )).all()
+    income_rows = (await db.execute(
+        select(IncomeTotal, Report.period_end, ReportFile.company_id)
+        .join(ReportFile, ReportFile.id == IncomeTotal.report_file_id)
+        .join(Report, Report.id == ReportFile.report_id)
+        .where(Report.project_id == report.project_id, IncomeTotal.basis == "actual", IncomeTotal.income_total.is_not(None))
+    )).all()
+    period_incomes: dict[tuple, set[Decimal]] = {}
+    for _total, period_end, company_id in income_rows:
+        period_incomes.setdefault((period_end, company_id), set()).add(_total.income_total)
+    evm = [
+        {
+            "period_end": period_end, "company_id": company_id, "company": company_name,
+            "project": row.project_name or "", "pv": row.pv, "ev": row.ev, "ev_net": row.ev_net,
+            "ac": row.ac, "cpi": row.cpi, "spi": row.spi,
+        }
+        for row, period_end, company_id, company_name in series_rows if row.project_name
+    ]
+
+    # Trust per company for this report: unmatched share, parse warnings, unconfirmed site kinds.
+    line_stats = (await db.execute(
+        select(
+            ReportFile.company_id, Company.name,
+            func.count(LineResult.line_id),
+            func.count(LineResult.line_id).filter(LineResult.effect == Effect.UNMATCHED),
+            func.sum(func.jsonb_array_length(ReportFile.warnings)),
+        )
+        .join(Line, Line.id == LineResult.line_id)
+        .join(ReportFile, ReportFile.id == Line.report_file_id)
+        .join(Company, Company.id == ReportFile.company_id)
+        .where(ReportFile.report_id == report.id)
+        .group_by(ReportFile.company_id, Company.name)
+    )).all()
+    site_stats = (await db.execute(
+        select(Site.company_id, func.count()).where(Site.kind_confirmed.is_(False)).group_by(Site.company_id)
+    )).all()
+    unconfirmed = {company_id: int(n) for company_id, n in site_stats}
+    stats = [
+        {
+            "company_id": company_id, "company": company_name,
+            "lines_total": int(total or 0), "lines_unmatched": int(unmatched or 0),
+            "warnings": int(warn or 0), "unconfirmed_sites": unconfirmed.get(company_id, 0),
+        }
+        for company_id, company_name, total, unmatched, warn in line_stats
+    ]
+
+    expense_rows = (await db.execute(
+        select(ExpenseRow, Company.id, Company.name, Site.name)
+        .join(ReportFile, ReportFile.id == ExpenseRow.report_file_id)
+        .join(Company, Company.id == ReportFile.company_id)
+        .outerjoin(Site, Site.id == ExpenseRow.site_id)
+        .where(ReportFile.report_id == report.id)
+    )).all()
+    value_by_site: dict[tuple, Decimal] = {}
+    sheet_income = (await db.execute(
+        select(IncomeTotal, ReportFile.company_id)
+        .join(ReportFile, ReportFile.id == IncomeTotal.report_file_id)
+        .where(ReportFile.report_id == report.id, IncomeTotal.basis == "actual", IncomeTotal.income_total.is_not(None))
+    )).all()
+    sheet_sites = await _sheet_sites(db, [f.id for f in (await db.execute(
+        select(ReportFile).where(ReportFile.report_id == report.id))).scalars()]) if sheet_income else {}
+    for total, company_id in sheet_income:
+        site_id = sheet_sites.get((total.report_file_id, total.sheet_name))
+        if site_id is not None:
+            value_by_site[(company_id, site_id)] = total.income_total
+    expenses = analytics.expense_summary(
+        [
+            {
+                "company_id": company_id, "company": company_name, "site_id": row.site_id, "site": site_name,
+                "section": row.section, "name": row.name, "statuses": row.statuses, "hours": row.hours,
+                "cost": row.cost, "headcount": row.headcount, "cost_kind": row.cost_kind,
+            }
+            for row, company_id, company_name, site_name in expense_rows
+        ],
+        value_by_site,
+    )
+
+    return {
+        "period": {"start": str(report.period_start), "end": str(report.period_end), "label": report.period_label},
+        "open_questions": await _open_question_count(db, report),
+        "trust": analytics.trust_rows(stats),
+        "achievement": achievement,
+        "evm_series": analytics.evm_series(evm, period_incomes),
+        "expenses": expenses,
+    }
+
+
+async def get_expenses(db: AsyncSession, report: Report) -> dict:
+    rows = (await db.execute(
+        select(ExpenseRow, ReportFile.filename, Company.name, Site.name)
+        .join(ReportFile, ReportFile.id == ExpenseRow.report_file_id)
+        .join(Company, Company.id == ReportFile.company_id)
+        .outerjoin(Site, Site.id == ExpenseRow.site_id)
+        .where(ReportFile.report_id == report.id)
+        .order_by(ReportFile.created_at, ExpenseRow.sheet_name, ExpenseRow.row_no)
+    )).all()
+    files: dict[str, dict] = {}
+    for row, filename, company_name, site_name in rows:
+        entry = files.setdefault(row.sheet_name, {
+            "filename": filename, "company": company_name, "sheet_name": row.sheet_name, "site": site_name,
+            "machines": [], "items": [], "labor": None, "totals": {},
+        })
+        if row.section == "machine":
+            entry["machines"].append({
+                "name": row.name, "code": row.code, "statuses": row.statuses,
+                "hours": float(row.hours) if row.hours is not None else None,
+                "unit_rate": float(row.unit_rate) if row.unit_rate is not None else None,
+                "cost": float(row.cost) if row.cost is not None else None,
+                "description": row.description,
+            })
+        elif row.section == "labor":
+            entry["labor"] = {
+                "headcount": int(row.headcount) if row.headcount is not None else None,
+                "cost": float(row.cost) if row.cost is not None else None,
+            }
+        elif row.section == "total":
+            if row.cost_kind:
+                entry["totals"][row.cost_kind] = float(row.cost) if row.cost is not None else None
+        elif row.name is None:
+            entry.setdefault("section_totals", {})[row.section] = float(row.cost) if row.cost is not None else None
+        else:
+            entry["items"].append({
+                "section": row.section, "name": row.name,
+                "quantity": float(row.quantity) if row.quantity is not None else None,
+                "unit_price": float(row.unit_rate) if row.unit_rate is not None else None,
+                "cost": float(row.cost) if row.cost is not None else None,
+            })
+    return {"period": {"start": str(report.period_start), "end": str(report.period_end)}, "sheets": list(files.values())}

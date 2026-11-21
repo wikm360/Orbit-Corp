@@ -186,6 +186,9 @@ class Settings(BaseSettings):
     vr_agent_batch_size: int = 40
     # Agent proposals with confidence >= this are also written to the decision memory. 1.0 = never (recommended).
     vr_llm_auto_accept_confidence: float = 1.0
+    # Analytics pass (فاز ۱): weekly expense sheets + income-sheet unit prices + the read-only analytics endpoints.
+    # Off = exactly the pre-analytics behaviour: no extra parsing, no extra tables touched, endpoints 404.
+    vr_analytics_enabled: bool = False
 
     # Rahkaran accounting-database connector (read-only SQL Server, schema `ai`).
     # Off by default: when enabled the agent gets the `ask_accounting_db` tool.

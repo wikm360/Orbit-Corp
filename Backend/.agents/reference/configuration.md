@@ -138,3 +138,4 @@ OCR و SQL از همان `LLM_API_BASE_URL`/`LLM_API_KEY` استفاده می‌
 | `VR_MAX_QUESTIONS_PER_PASS` | 15 | سقف سؤال باز؛ کم‌اثرها حذف و گروهشان `needs_input` می‌ماند |
 | `VR_AGENT_BATCH_SIZE` | 40 | سقف گروه در هر `get_groups`/`classify` |
 | `VR_LLM_AUTO_ACCEPT_CONFIDENCE` | 1.0 | 1.0 = هرگز؛ کمتر → پیشنهاد با اطمینان ≥ آستانه وارد حافظه می‌شود (تا چند هفته فعال نکنید) |
+| `VR_ANALYTICS_ENABLED` | false | گذر آنالیتیکس فاز ۱: پارس شیت «گزارش هزینه» + قیمت واحد صورت‌وضعیت (`vr_expense_rows`/`vr_line_prices`) و endpointهای `GET /volume-reports/{id}/analytics|expenses`. خاموش = دقیقاً رفتار قبل (هیچ پارس/نوشته‌ی اضافه، endpointها 404) |
