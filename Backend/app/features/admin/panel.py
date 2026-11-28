@@ -284,6 +284,108 @@ def setup_admin_panel(app: FastAPI) -> None:
                 return RedirectResponse("/db-admin/login", status_code=302)
             return HTMLResponse(OCR_INSPECTOR_HTML)
 
+    class BackupAdmin(BaseView):
+        name = "پشتیبان‌گیری (Backup)"
+        icon = "fa-solid fa-database"
+
+        def is_accessible(self, request: Request) -> bool:
+            user_role = request.session.get("user_role")
+            return user_role == UserRole.SUPER_ADMIN.value
+
+        def is_visible(self, request: Request) -> bool:
+            return self.is_accessible(request)
+
+        @expose("/backup", methods=["GET"])
+        async def backup_page(self, request: Request) -> HTMLResponse | RedirectResponse:
+            if not self.is_accessible(request):
+                return RedirectResponse("/db-admin/login", status_code=302)
+            html = """<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <title>مدیریت پشتیبان‌گیری پایگاه داده</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.rtl.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; background-color: #f8fafc; padding: 2rem; }
+    .card { border-radius: 1rem; border: 1px solid #e2e8f0; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1); margin-bottom: 2rem; }
+  </style>
+</head>
+<body>
+  <div class="container" style="max-width: 800px;">
+    <div class="d-flex align-items-center justify-content-between mb-4">
+      <h2 class="h4 mb-0"><i class="fa-solid fa-database text-primary me-2"></i> پشتیبان‌گیری و بازگردانی پایگاه داده</h2>
+      <a href="/db-admin" class="btn btn-outline-secondary btn-sm">بازگشت به پنل</a>
+    </div>
+
+    <div class="card p-4">
+      <h5 class="card-title mb-3">۱. دانلود فایل بکاپ کامل (Export)</h5>
+      <p class="text-muted small">تهیه و دانلود خروجی کامل پایگاه داده با فرمت استاندارد PostgreSQL (.dump).</p>
+      <div>
+        <a href="/db-admin/backup/export" class="btn btn-primary">
+          <i class="fa-solid fa-download me-2"></i> دانلود فایل بکاپ (.dump)
+        </a>
+      </div>
+    </div>
+
+    <div class="card p-4">
+      <h5 class="card-title mb-3">۲. بازگردانی فایل بکاپ (Import)</h5>
+      <p class="text-muted small">انتخاب و بارگذاری فایل بکاپ (.dump یا .sql) برای بازگردانی پایگاه داده. توجه: اطلاعات فعلی با فایل جایگزین می‌شود.</p>
+      <form action="/db-admin/backup/import" method="post" enctype="multipart/form-data" onsubmit="return confirm('آیا از بازگردانی پایگاه داده اطمینان دارید؟ تمام داده‌های فعلی جایگزین خواهند شد.');">
+        <div class="mb-3">
+          <input class="form-control" type="file" name="backup_file" accept=".dump,.sql,.sql.gz" required>
+        </div>
+        <button type="submit" class="btn btn-danger">
+          <i class="fa-solid fa-upload me-2"></i> شروع بازگردانی و بارگذاری
+        </button>
+      </form>
+    </div>
+  </div>
+</body>
+</html>"""
+            return HTMLResponse(html)
+
+        @expose("/backup/export", methods=["GET"])
+        async def export_action(self, request: Request) -> Response:
+            if not self.is_accessible(request):
+                return RedirectResponse("/db-admin/login", status_code=302)
+            import os
+            from starlette.background import BackgroundTask
+            from starlette.responses import FileResponse
+            from app.features.admin import backup_service
+            tmp_path, filename = await backup_service.export_database_backup()
+            return FileResponse(
+                path=tmp_path,
+                filename=filename,
+                media_type="application/octet-stream",
+                background=BackgroundTask(os.unlink, tmp_path),
+            )
+
+        @expose("/backup/import", methods=["POST"])
+        async def import_action(self, request: Request) -> HTMLResponse | RedirectResponse:
+            if not self.is_accessible(request):
+                return RedirectResponse("/db-admin/login", status_code=302)
+            import os, tempfile, shutil
+            from app.features.admin import backup_service
+            form = await request.form()
+            file_upload = form.get("backup_file")
+            if not file_upload or not hasattr(file_upload, "file"):
+                return HTMLResponse("<script>alert('فایلی ارسال نشد.'); window.location.href='/db-admin/backup';</script>")
+            filename = getattr(file_upload, "filename", "upload.dump")
+            suffix = ".dump" if filename.endswith(".dump") else ".sql"
+            with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp_f:
+                tmp_path = tmp_f.name
+                shutil.copyfileobj(file_upload.file, tmp_f)
+            try:
+                res = await backup_service.import_database_backup(tmp_path)
+                msg = res.get("message", "پایگاه داده با موفقیت بازگردانی شد.")
+                return HTMLResponse(f"<script>alert('{msg}'); window.location.href='/db-admin/backup';</script>")
+            except Exception as e:
+                return HTMLResponse(f"<script>alert('خطا در بازگردانی: {e}'); window.location.href='/db-admin/backup';</script>")
+            finally:
+                if os.path.exists(tmp_path):
+                    os.unlink(tmp_path)
+
     admin.add_view(UserAdmin)
     admin.add_view(RefreshTokenAdmin)
     admin.add_view(TeamAdmin)
@@ -299,5 +401,6 @@ def setup_admin_panel(app: FastAPI) -> None:
     admin.add_view(DbQueryLogAdmin)
     admin.add_view(SchemaHintAdmin)
     admin.add_base_view(OCRInspectorAdmin)
+    admin.add_base_view(BackupAdmin)
 
     logger.info("SQLAdmin panel mounted at /db-admin")

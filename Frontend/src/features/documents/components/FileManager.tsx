@@ -92,6 +92,7 @@ export function FileManager({ projectId, canManage }: { projectId: string; canMa
         </Button>
         <Button type="button" size="sm" variant="ghost" disabled={!singleKey} onClick={() => singleKey && setDialog({ kind: "rename", key: singleKey })}>تغییر نام</Button>
         <Button type="button" size="sm" variant="ghost" disabled={!count || fm.busy} onClick={() => void fm.retry(selection)}>تلاش مجدد</Button>
+        <Button type="button" size="sm" variant="ghost" disabled={!count || fm.busy} onClick={() => void fm.reprocessFresh(selection)} title="پاک کردن کش و چانک‌ها و پردازش دوباره از ابتدا">پردازش مجدد</Button>
         <Button type="button" size="sm" variant="ghost" disabled={!count || fm.busy} onClick={() => void fm.cancel(selection)}>لغو پردازش</Button>
         <Button type="button" size="sm" variant="ghost" className="text-red-600 hover:bg-red-50" disabled={!count || fm.busy} onClick={() => setDialog({ kind: "delete", selection })}>حذف</Button>
       </>}
@@ -164,6 +165,7 @@ export function FileManager({ projectId, canManage }: { projectId: string; canMa
           cutKeys={cutKeys}
           onDropOnFolder={dropOnFolder}
           onRetry={(id) => void fm.retry({ document_ids: [id], folder_ids: [] })}
+          onReprocessFresh={(id) => void fm.reprocessFresh({ document_ids: [id], folder_ids: [] })}
           onCancel={(id) => void fm.cancel({ document_ids: [id], folder_ids: [] })}
           onRename={(key) => setDialog({ kind: "rename", key })}
           onView={(doc) => setViewingDoc(doc)}

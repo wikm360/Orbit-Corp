@@ -164,6 +164,12 @@ export function useFileManager(projectId: string | null) {
       if (result.count === 0) throw new Error("موردی برای تلاش مجدد پیدا نشد (فقط اسناد ناموفق، لغوشده یا فرمت‌های تازه‌پشتیبانی‌شده).");
     }, "تلاش مجدد ناموفق بود."), [projectId, mutate]);
 
+  const reprocessFresh = useCallback((selection: FileSelection) =>
+    mutate(async () => {
+      const result = await documentsApi.reprocessItemsFresh(projectId as string, selection);
+      if (result.count === 0) throw new Error("هیچ سندی برای پردازش مجدد انتخاب نشده است.");
+    }, "پردازش مجدد ناموفق بود."), [projectId, mutate]);
+
   const cancel = useCallback((selection: FileSelection) =>
     mutate(async () => {
       const result = await documentsApi.cancelItems(projectId as string, selection);
@@ -225,7 +231,7 @@ export function useFileManager(projectId: string | null) {
   return {
     folderId, listing, isLoading, error, selected, clipboard, busy, conflict, query, hits,
     setQuery, setError, dismissConflict: () => setConflict(null),
-    refresh, open, toggle, selectAll, createFolder, renameItem, remove, retry, cancel,
+    refresh, open, toggle, selectAll, createFolder, renameItem, remove, retry, reprocessFresh, cancel,
     place, copyToClipboard, paste, uploadFiles,
     dismissArchive: async (archiveId: string) => { if (projectId) await mutate(() => documentsApi.dismissArchive(projectId, archiveId), "حذف رکورد ناموفق بود."); },
   };

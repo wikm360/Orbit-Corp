@@ -1,6 +1,6 @@
 import json
 from functools import lru_cache
-from typing import Annotated, Literal, Union
+from typing import Annotated, Any, Literal, Union
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -49,6 +49,17 @@ class Settings(BaseSettings):
                     pass
             return [i.strip() for i in v.split(",") if i.strip()]
         return v
+
+    @field_validator("debug", mode="before")
+    @classmethod
+    def _parse_debug(cls, v: Any) -> bool:
+        if isinstance(v, str):
+            low = v.strip().lower()
+            if low in ("true", "1", "yes", "on", "debug"):
+                return True
+            if low in ("false", "0", "no", "off", "release", "prod", "production"):
+                return False
+        return bool(v)
 
     # Database
     database_url: str = (

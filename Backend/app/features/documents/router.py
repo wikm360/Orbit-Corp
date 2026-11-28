@@ -219,6 +219,18 @@ async def retry_files(
     return BulkResult(count=retried, skipped=skipped)
 
 
+@router.post("/projects/{project_id}/files/reprocess-fresh", response_model=BulkResult)
+async def reprocess_files_fresh(
+    body: FileSelection,
+    project: Project = Depends(require_documents_manager),
+    context: UserContext = Depends(get_current_user_context),
+    db: AsyncSession = Depends(get_db),
+):
+    await enforce_upload_quota(context.user, project_upload=True)
+    reprocessed, skipped = await file_ops.reprocess_items_fresh(db, project.id, body.document_ids, body.folder_ids)
+    return BulkResult(count=reprocessed, skipped=skipped)
+
+
 @router.post("/projects/{project_id}/files/cancel", response_model=BulkResult)
 async def cancel_files(
     body: FileSelection,
@@ -262,6 +274,20 @@ async def retry_project_document(
     if document.project_id != project.id:
         raise BadRequestError("This document does not belong to the given project")
     return await service.retry_failed_document(db, document)
+
+
+@router.post("/projects/{project_id}/documents/{document_id}/reprocess-fresh", response_model=DocumentRead)
+async def reprocess_project_document_fresh(
+    document_id: uuid.UUID,
+    project: Project = Depends(require_documents_manager),
+    context: UserContext = Depends(get_current_user_context),
+    db: AsyncSession = Depends(get_db),
+):
+    await enforce_upload_quota(context.user, project_upload=True)
+    document = await service.get_document(db, document_id)
+    if document.project_id != project.id:
+        raise BadRequestError("This document does not belong to the given project")
+    return await service.reprocess_document_fresh(db, document)
 
 
 @router.delete("/projects/{project_id}/documents/{document_id}", status_code=204)

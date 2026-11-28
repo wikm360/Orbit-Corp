@@ -117,18 +117,40 @@ def _enqueue_ingestion(document: Document) -> None:
     )
 
 
+async def reprocess_document_fresh(db: AsyncSession, document: Document) -> Document:
+    """Purges cached OCR entries, clears existing chunks, and enqueues fresh ingestion from scratch."""
+    from app.features.documents.ingestion.ocr_cache import purge_document_ocr_cache
+    from app.features.documents.spreadsheet import cleanup_tables_cache
+
+    try:
+        await purge_document_ocr_cache(db, document.id)
+    except Exception as exc:
+        logger.warning("Could not purge OCR cache for document %s: %s", document.id, exc)
+
+    # Delete existing chunks to avoid duplicates or stale data
+    await db.execute(delete(DocumentChunk).where(DocumentChunk.document_id == document.id))
+
+    # Clean up sidecar caches (.tables.json and reconstructed txt/json)
+    if document.file_path:
+        cleanup_tables_cache(document.file_path)
+        cleanup_reconstructed_files(document.file_path)
+
+    document.status = DocumentStatus.PROCESSING
+    document.error_message = None
+    await db.commit()
+    await db.refresh(document)
+    await clear_cancel(document.id)
+    _enqueue_ingestion(document)
+    logger.info("Re-enqueued document %s (%s) for fresh processing from scratch", document.id, document.filename)
+    return document
+
+
 async def reprocess_document(db: AsyncSession, document_id: uuid.UUID) -> Document:
     """Marks a document for re-ingestion and puts it back in the processing queue."""
     document = await db.get(Document, document_id)
     if document is None:
         raise NotFoundError("Document not found")
-    document.status = DocumentStatus.PROCESSING
-    document.error_message = None
-    await db.commit()
-    await db.refresh(document)
-    _enqueue_ingestion(document)
-    logger.info("Re-enqueued document %s (%s) for processing", document.id, document.filename)
-    return document
+    return await reprocess_document_fresh(db, document)
 
 
 async def _find_reusable_document(db: AsyncSession, content_hash: str) -> Document | None:

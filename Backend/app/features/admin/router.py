@@ -1,9 +1,13 @@
+import os
+import shutil
+import tempfile
 import uuid
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, File, Query, Response, UploadFile
 from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.background import BackgroundTask
 from starlette.responses import FileResponse, HTMLResponse
 
 from app.core.database import async_session_factory, get_db
@@ -14,7 +18,7 @@ from app.core.dependencies import (
     UserContext,
 )
 from app.core.exceptions import BadRequestError, ForbiddenError, NotFoundError
-from app.features.admin import service
+from app.features.admin import backup_service, service
 from app.features.admin.ocr_inspector_template import OCR_INSPECTOR_HTML
 from app.features.auth.models import User, UserRole
 from app.features.usage import quota as quota_module, service as usage_service
@@ -313,6 +317,50 @@ async def stop_impersonation(
 @router.get("/documents", response_model=list[DocumentRead])
 async def list_all_documents(db: AsyncSession = Depends(get_db)):
     return await service.list_all_documents(db)
+
+
+@router.post("/documents/{document_id}/reprocess-fresh", response_model=DocumentRead)
+async def reprocess_admin_document_fresh(
+    document_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+):
+    """Purges cached OCR and re-enqueues document for a complete fresh processing from scratch."""
+    return await documents_service.reprocess_document(db, document_id)
+
+
+@router.get(
+    "/backup/export",
+    dependencies=[Depends(require_super_admin)],
+)
+async def export_database_backup():
+    """Generates and downloads a full PostgreSQL dump in custom format (-Fc)."""
+    tmp_path, filename = await backup_service.export_database_backup()
+    return FileResponse(
+        path=tmp_path,
+        filename=filename,
+        media_type="application/octet-stream",
+        background=BackgroundTask(os.unlink, tmp_path),
+    )
+
+
+@router.post(
+    "/backup/import",
+    dependencies=[Depends(require_super_admin)],
+)
+async def import_database_backup(file: UploadFile = File(...)):
+    """Restores the database from an uploaded backup file (.dump, .sql, .sql.gz)."""
+    filename = file.filename or "upload.dump"
+    suffix = ".dump" if filename.endswith(".dump") else (".sql.gz" if filename.endswith(".sql.gz") else ".sql")
+    with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp_f:
+        tmp_path = tmp_f.name
+        shutil.copyfileobj(file.file, tmp_f)
+
+    try:
+        result = await backup_service.import_database_backup(tmp_path)
+        return result
+    finally:
+        if os.path.exists(tmp_path):
+            os.unlink(tmp_path)
 
 
 # Inspector router without strict header bearer requirements so browser tabs & img tags render cleanly

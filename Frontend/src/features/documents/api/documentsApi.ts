@@ -22,6 +22,8 @@ export const documentsApi = {
       ? uploadRequest<BatchUploadResponse>(`/projects/${projectId}/documents/batch`, batchFormData(files, folderId), onProgress)
       : apiRequest<BatchUploadResponse>(`/projects/${projectId}/documents/batch`, { method: "POST", formData: batchFormData(files, folderId) }),
   retry: (projectId: string, documentId: string) => apiRequest<Document>(`/projects/${projectId}/documents/${documentId}/retry`, { method: "POST" }),
+  reprocessFresh: (projectId: string, documentId: string) =>
+    apiRequest<Document>(`/projects/${projectId}/documents/${documentId}/reprocess-fresh`, { method: "POST" }),
   upload: (projectId: string, file: File) => {
     const formData = new FormData();
     formData.append("file", file);
@@ -47,6 +49,7 @@ export const documentsApi = {
     post<BulkResult>(`/projects/${projectId}/files/copy`, { ...selection, target_folder_id: targetFolderId, on_conflict: onConflict }),
   deleteItems: (projectId: string, selection: FileSelection) => post<BulkResult>(`/projects/${projectId}/files/delete`, selection),
   retryItems: (projectId: string, selection: FileSelection) => post<BulkResult>(`/projects/${projectId}/files/retry`, selection),
+  reprocessItemsFresh: (projectId: string, selection: FileSelection) => post<BulkResult>(`/projects/${projectId}/files/reprocess-fresh`, selection),
   cancelItems: (projectId: string, selection: FileSelection) => post<BulkResult>(`/projects/${projectId}/files/cancel`, selection),
   dismissArchive: (projectId: string, archiveId: string) => apiRequest<void>(`/projects/${projectId}/archives/${archiveId}`, { method: "DELETE" }),
   downloadFile: async (projectId: string, documentId: string, filename: string) => {

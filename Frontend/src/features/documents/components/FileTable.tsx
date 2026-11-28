@@ -17,7 +17,7 @@ export function readDragged(event: React.DragEvent): FileSelection | null {
 }
 
 /** The rows of one folder: subfolders first, then documents. Rows are draggable (managers) and folders are drop targets. */
-export function FileTable({ listing, selected, onToggle, onToggleAll, onOpen, canManage, cutKeys, onDropOnFolder, onRetry, onCancel, onRename, onView, onDownload }: {
+export function FileTable({ listing, selected, onToggle, onToggleAll, onOpen, canManage, cutKeys, onDropOnFolder, onRetry, onReprocessFresh, onCancel, onRename, onView, onDownload }: {
   listing: FolderListing;
   selected: Set<string>;
   onToggle: (key: string) => void;
@@ -27,6 +27,7 @@ export function FileTable({ listing, selected, onToggle, onToggleAll, onOpen, ca
   cutKeys: Set<string>;
   onDropOnFolder: (selection: FileSelection, target: string) => void;
   onRetry: (documentId: string) => void;
+  onReprocessFresh?: (documentId: string) => void;
   onCancel: (documentId: string) => void;
   onRename: (key: string) => void;
   onView?: (document: Document) => void;
@@ -146,6 +147,18 @@ export function FileTable({ listing, selected, onToggle, onToggleAll, onOpen, ca
                   </Button>
                 )}
                 {canManage && (doc.status === "failed" || doc.status === "cancelled") && <Button type="button" variant="secondary" size="sm" onClick={() => onRetry(doc.id)} aria-label={`تلاش مجدد برای ${doc.filename}`}>تلاش مجدد</Button>}
+                {canManage && doc.status !== "processing" && onReprocessFresh && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => onReprocessFresh(doc.id)}
+                    aria-label={`پردازش مجدد از ابتدا برای ${doc.filename}`}
+                    title="پاک کردن کش و چانک‌ها و پردازش دوباره از صفر"
+                  >
+                    پردازش مجدد
+                  </Button>
+                )}
                 {canManage && doc.status === "processing" && <Button type="button" variant="ghost" size="sm" onClick={() => onCancel(doc.id)} aria-label={`لغو پردازش ${doc.filename}`}>لغو</Button>}
                 {canManage && <Button type="button" variant="ghost" size="sm" onClick={() => onRename(key)} aria-label={`تغییر نام ${doc.filename}`}>تغییر نام</Button>}
               </div>

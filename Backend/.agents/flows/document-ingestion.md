@@ -110,6 +110,7 @@ worker: Parse ─► OCR ─► Reconstruct ─► Chunk ─► Embed ─► Per
 
 ## retry و حذف
 - `retry_failed_document`: FAILED، CANCELLED، یا UNSUPPORTED که پسوندش حالا در `SUPPORTED_EXTENSIONS` است (وگرنه 400)؛ کلید لغو Redis پاک می‌شود؛ chunkهای احتمالی پاک، وضعیت→PROCESSING، `error_message=None`، دوباره enqueue.
+- `reprocess_document_fresh` (`service.py`): پردازش مجدد کامل از ابتدا (بدون حذف فایل): (۱) `purge_document_ocr_cache` — حذف سطرهای `ocr_cache` متعلق به این سند؛ (۲) حذف همه‌ی `DocumentChunk`های سند؛ (۳) `cleanup_tables_cache` و `cleanup_reconstructed_files` — حذف sidecarها (`.reconstructed.*`)؛ (۴) وضعیت→PROCESSING، `error_message=None`؛ (۵) `clear_cancel` و `_enqueue_ingestion`. Endpoints: `POST /projects/{id}/documents/{doc}/reprocess-fresh` و `POST /projects/{id}/files/reprocess-fresh` (batch) و `POST /admin/documents/{id}/reprocess-fresh`.
 - `delete_document`: ردیف و (cascade) chunkها حذف؛ فایل و `.reconstructed.*` فقط اگر هیچ سند دیگری به همان `file_path` اشاره نکند.
 - ⚠️ سند PROCESSING که worker کشته شود (OOM/timeout ۶۰۰ثانیه) خودکار FAILED نمی‌شود؛ مسیر بازیابی خودکار وجود ندارد (نیاز به تأیید رفتار RQ failed registry و ابزار دستی).
 

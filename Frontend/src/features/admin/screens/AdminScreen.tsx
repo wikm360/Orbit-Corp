@@ -8,6 +8,7 @@ import { Select } from "@/shared/components/ui/Select";
 import { useAuthStore } from "@/features/auth/hooks/useAuthStore";
 import { UserRole } from "@/shared/types";
 import { TokenQuotaControls } from "../components/TokenQuotaControls";
+import { BackupAdminPanel } from "../components/BackupAdminPanel";
 import { BrandingPanel } from "../components/BrandingPanel";
 import { QuotaAdminPanel } from "../components/QuotaAdminPanel";
 import { UserQuotaControls } from "../components/UserQuotaControls";
@@ -63,6 +64,7 @@ export function AdminScreen() {
         </div>;
       })}</div>
     </section>
+    {currentUser?.role === "super_admin" && <BackupAdminPanel />}
     {currentUser?.role === "super_admin" && <BrandingPanel />}
     <QuotaAdminPanel canEdit={currentUser?.role === "super_admin"} />
     <section className="rounded-2xl border border-gray-200 bg-white p-5">

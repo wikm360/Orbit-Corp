@@ -392,6 +392,22 @@ async def retry_items(
     return retried, skipped
 
 
+async def reprocess_items_fresh(
+    db: AsyncSession, project_id: uuid.UUID, document_ids: Sequence[uuid.UUID], folder_ids: Sequence[uuid.UUID]
+) -> tuple[int, int]:
+    """Purges cached OCR, drops old chunks, and re-enqueues every document in the selection for fresh ingestion."""
+    selection = await resolve_selection(db, project_id, document_ids, folder_ids)
+    reprocessed = skipped = 0
+    for document in await _expand(db, project_id, selection):
+        try:
+            await service.reprocess_document_fresh(db, document)
+            reprocessed += 1
+        except Exception as exc:
+            logger.warning("Failed to reprocess document %s: %s", document.id, exc)
+            skipped += 1
+    return reprocessed, skipped
+
+
 async def cancel_items(
     db: AsyncSession, project_id: uuid.UUID, document_ids: Sequence[uuid.UUID], folder_ids: Sequence[uuid.UUID]
 ) -> tuple[int, int]:

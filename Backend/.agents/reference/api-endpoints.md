@@ -117,8 +117,16 @@
 **مدیریت کاربران (دسترسی واگذارشده، `/user-management`)** — dependency: `require_user_management_access` (super_admin یا فلگ؛ ادمین بدون فلگ 403): `GET /user-management/users` (هر کاربر + `manageable` برای فراخواننده) · `POST /user-management/users` `{email,password(8..72),full_name}` (نقش همیشه `user`؛ ایمیل تکراری 409) · `PATCH /user-management/users/{id}` `{email?,full_name?}` · `POST /user-management/users/{id}/reset-password` `{password}` (204؛ refresh tokenهای هدف باطل می‌شوند) · `DELETE /user-management/users/{id}` (204؛ حذف خود 400).
 داشبورد بازرس دیداری و متنی: `/db-admin/ocr-inspector` و `/admin/ocr-inspector` شامل:
 - بازرسی دیداری OCR و برش‌ها (`/api/v1/admin/ocr-debug/*`)
-- بازرسی متنی اسناد و صفحات، تصویر رندرشده صفحه و پردازش مجدد با OCR (`/api/v1/admin/documents-inspect/list`، `GET /documents-inspect/{id}`، `GET /documents-inspect/{id}/page-image/{page}`، `POST /documents-inspect/{id}/reprocess`)
+- بازرسی متنی اسناد و صفحات، تصویر رندرشده صفحه و پردازش مجدد با OCR (`/api/v1/admin/documents-inspect/list`، `GET /documents-inspect/{id}`، `GET /documents-inspect/{id}/page-image/{page}`، `POST /documents-inspect/{id}/reprocess`، `POST /admin/documents/{id}/reprocess-fresh`)
 - راهنمای لاگ‌های زنده Agent و RAG
+
+## بکاپ دیتابیس (Admin)
+`POST /admin/backup/export` — دانلود فایل `.dump` از دیتابیس (`pg_dump` روی کانتینر postgres؛ نیاز به `postgresql-client` در Dockerfile backend). پاسخ: `application/octet-stream`.
+`POST /admin/backup/import` — آپلود فایل `.dump` و restore دیتابیس (`pg_restore`). **این عملیات دیتابیس موجود را پاک و بازسازی می‌کند.** فقط super_admin.
+
+## بکاپ دیتابیس (Admin)
+`POST /admin/backup/export` — دانلود فایل `.dump` از دیتابیس (`pg_dump` روی کانتینر postgres؛ نیاز به `postgresql-client` در Dockerfile backend). پاسخ: `application/octet-stream`. فقط super_admin.
+`POST /admin/backup/import` — آپلود فایل `.dump` و restore دیتابیس (`pg_restore`). **این عملیات دیتابیس موجود را پاک و بازسازی می‌کند.** فقط super_admin.
 
 ## پنل مدیریت دیتابیس (SQLAdmin)
 مسیر `/db-admin`: پنل تعاملی وب برای مشاهده و مدیریت کامل جداول دیتابیس (مشابه Django Admin برای Users, Teams, Projects, Documents, Chunks, Messages, Conversations, QueryLogs, SchemaHints).
