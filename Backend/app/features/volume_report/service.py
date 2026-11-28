@@ -169,6 +169,17 @@ def _filename_period(report: Report, filename: str) -> tuple[date, date] | None:
     return None
 
 
+def _same_week(a: tuple[date, date], b: tuple[date, date]) -> bool:
+    """The same period give or take a day or two: company titles often say "25-30 آبان" or "الی 2 آذر" for the 25 آبان–1 آذر week,
+    and PDF titles drift a day. Ranges must cover mostly the same days (≥70% of their union), so a month-long label ("01-25 آبان")
+    or the neighbouring week never passes."""
+    inter = (min(a[1], b[1]) - max(a[0], b[0])).days + 1
+    if inter <= 0:
+        return False
+    union = (max(a[1], b[1]) - min(a[0], b[0])).days + 1
+    return inter * 10 >= union * 7
+
+
 def forecast_scope(report: Report, f: ReportFile, has_actual: bool = False) -> dict:
     """{"scope": "this" | "next", "source": override | title | filename | title+filename | ambiguous | mixed | unknown, ...hints}.
     this = the forecast of the report's own period (PV only); next = the plan of the period after it (also the default when nothing
@@ -182,7 +193,9 @@ def forecast_scope(report: Report, f: ReportFile, has_actual: bool = False) -> d
         return {"scope": "this" if f.forecast_for == "this_period" else "next", "source": "override", **hints}
     if has_actual:
         return {"scope": "next", "source": "mixed", **hints}
-    votes = {label: "this" if period == this else "next" for label, period in (("title", title), ("filename", name)) if period in (this, following)}
+    votes = {label: "this" if _same_week(period, this) else "next"
+             for label, period in (("title", title), ("filename", name))
+             if period is not None and (_same_week(period, this) or _same_week(period, following))}
     if not votes:
         return {"scope": "next", "source": "unknown", **hints}
     if len(set(votes.values())) > 1:
@@ -985,7 +998,9 @@ async def store_evm_extraction(db: AsyncSession, report: Report, rfile: ReportFi
         await activity.log_activity(db, report.id, "parse", f"فایل «{rfile.filename}»: {n} ردیف EVM (PV/EV/AC/CPI/SPI) خوانده شد", kind="success", commit=False)
 
 
-async def store_analytics_extraction(db: AsyncSession, report: Report, rfile: ReportFile, extraction) -> None:
+async def store_analytics_extraction(
+    db: AsyncSession, report: Report, rfile: ReportFile, extraction, *, record_activity: bool = True,
+) -> None:
     """Opt-in (`vr_analytics_enabled`): replaces the expense rows and line prices of one file. Runs after the income
     lines are stored, so an expense sheet's site is matched against sites that already exist — lookup only, it never
     creates a site (a stale/foreign title must not grow the site list)."""
@@ -1037,7 +1052,9 @@ async def store_analytics_extraction(db: AsyncSession, report: Report, rfile: Re
                 report_file_id=rfile.id, sheet_name=prices.sheet_name, row_no=row.row_no, kind=row.kind,
                 unit_price=row.unit_price, base_total=row.base_total, adjusted_total=row.adjusted_total,
             ))
-    if extraction.expenses:
+    if record_activity and extraction.expenses:
+        from app.features.volume_report import activity
+
         await activity.log_activity(db, report.id, "parse", f"فایل «{rfile.filename}»: {len(extraction.expenses)} شیت هزینه خوانده شد", kind="success", commit=False)
 
 
@@ -1208,7 +1225,7 @@ async def get_evm(db: AsyncSession, report: Report) -> dict:
         if f.forecast_for != "auto":
             return f.forecast_for == "this_period"
         if r.period_start is not None:
-            return (r.period_start, r.period_end) == period
+            return _same_week((r.period_start, r.period_end), period)
         return scope_of[f.id]["scope"] == "this"
 
     same_period_forecast = [(r, f.company_id) for r, f, _ in rows if r.basis == "planned" and not r.is_total and forecast_row_is_for_this_period(r, f)]
@@ -1698,7 +1715,7 @@ async def _result_rows(db: AsyncSession, report: Report) -> list[dict]:
 async def _open_question_count(db: AsyncSession, report: Report) -> int:
     return int((await db.execute(
         select(func.count()).select_from(Question)
-        .where(Question.report_id == report.id, Question.status.in_((QuestionStatus.OPEN, QuestionStatus.ASKED)))
+        .where(Question.report_id == report.id, Question.status == QuestionStatus.OPEN)
     )).scalar() or 0)
 
 
@@ -1812,15 +1829,15 @@ async def get_expenses(db: AsyncSession, report: Report) -> dict:
         .where(ReportFile.report_id == report.id)
         .order_by(ReportFile.created_at, ExpenseRow.sheet_name, ExpenseRow.row_no)
     )).all()
-    files: dict[str, dict] = {}
+    files: dict[tuple[uuid.UUID, str], dict] = {}
     for row, filename, company_name, site_name in rows:
-        entry = files.setdefault(row.sheet_name, {
+        entry = files.setdefault((row.report_file_id, row.sheet_name), {
             "filename": filename, "company": company_name, "sheet_name": row.sheet_name, "site": site_name,
             "machines": [], "items": [], "labor": None, "totals": {},
         })
         if row.section == "machine":
             entry["machines"].append({
-                "name": row.name, "code": row.code, "statuses": row.statuses,
+                "row_no": row.row_no, "name": row.name, "code": row.code, "statuses": row.statuses,
                 "hours": float(row.hours) if row.hours is not None else None,
                 "unit_rate": float(row.unit_rate) if row.unit_rate is not None else None,
                 "cost": float(row.cost) if row.cost is not None else None,
@@ -1838,9 +1855,39 @@ async def get_expenses(db: AsyncSession, report: Report) -> dict:
             entry.setdefault("section_totals", {})[row.section] = float(row.cost) if row.cost is not None else None
         else:
             entry["items"].append({
-                "section": row.section, "name": row.name,
+                "row_no": row.row_no, "section": row.section, "name": row.name,
                 "quantity": float(row.quantity) if row.quantity is not None else None,
                 "unit_price": float(row.unit_rate) if row.unit_rate is not None else None,
                 "cost": float(row.cost) if row.cost is not None else None,
             })
-    return {"period": {"start": str(report.period_start), "end": str(report.period_end)}, "sheets": list(files.values())}
+
+    price_rows = (await db.execute(
+        select(LinePrice, ReportFile.filename, Company.name, Line)
+        .join(ReportFile, ReportFile.id == LinePrice.report_file_id)
+        .join(Company, Company.id == ReportFile.company_id)
+        .outerjoin(
+            Line,
+            (Line.report_file_id == LinePrice.report_file_id)
+            & (Line.sheet_name == LinePrice.sheet_name)
+            & (Line.row_no == LinePrice.row_no),
+        )
+        .where(ReportFile.report_id == report.id)
+        .order_by(ReportFile.created_at, LinePrice.sheet_name, LinePrice.row_no)
+    )).all()
+    line_prices = [
+        {
+            "filename": filename, "company": company_name, "sheet_name": price.sheet_name,
+            "row_no": price.row_no, "kind": price.kind,
+            "description": line.description_raw if line else None,
+            "unit": line.unit_raw if line else None,
+            "quantity": str(line.quantity) if line else None,
+            "unit_price": str(price.unit_price) if price.unit_price is not None else None,
+            "base_total": str(price.base_total) if price.base_total is not None else None,
+            "adjusted_total": str(price.adjusted_total) if price.adjusted_total is not None else None,
+        }
+        for price, filename, company_name, line in price_rows
+    ]
+    return {
+        "period": {"start": str(report.period_start), "end": str(report.period_end)},
+        "sheets": list(files.values()), "line_prices": line_prices,
+    }

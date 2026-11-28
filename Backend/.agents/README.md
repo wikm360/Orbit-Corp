@@ -27,6 +27,8 @@
 | تیم، پروژه، عضویت، قطع دسترسی | [flows/teams-projects-membership.md](flows/teams-projects-membership.md) + [03](03-access-control.md) |
 | آپلود سند، OCR، chunk، embedding، worker | [flows/document-ingestion.md](flows/document-ingestion.md) |
 | گزارش حجم عملیات (volume_report، در حال توسعه) | [flows/volume-report.md](flows/volume-report.md) |
+| برنامه و وضعیت تحلیل عملکرد/هزینه‌ی گزارش‌های حجم | [volume-analytics-plan.md](volume-analytics-plan.md) |
+| یافته‌های ممیزی دیتابیس، فایل‌های منبع و پارسر تحلیل گزارش حجم | [volume-analytics-audit.md](volume-analytics-audit.md) |
 | سقف مصرف توکن هر کاربر (اندازه‌گیری، اعمال، ریست/تمدید) | [flows/token-quota.md](flows/token-quota.md) |
 | هویت/برند سازمان (نام، لوگو، رنگ‌ها، متن ورود) | [flows/branding.md](flows/branding.md) |
 | حلقه‌ی agent و tool-calling | [flows/agent-turn.md](flows/agent-turn.md) + [reference/agent-tools.md](reference/agent-tools.md) |

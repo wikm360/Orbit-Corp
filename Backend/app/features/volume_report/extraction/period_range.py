@@ -8,6 +8,8 @@ from app.features.volume_report.jalali import MONTHS, month_length, nearest_mont
 
 _FULL = re.compile(r"(\d{4})\s*/\s*(\d{1,2})\s*/\s*(\d{1,2})\s*(?:الی|تا|-|–)\s*(\d{4})\s*/\s*(\d{1,2})\s*/\s*(\d{1,2})")
 _SHORT = re.compile(r"(\d{1,2})\s*(?:الی|تا|-|–)\s*(\d{1,2})\s*(" + "|".join(MONTHS) + r")(?:\s*ماه)?(?:\s*(\d{4}))?")
+# The month named after the FIRST day: "25 آبان الی 1 آذر" — often squashed ("25آبان الی1 آذر") and crossing into the next month.
+_REV = re.compile(r"(\d{1,2})\s*(" + "|".join(MONTHS) + r")(?:\s*ماه)?\s*(?:الی|تا|-|–)\s*(\d{1,2})\s*(" + "|".join(MONTHS) + r")?(?:\s*ماه)?(?:\s*(\d{4}))?")
 _DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 
 
@@ -34,6 +36,14 @@ def find_period_range(text: str) -> PeriodRange | None:
         month = MONTHS.index(short.group(3)) + 1
         year = int(short.group(4)) if short.group(4) else None
         return PeriodRange(year, month, min(d1, d2), max(d1, d2))
+    rev = _REV.search(text)
+    if rev:
+        start = (MONTHS.index(rev.group(2)) + 1, int(rev.group(1)))
+        end = ((MONTHS.index(rev.group(4)) + 1) if rev.group(4) else start[0], int(rev.group(3)))
+        if end < start:
+            start, end = end, start
+        year = int(rev.group(5)) if rev.group(5) else None
+        return PeriodRange(year, start[0], start[1], end[1], end_month=end[0] if end[0] != start[0] else None)
     return None
 
 
@@ -46,7 +56,8 @@ def resolve_period(period: PeriodRange, reference: date) -> tuple[date, date] | 
         else:
             month_start, _ = nearest_month_range(period.month, reference)
             year = _jalali_year_of(month_start)
-            start, end = to_gregorian(year, period.month, period.first_day), to_gregorian(year, period.month, period.last_day)
+            start = to_gregorian(year, period.month, period.first_day)
+            end = to_gregorian(year, period.end_month or period.month, period.last_day)
     except ValueError:
         return None
     if end < start or (end - start).days > 40 or period.first_day > month_length(period.year or _jalali_year_of(reference), period.month):

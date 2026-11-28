@@ -98,6 +98,8 @@ _DATE = r"\d{2,4}\s*[/\-.]\s*\d{1,2}\s*[/\-.]\s*\d{1,4}"
 _MONTHS = "|".join(("فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور", "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند"))
 _PERIOD_PATTERNS = [
     re.compile(r"\s*\(\s*(?:از\s*)?\d{1,2}\s*(?:الی|تا|[-–])\s*\d{1,2}\s*(?:(?:" + _MONTHS + r")(?:\s*ماه)?)?(?:\s*\d{4})?\s*\)\s*$"),
+    # The plan sheets annotate themselves «… (ماه آتی نسبت به ماه گزارش)»; the annotation is never part of the project's name.
+    re.compile(r"\s*\(\s*[^()]*ماه\s*آتی[^()]*\)\s*$"),
     re.compile(r"\s+در\s+\d{1,2}\s*(?:الی|تا|[-–])\s*\d{1,2}(?:\s*(?:" + _MONTHS + r")(?:\s*ماه)?)?(?:\s*\d{4})?\s*$"),
     re.compile(r"\s+در\s+تاریخ\s*[:：]?\s*\d{1,2}\s*(?:الی|تا|[-–])\s*\d{1,2}(?:\s*(?:" + _MONTHS + r")(?:\s*ماه)?)?(?:\s*\d{4})?\s*$"),
     re.compile(rf"(?:(?:\s+از)?\s*{_DATE}\s+الی\s+{_DATE}|\s*(?:تاریخ\s*[:：]?\s*)?{_DATE}|\s+(?:{_MONTHS})\s*ماه(?:\s+\d{{4}})?|\s+تاریخ\s*[:：]?)\s*$"),
@@ -107,9 +109,11 @@ _PERIOD_PATTERNS = [
 
 def strip_period_from_name(name: str) -> str:
     """A site is the same site every week: drop the report date / month the title carries after the project name
-    ("… زاهدان خاش 1405/08/11", "… قطعه 2 آبان ماه 1405 تاریخ : 1405/08/11"). Digits that are part of the name stay."""
+    ("… زاهدان خاش 1405/08/11", "… قطعه 2 آبان ماه 1405 تاریخ : 1405/08/11"). Digits that are part of the name stay.
+    A month typed twice in a row ("… در هفته اول آذر آذر") is one typo, not two months."""
     name = re.sub(r"([^\d\s])(\d{1,2}\s+(?:" + _MONTHS + r"))", r"\1 \2", name)
     name = re.sub(r"([a-zA-Z]+)(\d+)", r"\1 \2", name)
+    name = re.sub(rf"\b((?:{_MONTHS})(?:\s*ماه)?)\s+\1\b", r"\1", name)
     previous = None
     while previous != name:
         previous = name

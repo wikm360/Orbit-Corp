@@ -636,7 +636,7 @@ class ExpenseRow(Base):
     section: Mapped[str] = mapped_column(String(20), nullable=False)
     # None on section-total rows (name IS NULL marks a "جمع (ریال)" line, so summaries never double count).
     name: Mapped[str | None] = mapped_column(Text, nullable=True)
-    code: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    code: Mapped[str | None] = mapped_column(Text, nullable=True)
     statuses: Mapped[dict] = mapped_column(JSONB, default=dict, nullable=False)  # active/ready/broken/no_driver/no_fuel
     hours: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     unit_rate: Mapped[Decimal | None] = mapped_column(Numeric(24, 2), nullable=True)

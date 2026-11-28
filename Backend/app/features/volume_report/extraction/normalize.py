@@ -35,6 +35,14 @@ def site_key(name_norm: str) -> str:
     return re.sub(r"[\W_]+", "", name_norm)
 
 
+def base_site_key(name_norm: str) -> str:
+    """The key of a name with its (...) chunks dropped: the actual sheet may decorate the site with a partner or a plan
+    annotation the other spelling lacks («معدن دولومیت ( دایا اطلس نصر )» vs its forecast «معدن دولومیت»). Only used as a
+    fallback when no exact site_key match exists, and only when exactly one candidate agrees, so it can never fold two
+    genuinely different projects."""
+    return site_key(re.sub(r"\([^()]*\)", " ", name_norm))
+
+
 def light_clean(text: object) -> str:
     """Letter/digit unification only (no punctuation stripping) -- used where punctuation carries structure."""
     value = str(text).replace("ي", "ی").replace("ك", "ک").replace("‌", " ")

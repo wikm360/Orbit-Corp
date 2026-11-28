@@ -14,7 +14,7 @@ from app.core.database import async_session_factory, engine
 from app.features.documents.models import Document
 from app.features.volume_report import activity, questions, service
 from app.features.volume_report.agent import runner as agent_runner
-from app.features.volume_report.extraction.normalize import group_key, site_key
+from app.features.volume_report.extraction.normalize import base_site_key, group_key, site_key
 from app.features.volume_report.extraction.runner import extract_file
 from app.features.volume_report.models import (
     Classification, ClassificationSource, Company, Decision, Dimension, Disposition, EvmRow, ExcludeReason, IncomeTotal, PvPlanRow, FileStatus, Item, Line,
@@ -39,13 +39,23 @@ async def _progress(db: AsyncSession, report: Report, step: str, done: int, tota
     await db.commit()
 
 
+def _pick_site(sites: list[Site], name_norm: str) -> Site | None:
+    """Exact site_key first, oldest first: two spellings of one project that an earlier run turned into two sites (actual
+    "4 3و8" / forecast "4 3 و 8") both land on the same one now; the other stays unused. When nothing matches and the name
+    differs from an existing site only by a (...) decoration (the actual sheet names the mine's partner: «معدن دولومیت
+    ( دایا اطلس نصر )» vs its forecast «معدن دولومیت»), a single parenthesis-stripped match folds in."""
+    key = site_key(name_norm)
+    same = sorted((s for s in sites if site_key(s.name_norm) == key), key=lambda s: (not s.kind_confirmed, s.created_at))
+    if same:
+        return same[0]
+    base = base_site_key(name_norm)
+    decorated = sorted((s for s in sites if base_site_key(s.name_norm) == base), key=lambda s: (not s.kind_confirmed, s.created_at))
+    return decorated[0] if len(decorated) == 1 else None
+
+
 async def _site_for(db: AsyncSession, company_id: uuid.UUID, name: str, name_norm: str, kind_guess: str) -> Site:
     sites = (await db.execute(select(Site).where(Site.company_id == company_id))).scalars().all()
-    key = site_key(name_norm)
-    # By key, oldest first: two spellings of one project that an earlier run turned into two sites (actual "4 3و8" / forecast "4 3 و 8")
-    # both land on the same one now; the other stays unused.
-    same = sorted((s for s in sites if site_key(s.name_norm) == key), key=lambda s: (not s.kind_confirmed, s.created_at))
-    site = same[0] if same else None
+    site = _pick_site(list(sites), name_norm)
     if site is None:
         site = Site(company_id=company_id, name=name, name_norm=name_norm, kind=SiteKind(kind_guess), kind_confirmed=False)
         db.add(site)

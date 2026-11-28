@@ -1,6 +1,7 @@
 """End-to-end volume report flow on synthetic workbooks. Requires Postgres (like the rest of the suite)."""
 import uuid
 from decimal import Decimal
+from types import SimpleNamespace
 
 import pytest
 from openpyxl import Workbook
@@ -9,12 +10,70 @@ from app.core.config import get_settings
 from app.core.database import async_session_factory
 from app.features.documents.models import Document, DocumentStatus
 from app.features.volume_report import pipeline, service
-from app.features.volume_report.models import Company
+from app.features.volume_report.models import Company, QuestionStatus
 from app.features.volume_report.router import router as vr_router
 from app.main import app
 from tests.features.volume_report.extraction.builders import add_income_sheet, save
 
 API = "/api/v1/volume-reports"
+
+
+@pytest.mark.asyncio
+async def test_open_question_count_filters_only_a_defined_open_status():
+    class Result:
+        def scalar(self):
+            return 2
+
+    class Session:
+        statement = None
+
+        async def execute(self, statement):
+            self.statement = statement
+            return Result()
+
+    db = Session()
+    report = type("ReportRef", (), {"id": uuid.uuid4()})()
+
+    assert await service._open_question_count(db, report) == 2
+    assert QuestionStatus.OPEN in db.statement.compile().params.values()
+
+
+@pytest.mark.asyncio
+async def test_expense_details_keep_file_scoped_sheets_and_line_price_sources():
+    file_a, file_b = uuid.uuid4(), uuid.uuid4()
+    expense_rows = [
+        (SimpleNamespace(report_file_id=file_a, sheet_name="هزینه", section="machine", row_no=7,
+                         name="لودر", code="A1", statuses={}, hours=None, unit_rate=None, cost=None, description=None,
+                         cost_kind=None, headcount=None), "a.xlsx", "شرکت الف", "کارگاه الف"),
+        (SimpleNamespace(report_file_id=file_b, sheet_name="هزینه", section="machine", row_no=8,
+                         name="گریدر", code="B1", statuses={}, hours=None, unit_rate=None, cost=None, description=None,
+                         cost_kind=None, headcount=None), "b.xlsx", "شرکت ب", "کارگاه ب"),
+    ]
+    price = SimpleNamespace(sheet_name="درآمد", row_no=12, kind="quantity", unit_price=Decimal("1250.50"),
+                             base_total=Decimal("2501.00"), adjusted_total=Decimal("3001.20"))
+    line = SimpleNamespace(description_raw="خاکبرداری", unit_raw="متر مکعب", quantity=Decimal("2.0000"))
+
+    class Result:
+        def __init__(self, rows): self.rows = rows
+        def all(self): return self.rows
+
+    class Session:
+        calls = 0
+        async def execute(self, _statement):
+            self.calls += 1
+            return Result(expense_rows if self.calls == 1 else [(price, "income.xlsx", "شرکت الف", line)])
+
+    result = await service.get_expenses(
+        Session(), type("ReportRef", (), {"id": uuid.uuid4(), "period_start": None, "period_end": None})()
+    )
+    assert len(result["sheets"]) == 2
+    assert [sheet["filename"] for sheet in result["sheets"]] == ["a.xlsx", "b.xlsx"]
+    assert result["sheets"][0]["machines"][0]["row_no"] == 7
+    assert result["line_prices"][0] == {
+        "filename": "income.xlsx", "company": "شرکت الف", "sheet_name": "درآمد", "row_no": 12,
+        "kind": "quantity", "description": "خاکبرداری", "unit": "متر مکعب", "quantity": "2.0000",
+        "unit_price": "1250.50", "base_total": "2501.00", "adjusted_total": "3001.20",
+    }
 
 
 class _DownProvider:

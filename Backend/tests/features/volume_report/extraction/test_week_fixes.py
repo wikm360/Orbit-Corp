@@ -82,6 +82,29 @@ def test_site_key_ignores_spaces_and_punctuation():
     assert site_key("پروژه الف") != site_key("پروژه ب")
 
 
+def test_a_plan_annotation_and_a_doubled_month_do_not_make_a_new_site_name():
+    from app.features.volume_report.extraction.income_parser import extract_site_name
+    from app.features.volume_report.extraction.normalize import normalize_text
+
+    plan = extract_site_name([["درآمد پروژه ای  معابر سیرجان در هفته اول آذر آذر  (ماه آتی نسبت به ماه گزارش)"]], " درآمد برنامه ای معابر سیرجان")
+    actual = extract_site_name([["گزارش درآمد پروژه  معابر سیرجان در هفته اول آذر"]], " درآمد  معابر سیرجان")
+    assert plan == actual == "معابر سیرجان در هفته اول آذر"
+    assert site_key(normalize_text(plan)) == site_key(normalize_text(actual))
+
+
+def test_pick_site_folds_a_name_that_differs_only_by_a_parenthetical():
+    from app.features.volume_report.pipeline import _pick_site
+
+    decorated = SimpleNamespace(name_norm="معدن دولومیت ( دایا اطلس نصر )", kind_confirmed=False, created_at=1)
+    plain = SimpleNamespace(name_norm="معدن دولومیت", kind_confirmed=False, created_at=2)
+    other = SimpleNamespace(name_norm="پروژه دیگر", kind_confirmed=False, created_at=3)
+    assert _pick_site([decorated], "معدن دولومیت") is decorated  # the forecast of a site the actual named after its partner
+    assert _pick_site([plain], "معدن دولومیت (دایا اطلس نصر)") is plain  # and the other way around
+    assert _pick_site([decorated, other], "معدن دولومیت") is decorated
+    assert _pick_site([decorated, plain], "پروژه بی‌ربط (نقدی)") is None  # nothing agrees even without the parens
+    assert _pick_site([decorated], "پروژه کاملاً متفاوت") is None
+
+
 def test_a_part_number_range_is_not_a_date_range():
     assert not is_period_title([["گزارش پیش بینی هزینه پروژه اجرای قطعه 6-5 طرح انتقال آب"]])
     assert is_period_title([["گزارش پیش بینی از 18-24 آبان"]])
@@ -130,6 +153,39 @@ def test_forecast_scope_user_choice_and_files_with_actuals():
     assert service.forecast_scope(REPORT, _file("forecast.pdf", None, "this_period"))["scope"] == "this"
     assert service.forecast_scope(REPORT, _file("پیش بینی 18-24.pdf", THIS, "next_period"))["scope"] == "next"
     assert service.forecast_scope(REPORT, _file("گزارش 18-24.xls", THIS), has_actual=True) == {**service.forecast_scope(REPORT, _file("گزارش 18-24.xls", THIS), has_actual=True), "scope": "next", "source": "mixed"}
+
+
+# ---- the 25 Aban - 1 Azar 1405 week: titles off by a day (or glued) must still read as this period ----------------------
+
+WEEK25 = SimpleNamespace(period_start=date(2026, 11, 16), period_end=date(2026, 11, 22))
+
+
+@pytest.mark.parametrize("name, title, scope, source", [
+    ("سیستان - گزارش پیش بینی 25آبان الی1 آذر (1).xlsx", None, "this", "filename"),  # month glued to the day, crossing months
+    ("چنگوله 25-30 آبان پیش بینی.xls", (date(2026, 11, 16), date(2026, 11, 21)), "this", "title+filename"),  # ends one day early
+    ("گزارش پیش بینی درآمد هزینه از 25 آبان الی 2 آذر.xls", (date(2026, 11, 16), date(2026, 11, 23)), "this", "title+filename"),  # one day extra
+    ("گلومک-EVM پیش بینی هفته چهارم آبان.pdf", (date(2026, 11, 15), date(2026, 11, 22)), "this", "title"),  # starts one day early; the name says no range
+    ("پیش بینی هفتگی 01-25 آبان 1405 - فراگیر عمران نصر.xlsx", (date(2026, 10, 23), date(2026, 11, 16)), "next", "unknown"),  # a month-to-date label overlaps one day only: ignored
+])
+def test_forecast_scope_tolerates_a_one_day_slack(name, title, scope, source):
+    got = service.forecast_scope(WEEK25, _file(name, title))
+    assert (got["scope"], got["source"]) == (scope, source)
+
+
+def test_same_week_thresholds():
+    this = (date(2026, 11, 16), date(2026, 11, 22))
+    assert service._same_week((date(2026, 11, 16), date(2026, 11, 21)), this)  # 25-30 آبان: 6 of 7 days
+    assert service._same_week((date(2026, 11, 16), date(2026, 11, 23)), this)  # الی 2 آذر: 7 of 8
+    assert not service._same_week((date(2026, 11, 23), date(2026, 11, 29)), this)  # the neighbouring week
+    assert not service._same_week((date(2026, 10, 23), date(2026, 11, 16)), this)  # a month-to-date label (01-25 آبان)
+
+
+def test_a_cross_month_range_without_a_year_resolves():
+    from app.features.volume_report.extraction.period_range import find_period_range, resolve_period
+
+    got = find_period_range("سیستان - گزارش پیش بینی 25آبان الی1 آذر (1)")
+    assert (got.first_day, got.month, got.last_day, got.end_month) == (25, 8, 1, 9)
+    assert resolve_period(got, date(2026, 11, 22)) == (date(2026, 11, 16), date(2026, 11, 22))
 
 
 # ---- the real files ----------------------------------------------------------------------------------------------------------------

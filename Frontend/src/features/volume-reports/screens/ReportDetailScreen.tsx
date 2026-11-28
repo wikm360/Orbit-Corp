@@ -14,6 +14,7 @@ import { Card, ErrorBox, LoadingBlock, ReportStatusBadge, Tabs } from "../compon
 import { ActivityPanel } from "../components/ActivityPanel";
 import { AddReportFilesModal } from "../components/AddReportFilesModal";
 import { EvmPanel } from "../components/EvmPanel";
+import { AnalyticsPanel } from "../components/AnalyticsPanel";
 import { NarrativesPanel } from "../components/NarrativesPanel";
 import { PlanPanel } from "../components/PlanPanel";
 import { ProgressCard } from "../components/ProgressCard";
@@ -27,7 +28,7 @@ import { formatJalaliDate, formatJalaliDateTime, toFa } from "../lib/jalali";
 import { GATE_HINTS, PERIOD_LABELS, gateLabel, parseGateError } from "../lib/status";
 import type { CatalogItem, GateCause, Progress, ReportDetail, SourceInfo } from "../types";
 
-type TabId = "results" | "evm" | "plan" | "narratives" | "review" | "sources" | "activity";
+type TabId = "results" | "evm" | "analytics" | "plan" | "narratives" | "review" | "sources" | "activity";
 
 export function ReportDetailScreen({ reportId }: { reportId: string }) {
   const router = useRouter();
@@ -198,9 +199,10 @@ export function ReportDetailScreen({ reportId }: { reportId: string }) {
 
       {!processing && report.status !== "draft" && report.status !== "failed" && (
         <>
-          <Tabs<TabId> value={tab} onChange={setTab} tabs={[{ id: "results", label: "نتایج" }, { id: "evm", label: "شاخص‌های EVM" }, { id: "plan", label: "برنامه و پیش‌بینی" }, { id: "narratives", label: "عملکرد پروژه‌ها" }, { id: "review", label: "بازبینی", badge: openQuestions }, { id: "sources", label: "منابع و هشدارها", badge: pendingFilesCount }, { id: "activity", label: "گزارش فعالیت" }]} />
+          <Tabs<TabId> value={tab} onChange={setTab} tabs={[{ id: "results", label: "نتایج" }, { id: "evm", label: "شاخص‌های EVM" }, { id: "analytics", label: "تحلیل عملکرد" }, { id: "plan", label: "برنامه و پیش‌بینی" }, { id: "narratives", label: "عملکرد پروژه‌ها" }, { id: "review", label: "بازبینی", badge: openQuestions }, { id: "sources", label: "منابع و هشدارها", badge: pendingFilesCount }, { id: "activity", label: "گزارش فعالیت" }]} />
           {tab === "results" && <ResultsView reportId={reportId} catalog={catalog} refreshKey={refreshKey} />}
           {tab === "evm" && <EvmPanel reportId={reportId} refreshKey={refreshKey} editable={editable} />}
+          {tab === "analytics" && <AnalyticsPanel reportId={reportId} refreshKey={refreshKey} />}
           {tab === "plan" && <PlanPanel reportId={reportId} periodEnd={report.period_end} refreshKey={refreshKey} />}
           {tab === "narratives" && <NarrativesPanel reportId={reportId} refreshKey={refreshKey} />}
           {tab === "review" && (

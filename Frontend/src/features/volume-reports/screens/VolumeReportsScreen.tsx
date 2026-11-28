@@ -43,7 +43,10 @@ function Inner() {
           <h1 className="text-lg font-semibold text-slate-900">گزارش حجم عملیات</h1>
           <p className="text-xs text-slate-500">مجموع حجم فیزیکی آیتم‌های کلیدی (از جمله لوله‌گذاری) به تفکیک پروژه، شرکت و هلدینگ</p>
         </div>
-        <Link href={projectId ? `/volume-reports/new?project=${projectId}` : "/volume-reports/new"} className="inline-flex items-center rounded-xl bg-[#163b48] px-4 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-teal-700">ساخت گزارش جدید</Link>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/volume-reports/analytics" className="inline-flex items-center rounded-xl border border-teal-200 bg-white px-4 py-2.5 text-sm font-medium text-teal-800 shadow-sm hover:bg-teal-50">نمای مدیریتی عملکرد</Link>
+          <Link href={projectId ? `/volume-reports/new?project=${projectId}` : "/volume-reports/new"} className="inline-flex items-center rounded-xl bg-[#163b48] px-4 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-teal-700">ساخت گزارش جدید</Link>
+        </div>
       </header>
 
       <Tabs<TabId> tabs={TABS.map((t) => ({ ...t }))} value={tab} onChange={(id) => navigate({ tab: id })} />

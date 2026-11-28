@@ -110,6 +110,45 @@ export interface PreviousActualsResponse {
   rows: ResultRow[];
 }
 
+export interface AnalyticsPeriod { start: string; end: string; label: string }
+export interface AnalyticsAchievement {
+  company: string; site: string; item: string; unit: string;
+  actual: string | null; planned: string | null; ach_pct: number | null;
+  stale_plan: boolean; missing_actual: boolean;
+}
+export interface AnalyticsTrust {
+  company_id: string; company: string; lines_total: number; lines_unmatched: number;
+  unmatched_pct: number; open_questions: number; warnings: number; unconfirmed_sites: number; score: number;
+}
+export interface AnalyticsEvmPoint {
+  period_end: string; pv: string | null; ev: string | null; ev_net: string | null; ac: string | null;
+  cpi: number | null; spi: number | null; ev_is_period_income: boolean | null;
+}
+export interface AnalyticsEvmSeries { company: string; project: string; points: AnalyticsEvmPoint[] }
+export interface AnalyticsExpenseSummary {
+  company: string; company_id: string; site: string | null; site_id: string | null; headcount: number | null;
+  cost_month: number | null; cost_project_to_date: number | null; cost_year_to_date: number | null;
+  machines: number; machines_active: number; machines_broken: number; fleet_hours: number; cost: number; cost_to_value: number | null;
+}
+export interface AnalyticsResponse {
+  period: AnalyticsPeriod; open_questions: number; trust: AnalyticsTrust[]; achievement: AnalyticsAchievement[];
+  evm_series: AnalyticsEvmSeries[]; expenses: AnalyticsExpenseSummary[];
+}
+export interface ExpenseMachine { row_no: number; name: string | null; code: string | null; statuses: Record<string, number> | null; hours: number | null; unit_rate: number | null; cost: number | null; description: string | null }
+export interface ExpenseItem { row_no: number; section: string; name: string; quantity: number | null; unit_price: number | null; cost: number | null }
+export interface ExpenseLinePrice {
+  filename: string; company: string; sheet_name: string; row_no: number; kind: "quantity" | "lump";
+  description: string | null; unit: string | null; quantity: string | null;
+  unit_price: string | null; base_total: string | null; adjusted_total: string | null;
+}
+export interface ExpenseSheet {
+  filename: string; company: string; sheet_name: string; site: string | null;
+  machines: ExpenseMachine[]; items: ExpenseItem[];
+  labor: { headcount: number | null; cost: number | null } | null;
+  totals: Record<string, number | null>; section_totals?: Record<string, number | null>;
+}
+export interface ExpensesResponse { period: Pick<AnalyticsPeriod, "start" | "end">; sheets: ExpenseSheet[]; line_prices?: ExpenseLinePrice[] }
+
 export interface PlanVsActualRow {
   company: string | null; site: string | null; item_key: string; item: string; unit: string; decimals: number;
   planned: string | null; actual: string | null; variance: string; achievement_pct: string | null;
