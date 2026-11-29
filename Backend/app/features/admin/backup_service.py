@@ -130,7 +130,7 @@ async def _monitor_backup_copy_progress(job_id: str) -> None:
     try:
         while True:
             async with engine.connect() as conn:
-                row = (await conn.execute(text(
+                result = await conn.execute(text(
                     "SELECT n.nspname || '.' || c.relname AS table_name, "
                     "p.tuples_processed, GREATEST(c.reltuples, 0)::bigint AS estimated_rows "
                     "FROM pg_stat_progress_copy p "
@@ -139,7 +139,8 @@ async def _monitor_backup_copy_progress(job_id: str) -> None:
                     "LEFT JOIN pg_namespace n ON n.oid = c.relnamespace "
                     "WHERE a.application_name = 'pg_dump' AND p.command = 'COPY TO' "
                     "ORDER BY p.pid LIMIT 1"
-                )).mappings().first()
+                ))
+                row = result.mappings().first()
             if row and row["table_name"]:
                 now = time.time()
                 processed = int(row["tuples_processed"] or 0)

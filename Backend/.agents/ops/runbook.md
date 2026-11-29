@@ -70,6 +70,7 @@ dc exec backend python -m app.features.db_connector.ingest              # hint �
 | پرسش مالی: «سیستم کوئری نساخت» | مدل `NO_SQL` داده؛ پرسش را دقیق‌تر (ماه/سال/نام مرکز هزینه) بنویسید؛ در `db_query_logs.error_message` (`unanswerable: …`) ببینید |
 | رمز Postgres را عوض کردم و وصل نمی‌شود | رمز فقط روی volume خالی اعمال می‌شود؛ `ALTER USER` |
 | export بکاپ خطای `server version mismatch` می‌دهد | backend را با نسخه‌ی جدید rebuild/restart کنید؛ export در صورت دسترسی به کانتینر Postgres از `pg_dump` همان کانتینر استفاده می‌کند. در غیر این صورت `postgresql-client` سیستم باید هم‌نسخه یا جدیدتر از server باشد |
+| ساخت بکاپ طول می‌کشد | پنل وضعیت job، logهای `pg_dump`، حجم فایل، زمان سپری‌شده و پیشرفت تخمینی جدول جاری را نشان می‌دهد؛ درصد/ETA کل دقیق در PostgreSQL موجود نیست. فایل موقت در `/tmp` است و بعد از دانلود حذف می‌شود |
 | مرورگر خطای گواهی | `root.crt` نصب نیست یا `SITE_ADDRESS` با آدرس مرورگر یکی نیست |
 | سند همیشه `processing` | worker بالا نیست؟ (`dc ps`, `dc logs worker`)، Redis؟ job کشته‌شده (OOM/timeout ۶۰۰ث)؟ سند را FAILED کنید یا حذف/دوباره آپلود کنید |
 | سند `failed` با 429/ECONNRESET | محدودیت embedding API؛ `POST …/documents/{id}/retry`؛ `WORKER_REPLICAS` را کم کنید |
