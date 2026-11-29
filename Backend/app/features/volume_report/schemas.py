@@ -77,6 +77,18 @@ class FilesAdd(BaseModel):
     files: list[FileSelection] = Field(min_length=1, max_length=50)
 
 
+class SiteConfirmItem(BaseModel):
+    """One reviewed site name: an existing site it belongs to, or site_id=None for a brand-new site."""
+
+    company_id: uuid.UUID
+    name_norm: str = Field(min_length=1, max_length=300)
+    site_id: uuid.UUID | None = None
+
+
+class SitesConfirm(BaseModel):
+    items: list[SiteConfirmItem] = Field(min_length=1, max_length=200)
+
+
 class ConfirmItem(BaseModel):
     group_key: str = Field(min_length=64, max_length=64)
     item_key: str | None = None

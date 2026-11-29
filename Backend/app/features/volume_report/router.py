@@ -10,11 +10,11 @@ from app.core.database import get_db
 from app.core.dependencies import UserContext, get_current_user_context
 from app.core.exceptions import BadRequestError, ConflictError, NotFoundError
 from app.features.usage.service import enforce_quota, usage_scope
-from app.features.volume_report import activity, export, memory, questions, service
+from app.features.volume_report import activity, export, memory, questions, service, site_preview
 from app.features.volume_report.models import Company, Conversion, Item, ItemRule, Report, ReportStatus, Site
 from app.features.volume_report.schemas import (
     CompanyWrite, ConfirmRequest, ConversionWrite, FilesAdd, FilesUpdate, GenerateNarrativeRequest, ItemRuleWrite, ItemWrite,
-    EvmExclusionUpdate, LexiconWrite, NarrativesUpdate, PvUpdate, ReportCreate, ReportRead, SiteUpdate,
+    EvmExclusionUpdate, LexiconWrite, NarrativesUpdate, PvUpdate, ReportCreate, ReportRead, SiteUpdate, SitesConfirm,
 )
 from app.features.volume_report.extraction.normalize import normalize_text
 from app.features.volume_report.seed import bump_catalog_version, ensure_seeded
@@ -306,6 +306,19 @@ async def post_files(payload: FilesAdd, report: Report = Depends(get_report_for_
 async def delete_file(file_id: uuid.UUID, report: Report = Depends(get_report_for_member), db: AsyncSession = Depends(get_db)):
     await service.remove_file(db, report, file_id)
     return Response(status_code=204)
+
+
+@router.post("/{report_id}/sites/preview")
+async def sites_preview(report: Report = Depends(get_report_for_member), db: AsyncSession = Depends(get_db)):
+    """What the selected files contain, per company, each name suggested onto an existing site (or new).
+    Reads nothing; the operator's confirmations land in vr_report_files.site_overrides via /sites/confirm."""
+    return await site_preview.preview_sites(db, report)
+
+
+@router.post("/{report_id}/sites/confirm")
+async def sites_confirm(payload: SitesConfirm, report: Report = Depends(get_report_for_member),
+                        db: AsyncSession = Depends(get_db)):
+    return await site_preview.confirm_sites(db, report, payload.items)
 
 
 @router.post("/{report_id}/run", response_model=ReportRead, status_code=202)

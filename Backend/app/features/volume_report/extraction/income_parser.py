@@ -122,6 +122,36 @@ def strip_period_from_name(name: str) -> str:
     return name
 
 
+_ORDINALS = "اول|دوم|سوم|چهارم|پنجم|ششم|هفتم|هشتم|نهم|دهم"
+_ORD = rf"(?:{_ORDINALS})(?:\s*و\s*(?:{_ORDINALS}))*"
+_WEEK_PHRASE = re.compile(rf"\s*(?:در\s+)?هفته\s*(?:ی\s+)?{_ORD}(?:\s*ماه)?(?:\s+(?:ماه\s+)?(?:{_MONTHS}))?(?:\s+\d{{4}})?\s*")
+_FULL_DATE = re.compile(r"\d{2,4}\s*[/\-.]\s*\d{1,2}\s*[/\-.]\s*\d{1,4}")
+_YEAR_FIRST = re.compile(r"(?<!\d)(\d{4})\s+(\d{1,2})\s+(\d{1,2})(?!\d)")
+_BARE_RANGE = re.compile(r"\b\d{1,2}\s*الی\s*\d{1,2}\b")
+_LAGHAYAT = re.compile(r"\s+(?:لغایت|غایت)\b")
+_DATED_PAREN = re.compile(r"\s*\(\s*[^()]*\d{1,2}\s*(?:[-–]|الی|تا)\s*\d{1,2}[^()]*\)\s*")
+
+
+def canonical_site_name(name_norm: str) -> str:
+    """The project name with the weekly decorations gone: report dates ("… 1405/08/25 لغایت"), week phrases
+    ("… در هفته اول آذر"), dated parens ("… ( 1 - 10 آبان ماه )") and bare ranges ("… 18الی 24"). Two titles of
+    one project collapse to the same string only when they really are the same project — the week a company
+    renames nothing else, the keys agree."""
+    out = strip_period_from_name(name_norm)
+    out = _DATED_PAREN.sub(" ", out)
+    out = _FULL_DATE.sub(" ", out)
+
+    def _year_first(m: re.Match) -> str:
+        return " " if (1 <= int(m.group(2)) <= 12 and 1 <= int(m.group(3)) <= 31) else m.group(0)
+
+    out = _YEAR_FIRST.sub(_year_first, out)
+    out = _BARE_RANGE.sub(" ", out)
+    out = _WEEK_PHRASE.sub(" ", out)
+    out = _LAGHAYAT.sub("", out)
+    out = re.sub(r"\s+(?:در|از|تا)\s*$", "", out)
+    return normalize_text(out.strip(" -ـ()")) or name_norm
+
+
 def extract_site_name(rows: list[list[Any]], sheet_name: str) -> str:
     """"…پروژه <name> در ماه …" from the title rows; falls back to the sheet name minus "درآمد"."""
     for row in rows[:TITLE_SCAN_ROWS]:

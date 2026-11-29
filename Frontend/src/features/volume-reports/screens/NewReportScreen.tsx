@@ -24,10 +24,16 @@ import {
   filesReady, isExcelName, matchSuggestedCompany, seedSelectionFromReportFiles, selectionToPayload,
   validateInfo, type InfoDraft, type MonthlyChoice,
 } from "../lib/wizard";
-import type { Company, Progress, ReportStatus, SelectedFile, SourceInfo } from "../types";
+import type { Company, Progress, ReportStatus, SelectedFile, Site, SitePreview, SourceInfo } from "../types";
 
 type Step = 1 | 2 | 3 | 4;
 const STEP_TITLES: Record<Step, string> = { 1: "مشخصات", 2: "فایل‌ها", 3: "بازبینی و شروع", 4: "پیشرفت" };
+const METHOD_BADGES: Record<string, { label: string; className: string }> = {
+  exact: { label: "همان پروژه", className: "bg-teal-50 text-teal-800" },
+  paren: { label: "همان پروژه (تفاوت جزئی)", className: "bg-teal-50 text-teal-800" },
+  canonical: { label: "همان پروژهٔ هفته‌های قبل", className: "bg-sky-50 text-sky-800" },
+  prefix: { label: "احتمالاً همان پروژه", className: "bg-amber-50 text-amber-800" },
+};
 
 function NewReportInner() {
   const router = useRouter();
@@ -54,6 +60,11 @@ function NewReportInner() {
   const [status, setStatus] = useState<ReportStatus>("draft");
   const [progress, setProgress] = useState<Progress | undefined>();
   const [sources, setSources] = useState<SourceInfo[] | null>(null);
+  // review-ahead: the projects the files contain, mapped onto past sites (or a new one) before the run starts.
+  const [sitePreview, setSitePreview] = useState<SitePreview | null>(null);
+  const [siteMap, setSiteMap] = useState<Record<string, string>>({}); // `${company_id}|${name_norm}` -> site_id | "new"
+  const [companySites, setCompanySites] = useState<Record<string, Site[]>>({});
+  const [sitePreviewLoading, setSitePreviewLoading] = useState(false);
 
 
   // Resume a draft created earlier (`?report=`): the project, period, and previously attached files are pre-populated.
@@ -138,11 +149,51 @@ function NewReportInner() {
     } catch (e) { setMessage(friendlyErrorMessage(e, "افزودن شرکت ناموفق بود (فقط مدیر یا سرپرست تیم).")); }
   }
 
+  // Entering step 3: the files are saved, so ask the backend what projects they contain and how each maps
+  // onto the past sites of the same company. Defaults come from the backend's own suggestion.
+  useEffect(() => {
+    if (step !== 3 || !reportId) return;
+    let alive = true;
+    setSitePreviewLoading(true);
+    setMessage(null);
+    volumeReportApi.sitesPreview(reportId)
+      .then(async (preview) => {
+        if (!alive) return;
+        setSitePreview(preview);
+        const uniqueCompanies = [...new Set(preview.companies.map((c) => c.company_id))];
+        const siteLists = await Promise.all(uniqueCompanies.map(async (id) =>
+          [id, await volumeReportApi.settings.sites(id).catch((): Site[] => [])] as const));
+        if (!alive) return;
+        setCompanySites(Object.fromEntries(siteLists));
+        setSiteMap((prev) => {
+          const next = { ...prev };
+          for (const c of preview.companies) {
+            for (const e of c.entries) {
+              const k = `${c.company_id}|${e.name_norm}`;
+              if (!(k in next)) next[k] = e.override ?? e.suggestion?.site_id ?? "new";
+            }
+          }
+          return next;
+        });
+      })
+      .catch((e) => { if (alive) setMessage(friendlyErrorMessage(e, "پیش‌نمایش پروژه‌ها ناموفق بود.")); })
+      .finally(() => { if (alive) setSitePreviewLoading(false); });
+    return () => { alive = false; };
+  }, [step, reportId]);
+
   async function start() {
     if (!reportId) return;
     setBusy(true);
     setMessage(null);
     try {
+      if (sitePreview) {
+        const items = sitePreview.companies.flatMap((c) =>
+          c.entries.map((e) => {
+            const chosen = siteMap[`${c.company_id}|${e.name_norm}`] ?? e.suggestion?.site_id ?? "new";
+            return { company_id: c.company_id, name_norm: e.name_norm, site_id: chosen === "new" ? null : chosen };
+          }));
+        await volumeReportApi.sitesConfirm(reportId, items);
+      }
       await volumeReportApi.run(reportId);
       setStatus("processing");
       setStep(4);
@@ -277,7 +328,67 @@ function NewReportInner() {
             })}
           </ul>
           <p className="mt-3 text-xs text-slate-500">دوره‌ی گزارش: {info.label || "—"}. شیت‌های برنامه‌ای و پنهان به‌صورت خودکار خوانده نمی‌شوند؛ پس از اجرا فهرست کامل شیت‌ها و هشدارها را می‌بینید.</p>
-          <div className="mt-4 flex gap-2"><Button variant="ghost" onClick={() => setStep(2)}>قبلی</Button><Button onClick={() => void start()} isLoading={busy}>شروع اجرا</Button></div>
+
+          <div className="mt-4 rounded-xl border border-slate-200">
+            <div className="flex items-center justify-between border-b border-slate-100 px-3 py-2">
+              <h2 className="text-sm font-semibold">تطبیق پروژه‌ها با سایت‌های موجود</h2>
+              <span className="text-xs text-slate-500">
+                {sitePreviewLoading ? "در حال بررسی فایل‌ها…" : "برای هر پروژه، سایتِ همان پروژه در هفته‌های قبل پیشنهاد شده؛ اگر درست نیست عوضش کن."}
+              </span>
+            </div>
+            {sitePreviewLoading ? (
+              <div className="p-3"><LoadingBlock /></div>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {sitePreview?.companies.map((c) => {
+                  const sites = companySites[c.company_id] ?? [];
+                  return (
+                    <div key={c.company_id} className="p-3">
+                      <div className="text-xs font-medium text-slate-500">{c.company}</div>
+                      <ul className="mt-2 space-y-2">
+                        {c.entries.map((e) => {
+                          const key = `${c.company_id}|${e.name_norm}`;
+                          const chosen = siteMap[key] ?? e.suggestion?.site_id ?? "new";
+                          const badge = e.suggestion ? METHOD_BADGES[e.suggestion.method] : null;
+                          return (
+                            <li key={key} className="flex flex-wrap items-center gap-2 text-sm">
+                              <span className="min-w-0 flex-1 truncate" title={e.name}>{e.name}</span>
+                              {badge && (
+                                <span className={`rounded px-2 py-0.5 text-xs ${badge.className}`}>
+                                  {badge.label}{e.suggestion && e.suggestion.method !== "exact" ? ` · ${toFa(Math.round(e.suggestion.score * 100))}٪` : ""}
+                                </span>
+                              )}
+                              <select
+                                aria-label={`تطبیق ${e.name}`}
+                                value={chosen}
+                                onChange={(ev) => setSiteMap((m) => ({ ...m, [key]: ev.target.value }))}
+                                className="rounded-lg border border-slate-300 px-2 py-1 text-xs"
+                              >
+                                {e.suggestion && (
+                                  <option value={e.suggestion.site_id}>✓ {e.suggestion.site_name}</option>
+                                )}
+                                {sites.filter((s) => s.id !== e.suggestion?.site_id).map((s) => (
+                                  <option key={s.id} value={s.id}>{s.name}</option>
+                                ))}
+                                <option value="new">➕ سایت جدید (همین نام)</option>
+                              </select>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  );
+                })}
+                {sitePreview && sitePreview.files_failed.length > 0 && (
+                  <div className="p-3 text-xs text-amber-800">
+                    فایل‌هایی که پیش‌نمایش نشدند: {sitePreview.files_failed.map((f) => f.filename).join("، ")} — در اجرا دوباره تلاش می‌شوند.
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="mt-4 flex gap-2"><Button variant="ghost" onClick={() => setStep(2)}>قبلی</Button><Button onClick={() => void start()} isLoading={busy || sitePreviewLoading}>شروع اجرا</Button></div>
         </Card>
       )}
 

@@ -248,6 +248,9 @@ class ReportFile(Base):
     # The period most of the file's sheet titles name (Gregorian); NULL when none does. Titles are often a copy of last week's.
     title_period_start: Mapped[date | None] = mapped_column(Date, nullable=True)
     title_period_end: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # name_norm → site_id (string) | "new", confirmed in the review-ahead step. Unknown keys are ignored by the pipeline,
+    # so a re-selected file whose sheets changed can never crash a run.
+    site_overrides: Mapped[dict] = mapped_column(JSONB, default=dict, nullable=False, server_default=text("'{}'::jsonb"))
     created_at: Mapped[datetime] = _now()
 
 

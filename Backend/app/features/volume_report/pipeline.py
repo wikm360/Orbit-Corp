@@ -14,6 +14,7 @@ from app.core.database import async_session_factory, engine
 from app.features.documents.models import Document
 from app.features.volume_report import activity, questions, service
 from app.features.volume_report.agent import runner as agent_runner
+from app.features.volume_report.extraction.income_parser import canonical_site_name
 from app.features.volume_report.extraction.normalize import base_site_key, group_key, site_key
 from app.features.volume_report.extraction.runner import extract_file
 from app.features.volume_report.models import (
@@ -39,21 +40,61 @@ async def _progress(db: AsyncSession, report: Report, step: str, done: int, tota
     await db.commit()
 
 
-def _pick_site(sites: list[Site], name_norm: str) -> Site | None:
-    """Exact site_key first, oldest first: two spellings of one project that an earlier run turned into two sites (actual
-    "4 3و8" / forecast "4 3 و 8") both land on the same one now; the other stays unused. When nothing matches and the name
-    differs from an existing site only by a (...) decoration (the actual sheet names the mine's partner: «معدن دولومیت
-    ( دایا اطلس نصر )» vs its forecast «معدن دولومیت»), a single parenthesis-stripped match folds in."""
+def match_site(sites: list[Site], name_norm: str) -> tuple[Site | None, str, float]:
+    """(site, method, score): the ladder a run walks for every sheet, shared with the review-ahead preview so a
+    suggestion can never disagree with what the run would decide on its own. Each step must yield exactly one
+    candidate — two genuinely different projects can never fold:
+      exact    same site_key ("4 3و8" = "4 3 و 8")
+      paren    parens-stripped key (the raw name carried a "…" the other spelling lacks)
+      canonical  decoration-free key ("… 1405/08/25 لغایت" / "… در هفته اول آذر" = last week's site, re-spelled)
+      prefix   the site's key is a leading chunk of the extracted key ("معدن دولومیت دایا اطلس نصر" = «معدن دولومیت»
+               plus the partner); ≥10 chars so "سد 5" can never prefix-swallow "سد 5 مجتمع طلای موته"
+    """
     key = site_key(name_norm)
-    same = sorted((s for s in sites if site_key(s.name_norm) == key), key=lambda s: (not s.kind_confirmed, s.created_at))
-    if same:
-        return same[0]
+    name_words = set(name_norm.split())
+
+    def _score(s: Site) -> float:
+        words = set(s.name_norm.split())
+        union = name_words | words
+        return round(len(name_words & words) / len(union), 2) if union else 0.0
+
+    def _best(hits: list[Site]) -> Site | None:
+        return sorted(hits, key=lambda s: (not s.kind_confirmed, s.created_at))[0] if len(hits) == 1 else None
+
+    hits = [s for s in sites if site_key(s.name_norm) == key]
+    if hits:
+        return _best(hits), "exact", 1.0
     base = base_site_key(name_norm)
-    decorated = sorted((s for s in sites if base_site_key(s.name_norm) == base), key=lambda s: (not s.kind_confirmed, s.created_at))
-    return decorated[0] if len(decorated) == 1 else None
+    hits = [s for s in sites if base_site_key(s.name_norm) == base]
+    if len(hits) == 1:
+        return hits[0], "paren", max(_score(hits[0]), 0.9)
+    canon = site_key(canonical_site_name(name_norm))
+    hits = [s for s in sites if site_key(canonical_site_name(s.name_norm)) == canon]
+    if len(hits) == 1:
+        return hits[0], "canonical", _score(hits[0])
+    hits = [s for s in sites if len(k := site_key(s.name_norm)) >= 10 and key.startswith(k)]
+    if len(hits) == 1:
+        return hits[0], "prefix", _score(hits[0])
+    return None, "none", 0.0
 
 
-async def _site_for(db: AsyncSession, company_id: uuid.UUID, name: str, name_norm: str, kind_guess: str) -> Site:
+def _pick_site(sites: list[Site], name_norm: str) -> Site | None:
+    return match_site(sites, name_norm)[0]
+
+
+async def _site_for(db: AsyncSession, company_id: uuid.UUID, name: str, name_norm: str, kind_guess: str,
+                    overrides: dict | None = None) -> Site:
+    """The site a sheet's lines belong to. The operator's review-ahead mapping (vr_report_files.site_overrides,
+    name_norm → site_id | "new") wins; otherwise fuzzy match on past sites; else a new site is created and the
+    confirmed spelling is recorded in its aliases, so the next run matches exactly."""
+    if overrides is not None and name_norm in overrides:
+        chosen = overrides[name_norm]
+        if chosen != "new":
+            site = await db.get(Site, uuid.UUID(str(chosen)))
+            if site is not None and site.company_id == company_id:
+                if name != site.name and name not in site.aliases:
+                    site.aliases = [*site.aliases, name]
+                return site
     sites = (await db.execute(select(Site).where(Site.company_id == company_id))).scalars().all()
     site = _pick_site(list(sites), name_norm)
     if site is None:
@@ -95,7 +136,8 @@ async def _parse_files(db: AsyncSession, report: Report, lexicon, overrides: dic
         for sheet in extraction.sheets:
             if sheet.status != "ok":
                 continue
-            site = await _site_for(db, rfile.company_id, sheet.site_name, sheet.site_name_norm, sheet.site_kind_guess)
+            site = await _site_for(db, rfile.company_id, sheet.site_name, sheet.site_name_norm, sheet.site_kind_guess,
+                                   rfile.site_overrides or None)
             await activity.log_activity(db, report.id, "parse", f"کارگاه «{sheet.site_name}»: {len(sheet.lines)} ردیف خوانده شد", kind="info",
                                         detail={"sheet": sheet.sheet_name, "kind_guess": sheet.site_kind_guess}, commit=False)
             for line in sheet.lines:

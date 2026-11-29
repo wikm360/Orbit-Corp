@@ -3,7 +3,7 @@ import { API_BASE_URL, ApiError, apiRequest, authorizedFetch, parseErrorMessage 
 import type {
   AnswerPayload, AnalyticsResponse, CatalogItem, Company, CompanyNarrative, ConfirmItem, Conversion, DecisionRow, ExpensesResponse, FileSelection, ItemRule, ItemRuleWrite, LexiconEntry, LineRow, Question,
   ReportCreate, ReportDetail, ReportStatus, ReportSummary, ResultScope, ResultsResponse, PreviousActualsResponse, ReviewGroup, SelectedFile, SettingsItem,
-  SettingsItemWrite, Site, SiteKind, SourceInfo, ProgressResponse, GateCause, ActivityResponse, PlanVsActual, EvmResponse, PvEntry, PvMode,
+  SettingsItemWrite, Site, SiteConfirmItem, SiteKind, SitePreview, SourceInfo, ProgressResponse, GateCause, ActivityResponse, PlanVsActual, EvmResponse, PvEntry, PvMode,
 } from "../types";
 
 const BASE = "/volume-reports";
@@ -27,6 +27,8 @@ export const volumeReportApi = {
   run: (id: string) => send<ReportSummary>(`/${id}/run`, "POST"),
   continueRun: (id: string) => send<ReportSummary>(`/${id}/continue`, "POST"),
   recompute: (id: string) => send<{ issues: GateCause[] }>(`/${id}/recompute`, "POST"),
+  sitesPreview: (id: string) => send<SitePreview>(`/${id}/sites/preview`, "POST"),
+  sitesConfirm: (id: string, items: SiteConfirmItem[]) => send<{ files_updated: number; items: number }>(`/${id}/sites/confirm`, "POST", { items }),
   progress: (id: string) => apiRequest<ProgressResponse>(`${BASE}/${id}/progress`),
   activity: (id: string, afterId = 0) => apiRequest<ActivityResponse>(`${BASE}/${id}/activity${qs({ after_id: afterId || undefined })}`),
   sources: (id: string) => apiRequest<SourceInfo[]>(`${BASE}/${id}/sources`),

@@ -204,6 +204,18 @@ export interface AnswerPayload { choice_keys: string[]; number?: number | null; 
 
 export interface Company { id: string; name: string; aliases: string[]; is_active: boolean }
 export interface Site { id: string; company_id: string; name: string; kind: SiteKind; kind_confirmed: boolean; aliases: string[]; is_active: boolean }
+export interface SiteSuggestion { site_id: string; site_name: string; method: "exact" | "paren" | "canonical" | "prefix"; score: number }
+export interface SitePreviewEntry {
+  company_id: string; company: string; name: string; name_norm: string; kind: string;
+  suggestion: SiteSuggestion | null; override: string | null;
+  sheets: { file_id: string; filename: string; sheet_name: string; basis: string; rows: number }[];
+}
+export interface SitePreview {
+  report_id: string;
+  companies: { company_id: string; company: string; entries: SitePreviewEntry[] }[];
+  files_failed: { file_id: string; filename: string; error: string }[];
+}
+export interface SiteConfirmItem { company_id: string; name_norm: string; site_id: string | null }
 export interface Conversion { id: string; key: string; item_key: string | null; site_id: string | null; value: string; unit: string; note: string | null }
 export interface ItemRule {
   id: string; item_key: string | null; site_id: string | null; name: string; phrases: string[]; source_unit: string; factor: string;
