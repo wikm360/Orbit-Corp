@@ -1,13 +1,21 @@
 import asyncio
+import contextlib
 import datetime
 import gzip
 import logging
 import os
+import queue
 import shutil
 import subprocess
+import threading
 import tempfile
+import time
+import uuid
+import json
 from pathlib import Path
 from typing import Optional, Tuple
+
+from redis import Redis
 
 from alembic import command as alembic_command
 from alembic.config import Config as AlembicConfig
@@ -20,6 +28,216 @@ from app.core.exceptions import BadRequestError, InternalServerError
 import app.core.model_registry  # noqa: F401 - ensures all models are registered on Base.metadata
 
 logger = logging.getLogger(__name__)
+_settings = get_settings()
+_backup_redis = Redis.from_url(_settings.redis_url, decode_responses=True)
+_BACKUP_STATE_PREFIX = "admin:database-backup:"
+_BACKUP_STATE_TTL_SECONDS = 24 * 60 * 60
+_backup_tasks: dict[str, asyncio.Task] = {}
+
+
+def _backup_state_key(job_id: str) -> str:
+    return f"{_BACKUP_STATE_PREFIX}{job_id}"
+
+
+def _write_backup_state(job_id: str, state: dict) -> None:
+    _backup_redis.delete(_backup_state_key(job_id))
+    _update_backup_state(job_id, **state)
+    _backup_redis.expire(_backup_state_key(job_id), _BACKUP_STATE_TTL_SECONDS)
+
+
+def _read_backup_state(job_id: str) -> dict | None:
+    raw_state = _backup_redis.hgetall(_backup_state_key(job_id))
+    if not raw_state:
+        return None
+    state = {}
+    for key, value in raw_state.items():
+        try:
+            state[key] = json.loads(value)
+        except (TypeError, json.JSONDecodeError):
+            state[key] = value
+    return state
+
+
+def _update_backup_state(job_id: str, **updates) -> dict:
+    encoded = {key: json.dumps(value, ensure_ascii=False) for key, value in updates.items()}
+    pipe = _backup_redis.pipeline(transaction=True)
+    pipe.hset(_backup_state_key(job_id), mapping=encoded)
+    pipe.expire(_backup_state_key(job_id), _BACKUP_STATE_TTL_SECONDS)
+    pipe.execute()
+    return _read_backup_state(job_id) or {}
+
+
+async def start_database_backup() -> dict:
+    """Start a background dump and return its pollable job id immediately."""
+    job_id = str(uuid.uuid4())
+    output_path = f"/tmp/orbit_backup_{job_id}.dump"
+    _write_backup_state(job_id, {
+        "id": job_id,
+        "status": "queued",
+        "phase": "queued",
+        "current_activity": "در صف آماده‌سازی بکاپ",
+        "logs": [],
+        "bytes_written": 0,
+        "elapsed_seconds": 0,
+        "started_at": time.time(),
+        "filename": f"orbit_backup_{datetime.datetime.now():%Y-%m-%d_%H-%M-%S}.dump",
+        "output_path": output_path,
+    })
+    task = asyncio.create_task(_generate_database_backup(job_id, output_path))
+    _backup_tasks[job_id] = task
+    task.add_done_callback(lambda _task, key=job_id: _backup_tasks.pop(key, None))
+    return {"id": job_id, "status": "queued"}
+
+
+async def _generate_database_backup(job_id: str, output_path: str) -> None:
+    _update_backup_state(job_id, status="running", phase="dumping", current_activity="اتصال به پایگاه داده")
+    monitor_task = asyncio.create_task(_monitor_backup_copy_progress(job_id))
+    try:
+        await asyncio.to_thread(_run_dump_with_progress, job_id, output_path)
+        state = _read_backup_state(job_id) or {}
+        _update_backup_state(
+            job_id,
+            status="completed",
+            phase="completed",
+            current_activity="بکاپ آمادهٔ دانلود است",
+            bytes_written=os.path.getsize(output_path),
+            elapsed_seconds=round(time.time() - state.get("started_at", time.time()), 1),
+            completed_at=time.time(),
+        )
+    except Exception as exc:
+        logger.exception("Failed to export database backup job %s: %s", job_id, exc)
+        _update_backup_state(
+            job_id,
+            status="failed",
+            phase="failed",
+            current_activity="ساخت بکاپ ناموفق بود",
+            error=str(exc),
+            completed_at=time.time(),
+        )
+        if os.path.exists(output_path):
+            os.unlink(output_path)
+    finally:
+        monitor_task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await monitor_task
+
+
+async def _monitor_backup_copy_progress(job_id: str) -> None:
+    """Read PostgreSQL's per-table COPY counters while pg_dump streams table data."""
+    previous_table = None
+    previous_rows = 0
+    previous_at = 0.0
+    try:
+        while True:
+            async with engine.connect() as conn:
+                row = (await conn.execute(text(
+                    "SELECT n.nspname || '.' || c.relname AS table_name, "
+                    "p.tuples_processed, GREATEST(c.reltuples, 0)::bigint AS estimated_rows "
+                    "FROM pg_stat_progress_copy p "
+                    "JOIN pg_stat_activity a ON a.pid = p.pid "
+                    "LEFT JOIN pg_class c ON c.oid = p.relid "
+                    "LEFT JOIN pg_namespace n ON n.oid = c.relnamespace "
+                    "WHERE a.application_name = 'pg_dump' AND p.command = 'COPY TO' "
+                    "ORDER BY p.pid LIMIT 1"
+                )).mappings().first()
+            if row and row["table_name"]:
+                now = time.time()
+                processed = int(row["tuples_processed"] or 0)
+                estimated = int(row["estimated_rows"] or 0)
+                rate = (processed - previous_rows) / (now - previous_at) if row["table_name"] == previous_table and now > previous_at else 0
+                remaining = max(0, int((estimated - processed) / rate)) if rate > 0 and estimated > processed else None
+                percent = min(100, round(processed * 100 / estimated)) if estimated > 0 else None
+                _update_backup_state(
+                    job_id,
+                    current_table=row["table_name"],
+                    table_rows_processed=processed,
+                    table_rows_estimated=estimated or None,
+                    table_progress_percent=percent,
+                    estimated_table_remaining_seconds=remaining,
+                )
+                previous_table, previous_rows, previous_at = row["table_name"], processed, now
+            await asyncio.sleep(1)
+    except asyncio.CancelledError:
+        raise
+    except Exception:
+        logger.debug("Could not read pg_dump COPY progress for job %s", job_id, exc_info=True)
+
+
+def _run_dump_with_progress(job_id: str, output_path: str) -> None:
+    params = _get_postgres_params()
+    env = os.environ.copy()
+    if params["password"]:
+        env["PGPASSWORD"] = params["password"]
+
+    pg_dump_bin = shutil.which("pg_dump")
+    if not pg_dump_bin:
+        raise RuntimeError("pg_dump executable was not found in the backend image")
+
+    cmd = [
+        pg_dump_bin,
+        "-h", params["host"],
+        "-p", params["port"],
+        "-U", params["user"],
+        "-d", params["dbname"],
+        "-Fc",
+        "--verbose",
+        "-f", output_path,
+    ]
+    process = subprocess.Popen(cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, bufsize=1)
+    output_lines: queue.Queue[str | None] = queue.Queue()
+
+    def _read_stderr() -> None:
+        assert process.stderr is not None
+        for line in process.stderr:
+            output_lines.put(line.rstrip())
+        output_lines.put(None)
+
+    reader = threading.Thread(target=_read_stderr, daemon=True)
+    reader.start()
+    recent_logs: list[str] = []
+    stderr_finished = False
+    started_at = time.time()
+
+    while process.poll() is None or not stderr_finished:
+        try:
+            line = output_lines.get(timeout=1)
+            if line is None:
+                stderr_finished = True
+            elif line:
+                recent_logs.append(line)
+                recent_logs = recent_logs[-20:]
+                _update_backup_state(job_id, current_activity=line, logs=recent_logs)
+        except queue.Empty:
+            pass
+
+        written = os.path.getsize(output_path) if os.path.exists(output_path) else 0
+        _update_backup_state(
+            job_id,
+            bytes_written=written,
+            elapsed_seconds=round(time.time() - started_at, 1),
+            logs=recent_logs,
+        )
+
+    return_code = process.wait()
+    if return_code != 0:
+        raise RuntimeError("pg_dump failed: " + "\n".join(recent_logs[-10:]))
+
+
+def get_database_backup_status(job_id: str) -> dict | None:
+    state = _read_backup_state(job_id)
+    if state is None:
+        return None
+    return {key: value for key, value in state.items() if key not in {"output_path", "started_at"}}
+
+
+def get_database_backup_file(job_id: str) -> tuple[str, str] | None:
+    state = _read_backup_state(job_id)
+    if not state or state.get("status") != "completed":
+        return None
+    path = state.get("output_path")
+    if not path or not os.path.isfile(path):
+        return None
+    return path, state["filename"]
 
 
 def _get_postgres_params() -> dict:

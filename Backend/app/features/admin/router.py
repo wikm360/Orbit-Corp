@@ -343,6 +343,34 @@ async def export_database_backup():
     )
 
 
+@router.post("/backup/export/jobs", dependencies=[Depends(require_super_admin)])
+async def start_database_backup_export():
+    """Start a background database dump and return a pollable job id."""
+    return await backup_service.start_database_backup()
+
+
+@router.get("/backup/export/jobs/{job_id}", dependencies=[Depends(require_super_admin)])
+async def get_database_backup_export_status(job_id: uuid.UUID):
+    status = backup_service.get_database_backup_status(str(job_id))
+    if status is None:
+        raise NotFoundError("Backup job not found or expired")
+    return status
+
+
+@router.get("/backup/export/jobs/{job_id}/download", dependencies=[Depends(require_super_admin)])
+async def download_database_backup_export(job_id: uuid.UUID):
+    backup_file = backup_service.get_database_backup_file(str(job_id))
+    if backup_file is None:
+        raise NotFoundError("Backup file is not ready or has expired")
+    tmp_path, filename = backup_file
+    return FileResponse(
+        path=tmp_path,
+        filename=filename,
+        media_type="application/octet-stream",
+        background=BackgroundTask(os.unlink, tmp_path),
+    )
+
+
 @router.post(
     "/backup/import",
     dependencies=[Depends(require_super_admin)],

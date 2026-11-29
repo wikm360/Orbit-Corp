@@ -6,9 +6,36 @@ import { Modal } from "@/shared/components/ui/Modal";
 import { OrbitIcon } from "@/shared/components/ui/OrbitIcon";
 import { friendlyErrorMessage } from "@/shared/lib/errorMessages";
 import { adminApi } from "../api/adminApi";
+import { BackupExportStatus } from "../api/adminApi";
+
+function formatBytes(value: number): string {
+  if (value < 1024) return `${value} B`;
+  const units = ["KB", "MB", "GB", "TB"];
+  let size = value / 1024;
+  let unit = units[0];
+  for (let index = 1; size >= 1024 && index < units.length; index += 1) {
+    size /= 1024;
+    unit = units[index];
+  }
+  return `${size.toFixed(1)} ${unit}`;
+}
+
+function formatDuration(seconds: number): string {
+  const mins = Math.floor(seconds / 60);
+  const secs = Math.floor(seconds % 60);
+  return mins > 0 ? `${mins} دقیقه و ${secs} ثانیه` : `${secs} ثانیه`;
+}
+
+function formatCount(value: number): string {
+  return new Intl.NumberFormat("fa-IR").format(value);
+}
+
+const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function BackupAdminPanel() {
   const [isExporting, setIsExporting] = useState(false);
+  const [exportStatus, setExportStatus] = useState<BackupExportStatus | null>(null);
+  const [downloadProgress, setDownloadProgress] = useState<number | null>(null);
   const [isImporting, setIsImporting] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isConfirmModalOpen, setIsConfirmModalOpen] = useState(false);
@@ -17,9 +44,23 @@ export function BackupAdminPanel() {
 
   async function handleExport() {
     setIsExporting(true);
+    setExportStatus(null);
+    setDownloadProgress(null);
     setFeedback(null);
     try {
-      await adminApi.exportBackup();
+      const job = await adminApi.startBackupExport();
+      let status = await adminApi.backupExportStatus(job.id);
+      setExportStatus(status);
+      while (status.status === "queued" || status.status === "running") {
+        await delay(1200);
+        status = await adminApi.backupExportStatus(job.id);
+        setExportStatus(status);
+      }
+      if (status.status === "failed") {
+        throw new Error(status.error || "ساخت فایل بکاپ ناموفق بود.");
+      }
+      setDownloadProgress(0);
+      await adminApi.downloadBackupExport(job.id, setDownloadProgress);
       setFeedback({
         ok: true,
         message: "فایل پشتیبان پایگاه داده با موفقیت ایجاد و دانلود شد.",
@@ -31,8 +72,17 @@ export function BackupAdminPanel() {
       });
     } finally {
       setIsExporting(false);
+      setDownloadProgress(null);
     }
   }
+
+  const exportButtonLabel = downloadProgress !== null
+    ? `در حال دانلود بکاپ (${Math.round(downloadProgress * 100)}٪)...`
+    : exportStatus?.status === "queued"
+      ? "در صف آماده‌سازی بکاپ..."
+      : isExporting
+        ? "در حال ساخت بکاپ..."
+        : "دانلود فایل بکاپ کامل";
 
   function handleFileSelect(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0] || null;
@@ -107,10 +157,55 @@ export function BackupAdminPanel() {
               className="w-full sm:w-auto"
             >
               <OrbitIcon name="download" className="ml-2 h-4 w-4" />
-              {isExporting ? "در حال آماده‌سازی و دانلود بکاپ..." : "دانلود فایل بکاپ کامل"}
+              {exportButtonLabel}
             </Button>
           </div>
         </div>
+
+        {isExporting && (
+          <div className="rounded-xl border border-blue-100 bg-blue-50 p-4 text-sm text-blue-950 md:col-span-2" aria-live="polite">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <strong>{downloadProgress !== null ? "دانلود فایل" : exportStatus?.current_activity || "در حال شروع کار..."}</strong>
+              <span>زمان سپری‌شده: {formatDuration(exportStatus?.elapsed_seconds ?? 0)}</span>
+            </div>
+            <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-blue-800">
+              <span>حجم تولیدشده: {formatBytes(exportStatus?.bytes_written ?? 0)}</span>
+              {exportStatus?.current_table && (
+                <span>
+                  جدول فعلی: <bdi dir="ltr">{exportStatus.current_table}</bdi>
+                  {exportStatus.table_progress_percent !== null && exportStatus.table_progress_percent !== undefined
+                    ? ` · حدود ${formatCount(exportStatus.table_progress_percent)}٪`
+                    : ""}
+                </span>
+              )}
+              {exportStatus?.estimated_table_remaining_seconds !== null && exportStatus?.estimated_table_remaining_seconds !== undefined && (
+                <span>برآورد باقی‌ماندهٔ جدول فعلی: {formatDuration(exportStatus.estimated_table_remaining_seconds)}</span>
+              )}
+              {downloadProgress !== null && <span>پیشرفت دانلود: {Math.round(downloadProgress * 100)}٪</span>}
+            </div>
+            {exportStatus?.table_rows_processed !== undefined && (
+              <p className="mt-1 text-xs text-blue-800">
+                ردیف‌های جدول فعلی: {formatCount(exportStatus.table_rows_processed)}
+                {exportStatus.table_rows_estimated ? ` از حدود ${formatCount(exportStatus.table_rows_estimated)}` : ""}
+              </p>
+            )}
+            <div className="mt-3 h-2 overflow-hidden rounded-full bg-blue-100" role="progressbar" aria-valuenow={downloadProgress === null ? undefined : Math.round(downloadProgress * 100)} aria-valuemin={0} aria-valuemax={100}>
+              <div
+                className={`h-full rounded-full bg-blue-600 transition-all ${downloadProgress === null ? "w-1/3 animate-pulse" : ""}`}
+                style={downloadProgress === null ? undefined : { width: `${Math.round(downloadProgress * 100)}%` }}
+              />
+            </div>
+            {downloadProgress === null && (
+              <p className="mt-2 text-xs text-blue-800">درصد و زمان باقی‌ماندهٔ کل بکاپ قابل محاسبهٔ دقیق نیست؛ PostgreSQL فقط برای جدول فعلی شمارندهٔ تقریبی می‌دهد. حجم فایل، مرحله و زمان سپری‌شده پیوسته به‌روز می‌شوند.</p>
+            )}
+            {!!exportStatus?.logs.length && (
+              <details className="mt-3">
+                <summary className="cursor-pointer text-xs font-medium">گزارش جزئیات عملیات</summary>
+                <pre className="mt-2 max-h-40 overflow-auto rounded-lg bg-white/80 p-2 text-left text-[11px] leading-5 text-slate-700" dir="ltr">{exportStatus.logs.slice(-12).join("\n")}</pre>
+              </details>
+            )}
+          </div>
+        )}
 
         {/* Import Card */}
         <div className="flex flex-col justify-between rounded-xl border border-gray-100 bg-gray-50/60 p-4">
