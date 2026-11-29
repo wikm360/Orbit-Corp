@@ -35,7 +35,7 @@ def _get_postgres_params() -> dict:
 
 
 def _find_postgres_docker_container() -> Optional[str]:
-    """Finds a running postgres container if host lacks local postgres-client CLI."""
+    """Find a running postgres container that can provide matching client tools."""
     try:
         res = subprocess.run(
             ["docker", "ps", "--format", "{{.Names}}"],

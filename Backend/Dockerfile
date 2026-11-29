@@ -9,7 +9,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 RUN sed -i 's/Components: main/Components: main non-free/' /etc/apt/sources.list.d/debian.sources 2>/dev/null || sed -i 's/main/main non-free/' /etc/apt/sources.list \
     && apt-get update && apt-get install -y --no-install-recommends \
     gcc \
-    postgresql-client \
+    ca-certificates \
+    curl \
+    gnupg \
     poppler-utils \
     p7zip-full \
     p7zip-rar \
@@ -23,6 +25,17 @@ RUN sed -i 's/Components: main/Components: main non-free/' /etc/apt/sources.list
     fonts-noto-core \
     tesseract-ocr \
     tesseract-ocr-osd \
+    && rm -rf /var/lib/apt/lists/*
+
+# Debian Bookworm ships PostgreSQL 15 clients, but the database image runs
+# PostgreSQL 16. Install the matching client tools for backup/restore.
+RUN install -d /usr/share/postgresql-common/pgdg \
+    && curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+        | gpg --dearmor -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.gpg \
+    && echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.gpg] https://apt.postgresql.org/pub/repos/apt bookworm-pgdg main" \
+        > /etc/apt/sources.list.d/pgdg.list \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends postgresql-client-16 \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
