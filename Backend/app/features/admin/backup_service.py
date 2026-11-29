@@ -66,6 +66,26 @@ async def export_database_backup() -> Tuple[str, str]:
         tmp_path = tmp_f.name
 
     def _run_dump():
+        # Use the server container's client when available so pg_dump matches
+        # the running PostgreSQL major version. A host client may be older.
+        container = _find_postgres_docker_container()
+        if container:
+            cmd = [
+                "docker", "exec",
+                "-e", f"PGPASSWORD={params['password']}",
+                container,
+                "pg_dump",
+                "-U", params["user"],
+                "-d", params["dbname"],
+                "-Fc",
+            ]
+            with open(tmp_path, "wb") as out_f:
+                res = subprocess.run(cmd, stdout=out_f, stderr=subprocess.PIPE, text=False)
+            if res.returncode != 0:
+                err_msg = res.stderr.decode("utf-8", errors="replace")
+                raise RuntimeError(f"pg_dump via docker failed: {err_msg}")
+            return
+
         pg_dump_bin = shutil.which("pg_dump")
         if pg_dump_bin:
             cmd = [
@@ -84,25 +104,9 @@ async def export_database_backup() -> Tuple[str, str]:
             if res.returncode != 0:
                 raise RuntimeError(f"pg_dump failed: {res.stderr}")
         else:
-            container = _find_postgres_docker_container()
-            if not container:
-                raise RuntimeError(
-                    "ابزار pg_dump بر روی سیستم یافت نشد و کانتینر Postgres داکر نیز در دسترس نیست."
-                )
-            cmd = [
-                "docker", "exec",
-                "-e", f"PGPASSWORD={params['password']}",
-                container,
-                "pg_dump",
-                "-U", params["user"],
-                "-d", params["dbname"],
-                "-Fc",
-            ]
-            with open(tmp_path, "wb") as out_f:
-                res = subprocess.run(cmd, stdout=out_f, stderr=subprocess.PIPE, text=False)
-            if res.returncode != 0:
-                err_msg = res.stderr.decode("utf-8", errors="replace")
-                raise RuntimeError(f"pg_dump via docker failed: {err_msg}")
+            raise RuntimeError(
+                "ابزار pg_dump بر روی سیستم یافت نشد و کانتینر Postgres داکر نیز در دسترس نیست."
+            )
 
     try:
         await asyncio.to_thread(_run_dump)

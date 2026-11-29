@@ -69,6 +69,7 @@ dc exec backend python -m app.features.db_connector.ingest              # hint �
 | چت مالی «ابزار در دسترس نیست»/خطا | `RAHKARAN_DB_ENABLED=true`؟ پس از تغییر env backend را restart کردید؟ `dc logs backend`؛ ingest hint ها انجام شده؟ رمز reader درست؟ (اگر `schema_hints` خالی باشد به فایل jsonl برمی‌گردد؛ اگر `out/` هم نیست خطا) |
 | پرسش مالی: «سیستم کوئری نساخت» | مدل `NO_SQL` داده؛ پرسش را دقیق‌تر (ماه/سال/نام مرکز هزینه) بنویسید؛ در `db_query_logs.error_message` (`unanswerable: …`) ببینید |
 | رمز Postgres را عوض کردم و وصل نمی‌شود | رمز فقط روی volume خالی اعمال می‌شود؛ `ALTER USER` |
+| export بکاپ خطای `server version mismatch` می‌دهد | backend را با نسخه‌ی جدید rebuild/restart کنید؛ export در صورت دسترسی به کانتینر Postgres از `pg_dump` همان کانتینر استفاده می‌کند. در غیر این صورت `postgresql-client` سیستم باید هم‌نسخه یا جدیدتر از server باشد |
 | مرورگر خطای گواهی | `root.crt` نصب نیست یا `SITE_ADDRESS` با آدرس مرورگر یکی نیست |
 | سند همیشه `processing` | worker بالا نیست؟ (`dc ps`, `dc logs worker`)، Redis؟ job کشته‌شده (OOM/timeout ۶۰۰ث)؟ سند را FAILED کنید یا حذف/دوباره آپلود کنید |
 | سند `failed` با 429/ECONNRESET | محدودیت embedding API؛ `POST …/documents/{id}/retry`؛ `WORKER_REPLICAS` را کم کنید |

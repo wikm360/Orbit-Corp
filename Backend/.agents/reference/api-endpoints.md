@@ -121,11 +121,11 @@
 - راهنمای لاگ‌های زنده Agent و RAG
 
 ## بکاپ دیتابیس (Admin)
-`POST /admin/backup/export` — دانلود فایل `.dump` از دیتابیس (`pg_dump` روی کانتینر postgres؛ نیاز به `postgresql-client` در Dockerfile backend). پاسخ: `application/octet-stream`.
+`POST /admin/backup/export` — دانلود فایل `.dump` از دیتابیس؛ اگر کانتینر Postgres در دسترس باشد `pg_dump` داخل همان کانتینر اجرا می‌شود تا نسخه‌ی client با server هماهنگ باشد، وگرنه client سیستم استفاده می‌شود. پاسخ: `application/octet-stream`.
 `POST /admin/backup/import` — آپلود فایل `.dump` و restore دیتابیس (`pg_restore`). **این عملیات دیتابیس موجود را پاک و بازسازی می‌کند.** فقط super_admin.
 
 ## بکاپ دیتابیس (Admin)
-`POST /admin/backup/export` — دانلود فایل `.dump` از دیتابیس (`pg_dump` روی کانتینر postgres؛ نیاز به `postgresql-client` در Dockerfile backend). پاسخ: `application/octet-stream`. فقط super_admin.
+`POST /admin/backup/export` — دانلود فایل `.dump` از دیتابیس؛ اگر کانتینر Postgres در دسترس باشد `pg_dump` داخل همان کانتینر اجرا می‌شود تا نسخه‌ی client با server هماهنگ باشد، وگرنه client سیستم استفاده می‌شود. پاسخ: `application/octet-stream`. فقط super_admin.
 `POST /admin/backup/import` — آپلود فایل `.dump` و restore دیتابیس (`pg_restore`). **این عملیات دیتابیس موجود را پاک و بازسازی می‌کند.** فقط super_admin.
 
 ## پنل مدیریت دیتابیس (SQLAdmin)
