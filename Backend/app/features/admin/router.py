@@ -367,7 +367,6 @@ async def download_database_backup_export(job_id: uuid.UUID):
         path=tmp_path,
         filename=filename,
         media_type="application/octet-stream",
-        background=BackgroundTask(os.unlink, tmp_path),
     )
 
 

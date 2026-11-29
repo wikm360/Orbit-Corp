@@ -70,7 +70,11 @@ def _update_backup_state(job_id: str, **updates) -> dict:
 async def start_database_backup() -> dict:
     """Start a background dump and return its pollable job id immediately."""
     job_id = str(uuid.uuid4())
-    output_path = f"/tmp/orbit_backup_{job_id}.dump"
+    settings = get_settings()
+    backup_dir = Path(settings.database_backup_dir)
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    filename = f"orbit_backup_{datetime.datetime.now():%Y-%m-%d_%H-%M-%S}_{job_id[:8]}.dump"
+    output_path = str(backup_dir / filename)
     _write_backup_state(job_id, {
         "id": job_id,
         "status": "queued",
@@ -80,7 +84,7 @@ async def start_database_backup() -> dict:
         "bytes_written": 0,
         "elapsed_seconds": 0,
         "started_at": time.time(),
-        "filename": f"orbit_backup_{datetime.datetime.now():%Y-%m-%d_%H-%M-%S}.dump",
+        "filename": filename,
         "output_path": output_path,
     })
     task = asyncio.create_task(_generate_database_backup(job_id, output_path))
@@ -103,6 +107,13 @@ async def _generate_database_backup(job_id: str, output_path: str) -> None:
             bytes_written=os.path.getsize(output_path),
             elapsed_seconds=round(time.time() - state.get("started_at", time.time()), 1),
             completed_at=time.time(),
+            server_path=output_path,
+        )
+        logger.info(
+            "Database backup job %s completed: %s bytes at %s",
+            job_id,
+            os.path.getsize(output_path),
+            output_path,
         )
     except Exception as exc:
         logger.exception("Failed to export database backup job %s: %s", job_id, exc)
@@ -184,6 +195,9 @@ def _run_dump_with_progress(job_id: str, output_path: str) -> None:
         "--verbose",
         "-f", output_path,
     ]
+    file_fd = os.open(output_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o640)
+    os.close(file_fd)
+    os.chmod(output_path, 0o640)
     process = subprocess.Popen(cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, bufsize=1)
     output_lines: queue.Queue[str | None] = queue.Queue()
 
@@ -228,7 +242,10 @@ def get_database_backup_status(job_id: str) -> dict | None:
     state = _read_backup_state(job_id)
     if state is None:
         return None
-    return {key: value for key, value in state.items() if key not in {"output_path", "started_at"}}
+    response = {key: value for key, value in state.items() if key not in {"output_path", "started_at"}}
+    if state.get("output_path"):
+        response["server_path"] = state["output_path"]
+    return response
 
 
 def get_database_backup_file(job_id: str) -> tuple[str, str] | None:

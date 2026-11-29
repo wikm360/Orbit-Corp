@@ -122,12 +122,12 @@
 
 ## بکاپ دیتابیس (Admin)
 `POST /admin/backup/export` — دانلود فایل `.dump` از دیتابیس؛ اگر کانتینر Postgres در دسترس باشد `pg_dump` داخل همان کانتینر اجرا می‌شود تا نسخه‌ی client با server هماهنگ باشد، وگرنه client سیستم استفاده می‌شود. پاسخ: `application/octet-stream`.
-پنل مدیریت از jobهای بکاپ استفاده می‌کند: `POST /admin/backup/export/jobs` شروع، `GET /admin/backup/export/jobs/{job_id}` وضعیت/گزارش/حجم/پیشرفت تقریبی جدول جاری، و `GET /admin/backup/export/jobs/{job_id}/download` دریافت فایل آماده. درصد کل و ETA دقیق قابل محاسبه نیست؛ شمارنده و ETA فقط برای `COPY` جدول جاری تخمینی است. وضعیت در Redis تا ۲۴ ساعت نگه داشته می‌شود.
+پنل مدیریت از jobهای بکاپ استفاده می‌کند: `POST /admin/backup/export/jobs` شروع، `GET /admin/backup/export/jobs/{job_id}` وضعیت/گزارش/حجم/پیشرفت تقریبی جدول جاری، و `GET /admin/backup/export/jobs/{job_id}/download` دریافت فایل آماده. dump در `DATABASE_BACKUP_DIR` (در Compose: پوشه‌ی دائمی host `data/database-backups/`) نگه داشته می‌شود و دانلود از API آن را پاک نمی‌کند؛ برای همین در صورت قطع شبکه می‌توان با SSH/SCP برداشتش. درصد کل و ETA دقیق قابل محاسبه نیست؛ شمارنده و ETA فقط برای `COPY` جدول جاری تخمینی است. وضعیت job در Redis تا ۲۴ ساعت می‌ماند.
 `POST /admin/backup/import` — آپلود فایل `.dump` و restore دیتابیس (`pg_restore`). **این عملیات دیتابیس موجود را پاک و بازسازی می‌کند.** فقط super_admin.
 
 ## بکاپ دیتابیس (Admin)
 `POST /admin/backup/export` — دانلود فایل `.dump` از دیتابیس؛ اگر کانتینر Postgres در دسترس باشد `pg_dump` داخل همان کانتینر اجرا می‌شود تا نسخه‌ی client با server هماهنگ باشد، وگرنه client سیستم استفاده می‌شود. پاسخ: `application/octet-stream`. فقط super_admin.
-پنل مدیریت از `POST /admin/backup/export/jobs`، `GET /admin/backup/export/jobs/{job_id}` و `GET /admin/backup/export/jobs/{job_id}/download` استفاده می‌کند تا مرحله، لاگ، حجم و پیشرفت تقریبی جدول جاری را نمایش دهد؛ ETA کل در دسترس نیست.
+پنل مدیریت از `POST /admin/backup/export/jobs`، `GET /admin/backup/export/jobs/{job_id}` و `GET /admin/backup/export/jobs/{job_id}/download` استفاده می‌کند تا مرحله، لاگ، حجم و پیشرفت تقریبی جدول جاری را نمایش دهد. فایل در پوشه‌ی host باقی می‌ماند و download آن را پاک نمی‌کند؛ راه‌اندازی و دریافت SCP در [runbook](../ops/runbook.md) است. ETA کل در دسترس نیست.
 `POST /admin/backup/import` — آپلود فایل `.dump` و restore دیتابیس (`pg_restore`). **این عملیات دیتابیس موجود را پاک و بازسازی می‌کند.** فقط super_admin.
 
 ## پنل مدیریت دیتابیس (SQLAdmin)

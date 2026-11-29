@@ -83,6 +83,9 @@ class Settings(BaseSettings):
 
     # File storage
     upload_dir: str = "./data/uploads"
+    # Persistent host-mounted location for PostgreSQL exports. Backup dumps
+    # contain the full database and must not live only in the container tmpfs.
+    database_backup_dir: str = "./data/database-backups"
     # Per file. Big scans/drawings from real projects reach ~130MB; the proxy limit (infra/caddy/app.caddy) must stay above this.
     max_upload_size_mb: int = 200
     # Cap on files per batch-upload request (clients send bigger sets in several requests).

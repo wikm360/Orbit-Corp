@@ -123,6 +123,7 @@ export interface BackupExportStatus {
   logs: string[];
   error?: string;
   filename: string;
+  server_path?: string;
 }
 
 export type AdminUser = User;

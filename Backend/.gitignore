@@ -4,3 +4,6 @@
 
 # Confidential source workbook archive used for local volume-report analytics
 /vr-analytics-uploads.tgz
+
+# Database exports contain the complete organisation database.
+/data/database-backups/

@@ -36,6 +36,23 @@ dc exec -T postgres pg_dump -U postgres org_rag | gzip > pg_$(date +%F).sql.gz  
 ```
 خارج از سرور نگه دارید. فایل‌های اسناد در volume `uploads_data` (`/app/data/uploads`) هستند و در `pg_dump` نیستند؛ جداگانه backup بگیرید. دیتابیس راهکاران از `.bak` شرکت قابل بازسازی است.
 
+خروجی دکمه‌ی «ساخت بکاپ روی سرور» در `data/database-backups/` روی host می‌ماند (volume به `/app/data/backups` وصل است) و پس از دانلود از پنل هم حذف نمی‌شود. بار اول روی سرور، از پوشه‌ی `Backend`:
+```bash
+mkdir -p data/database-backups
+sudo chown 10001:1000 data/database-backups
+sudo chmod 2750 data/database-backups
+dc up -d --build backend frontend
+```
+در این سرور GID کاربر `taha` برابر 1000 است؛ اگر عوض شد `BACKUP_HOST_GID` را در `.env` مطابق `id -g taha` تنظیم و مالکیت پوشه را هم به همان گروه بدهید. فایل‌ها با mode `0640` ذخیره می‌شوند تا `taha` از طریق گروه بخواند و دیگر کاربران میزبان دسترسی نداشته باشند. دریافت از سیستم خودتان:
+```bash
+scp taha@10.54.146.1:~/Documents/GitHub/Orbit-Corp/Backend/data/database-backups/نام-فایل.dump .
+```
+برای انتقال قابل‌ادامه در شبکه‌ی ناپایدار، اگر `rsync` روی هر دو سیستم هست همان دستور را پس از قطع دوباره اجرا کنید:
+```bash
+rsync -av --partial --append-verify taha@10.54.146.1:~/Documents/GitHub/Orbit-Corp/Backend/data/database-backups/نام-فایل.dump .
+```
+بکاپ کامل DB و حساس است؛ بعد از انتقال، نسخه‌های قدیمی را دستی پاک کنید تا دیسک میزبان پر نشود.
+
 ## دسترسی مستقیم به SQL Server در prod (نگهداری)
 پورت میزبان ندارد. یا `dc exec mssql /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P …` یا برای پنجره‌ی نگهداری یک override موقت `127.0.0.1:14330:1433` (بعد از کار حذف شود). کانتینر prod: `backend-mssql-1`.
 

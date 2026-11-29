@@ -26,6 +26,7 @@ Engine: `pool_pre_ping=True`, `pool_recycle=1800`, `echo=settings.debug`.
 
 ## ذخیره‌سازی و آپلود
 `UPLOAD_DIR`=`./data/uploads` (در Docker `/app/data/uploads`، volume `uploads_data`، owner uid 10001) · `MAX_UPLOAD_SIZE_MB`=200 (برای هر فایل؛ بزرگ‌ترین فایل‌های پروژه‌ی واقعی ~۱۳۰MB بودند) · `MAX_BATCH_UPLOAD_FILES`=20.
+`DATABASE_BACKUP_DIR`=`./data/database-backups` (در Compose روی پوشه‌ی host mount می‌شود؛ بکاپ‌های job در این مسیر باقی می‌مانند و فقط با دسترسی super_admin از API قابل دانلود هستند).
 `OFFICE_CONVERT_TIMEOUT_SECONDS`=180 (تایم‌اوت تبدیل LibreOffice برای هر فایل `.xls/.doc/.ppt/…`).
 **آرشیو** (`.zip/.rar/.7z`، باز شدن در worker): `MAX_ARCHIVE_SIZE_MB`=500 (سقف فایل آپلودی؛ جدا از ۵۰ مگابایتِ هر فایل) · `ARCHIVE_MAX_FILES`=5000 · `ARCHIVE_MAX_TOTAL_SIZE_MB`=4096 (مجموع حجم بعد از باز شدن؛ ضد zip-bomb) · `ARCHIVE_MAX_DEPTH`=2 (آرشیو داخل آرشیو) · `ARCHIVE_JOB_TIMEOUT_SECONDS`=3600. Caddy (`infra/caddy/app.caddy`): مسیرهای آپلود سند (`/projects/*/documents[/batch]` و `/chat/conversations/*/documents[/batch]`) سقف بدنه ۶۰۰MB دارند و بقیه‌ی `/api/*` ۶۰MB؛ این سقف باید بالاتر از `MAX_ARCHIVE_SIZE_MB` و `MAX_UPLOAD_SIZE_MB` بماند (فرانت هر درخواست را حداکثر ~۸۰MB فایل می‌بندد، مگر یک فایل بزرگ‌تر که تنها می‌رود). بدنه‌ی multipart در API روی `UPLOAD_DIR/tmp` (دیسک) spool می‌شود نه `/tmp` (tmpfs=RAM)، و آرشیو هم همان‌جا باز می‌شود.
 
@@ -116,7 +117,7 @@ OCR و SQL از همان `LLM_API_BASE_URL`/`LLM_API_KEY` استفاده می‌
 هیچ اعتبارسنجی در startup وجود ندارد (فعال با رمز خالی تا اولین پرسش خطا نمی‌دهد).
 
 ## فقط Docker/compose (توسط خود اپ خوانده نمی‌شود)
-`POSTGRES_USER, POSTGRES_PASSWORD (الزامی), POSTGRES_DB` · `REDIS_PASSWORD` (prod الزامی) · `RAHKARAN_SA_PASSWORD` (الزامی، قوی) · `MSSQL_PID` (Express پیش‌فرض؛ Developer فقط توسعه) · `RAHKARAN_BACKUP_DIR` (پیش‌فرض `./data/rahkaran-backups`) · `WORKER_REPLICAS` (3) · `BIND_IP` (127.0.0.1) · `PUBLIC_PORT` (443) · `SITE_ADDRESS` (localhost) · `CADDY_CONFIG` (`Caddyfile` یا `Caddyfile.http`).
+`POSTGRES_USER, POSTGRES_PASSWORD (الزامی), POSTGRES_DB` · `REDIS_PASSWORD` (prod الزامی) · `RAHKARAN_SA_PASSWORD` (الزامی، قوی) · `MSSQL_PID` (Express پیش‌فرض؛ Developer فقط توسعه) · `RAHKARAN_BACKUP_DIR` (پیش‌فرض `./data/rahkaran-backups`) · `DATABASE_BACKUP_HOST_DIR` (پیش‌فرض `./data/database-backups`، محل دائمی dump دیتابیس روی host) · `BACKUP_HOST_GID` (پیش‌فرض 1000، گروه میزبان برای خواندن فایل بکاپ) · `WORKER_REPLICAS` (3) · `BIND_IP` (127.0.0.1) · `PUBLIC_PORT` (443) · `SITE_ADDRESS` (localhost) · `CADDY_CONFIG` (`Caddyfile` یا `Caddyfile.http`).
 در prod compose: `RAHKARAN_SA_PASSWORD`, `POSTGRES_PASSWORD`, `REDIS_PASSWORD` برای کانتینرهای اپ **خالی** می‌شوند.
 `.env.example` پیش‌فرض‌های `ENVIRONMENT=production`, `DEBUG=false`, `REQUEST_LOGGING_ENABLED=false` را در انتهای بلوک docker هم دارد.
 

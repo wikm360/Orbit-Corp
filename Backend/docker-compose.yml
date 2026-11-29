@@ -58,6 +58,11 @@ services:
       - "127.0.0.1:8000:8000"
     volumes:
       - uploads_data:/app/data/uploads
+      - ${DATABASE_BACKUP_HOST_DIR:-./data/database-backups}:/app/data/backups
+    group_add:
+      - "${BACKUP_HOST_GID:-1000}"
+    environment:
+      DATABASE_BACKUP_DIR: /app/data/backups
     depends_on:
       migrate:
         condition: service_completed_successfully

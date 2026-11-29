@@ -35,7 +35,6 @@ const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 export function BackupAdminPanel() {
   const [isExporting, setIsExporting] = useState(false);
   const [exportStatus, setExportStatus] = useState<BackupExportStatus | null>(null);
-  const [downloadProgress, setDownloadProgress] = useState<number | null>(null);
   const [isImporting, setIsImporting] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isConfirmModalOpen, setIsConfirmModalOpen] = useState(false);
@@ -45,7 +44,6 @@ export function BackupAdminPanel() {
   async function handleExport() {
     setIsExporting(true);
     setExportStatus(null);
-    setDownloadProgress(null);
     setFeedback(null);
     try {
       const job = await adminApi.startBackupExport();
@@ -59,11 +57,9 @@ export function BackupAdminPanel() {
       if (status.status === "failed") {
         throw new Error(status.error || "ساخت فایل بکاپ ناموفق بود.");
       }
-      setDownloadProgress(0);
-      await adminApi.downloadBackupExport(job.id, setDownloadProgress);
       setFeedback({
         ok: true,
-        message: "فایل پشتیبان پایگاه داده با موفقیت ایجاد و دانلود شد.",
+        message: `فایل ${status.filename} روی سرور آماده است و همان‌جا نگه داشته می‌شود. دستور SCP در همین پنل نمایش داده شده است.`,
       });
     } catch (err) {
       setFeedback({
@@ -72,17 +68,16 @@ export function BackupAdminPanel() {
       });
     } finally {
       setIsExporting(false);
-      setDownloadProgress(null);
     }
   }
 
-  const exportButtonLabel = downloadProgress !== null
-    ? `در حال دانلود بکاپ (${Math.round(downloadProgress * 100)}٪)...`
-    : exportStatus?.status === "queued"
+  const exportButtonLabel = exportStatus?.status === "queued"
       ? "در صف آماده‌سازی بکاپ..."
       : isExporting
-        ? "در حال ساخت بکاپ..."
-        : "دانلود فایل بکاپ کامل";
+        ? "در حال ساخت بکاپ روی سرور..."
+        : exportStatus?.status === "completed"
+          ? "ساخت بکاپ جدید روی سرور"
+          : "ساخت بکاپ روی سرور";
 
   function handleFileSelect(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0] || null;
@@ -156,16 +151,16 @@ export function BackupAdminPanel() {
               disabled={isExporting || isImporting}
               className="w-full sm:w-auto"
             >
-              <OrbitIcon name="download" className="ml-2 h-4 w-4" />
+              <OrbitIcon name="database" className="ml-2 h-4 w-4" />
               {exportButtonLabel}
             </Button>
           </div>
         </div>
 
-        {isExporting && (
+        {(isExporting || exportStatus?.status === "completed" || exportStatus?.status === "failed") && (
           <div className="rounded-xl border border-blue-100 bg-blue-50 p-4 text-sm text-blue-950 md:col-span-2" aria-live="polite">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <strong>{downloadProgress !== null ? "دانلود فایل" : exportStatus?.current_activity || "در حال شروع کار..."}</strong>
+              <strong>{exportStatus?.current_activity || "در حال شروع کار..."}</strong>
               <span>زمان سپری‌شده: {formatDuration(exportStatus?.elapsed_seconds ?? 0)}</span>
             </div>
             <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-blue-800">
@@ -181,7 +176,6 @@ export function BackupAdminPanel() {
               {exportStatus?.estimated_table_remaining_seconds !== null && exportStatus?.estimated_table_remaining_seconds !== undefined && (
                 <span>برآورد باقی‌ماندهٔ جدول فعلی: {formatDuration(exportStatus.estimated_table_remaining_seconds)}</span>
               )}
-              {downloadProgress !== null && <span>پیشرفت دانلود: {Math.round(downloadProgress * 100)}٪</span>}
             </div>
             {exportStatus?.table_rows_processed !== undefined && (
               <p className="mt-1 text-xs text-blue-800">
@@ -189,14 +183,20 @@ export function BackupAdminPanel() {
                 {exportStatus.table_rows_estimated ? ` از حدود ${formatCount(exportStatus.table_rows_estimated)}` : ""}
               </p>
             )}
-            <div className="mt-3 h-2 overflow-hidden rounded-full bg-blue-100" role="progressbar" aria-valuenow={downloadProgress === null ? undefined : Math.round(downloadProgress * 100)} aria-valuemin={0} aria-valuemax={100}>
+            <div className="mt-3 h-2 overflow-hidden rounded-full bg-blue-100" role="progressbar" aria-valuemin={0} aria-valuemax={100}>
               <div
-                className={`h-full rounded-full bg-blue-600 transition-all ${downloadProgress === null ? "w-1/3 animate-pulse" : ""}`}
-                style={downloadProgress === null ? undefined : { width: `${Math.round(downloadProgress * 100)}%` }}
+                className={`h-full rounded-full bg-blue-600 transition-all ${exportStatus?.status === "completed" ? "w-full" : "w-1/3 animate-pulse"}`}
               />
             </div>
-            {downloadProgress === null && (
+            {exportStatus?.status !== "completed" && (
               <p className="mt-2 text-xs text-blue-800">درصد و زمان باقی‌ماندهٔ کل بکاپ قابل محاسبهٔ دقیق نیست؛ PostgreSQL فقط برای جدول فعلی شمارندهٔ تقریبی می‌دهد. حجم فایل، مرحله و زمان سپری‌شده پیوسته به‌روز می‌شوند.</p>
+            )}
+            {exportStatus?.status === "completed" && (
+              <div className="mt-3 rounded-lg bg-white/80 p-3 text-xs text-blue-950">
+                <p>فایل روی سرور: <bdi dir="ltr">{exportStatus.server_path}</bdi></p>
+                <p className="mt-2">دریافت از سیستم خودت با SCP:</p>
+                <code className="mt-1 block overflow-x-auto rounded bg-slate-100 p-2 text-left" dir="ltr">scp taha@10.54.146.1:~/Documents/GitHub/Orbit-Corp/Backend/data/database-backups/{exportStatus.filename} .</code>
+              </div>
             )}
             {!!exportStatus?.logs.length && (
               <details className="mt-3">
