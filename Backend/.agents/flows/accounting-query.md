@@ -5,7 +5,7 @@
 ## تصویر کلی
 ```
 کاربر: «هزینه‌ی حقوق قرارداد X در ۱۴۰۴ چقدر بود؟»
-   │ agent تصمیم می‌گیرد ابزار ask_accounting_db(question) را (یک‌بار) صدا بزند
+   │ agent ابزار ask_accounting_db(question) را صدا می‌زند (برای یک پرسش می‌تواند چند بار باشد: کاوش ← پالایش)
    ▼
 run_accounting_query(db, question, user_id, conversation_id)
   1) retrieve_hints   : BM25 + بردار (RRF) روی schema_hints → بلوک‌های دانش
@@ -17,14 +17,28 @@ run_accounting_query(db, question, user_id, conversation_id)
        اگر 0 ردیف و فیلتر متنی داشت → یک بار با «مقادیر واقعی ستون» دوباره
   3) compute_totals   : شمارش کل و جمع ستون‌های مبلغ اگر نتیجه ناقص دیده می‌شود
   4) DbQueryLog       : ثبت پرسش/SQL/وضعیت/زمان
-  5) format + artifact: متن برای مدل (Markdown) + artifact برای UI
+  5) format + artifact: متن برای مدل (Markdown) + artifact نسخهٔ ۲ برای UI (result_id، role=final|source)
    ▼
-مدل پاسخ کوتاه فارسی می‌نویسد؛ UI زیر پیام SQL و جدول کامل را از artifact نشان می‌دهد
+مدل اگر جدولی «پاسخ نهایی» پرسش است، قبل از متن نهایی با present_accounting_result(result_id=query_id, title?, note?)
+آن را علامت می‌زند؛ engine نقش‌ها را در همهٔ artifactهای نوبت حل می‌کند
+(اگر مدل علامت نزد: آخرین نتیجهٔ غیرخالی = final - fallback).
+UI: کارت final باز و برجسته با عنوان/تعریف؛ بقیهٔ کوئری‌ها آکاردئون بستهٔ «کوئری‌های پشتیبان».
+artifactهای بدون role (پیام‌های قدیمی نسخهٔ ۱) مثل قبل باز رندر می‌شوند.
 ```
 
-## ابزار agent
-`AskAccountingDbTool` (`agent/tools/accounting_tools.py`): پارامتر `question` (فارسی، خودبسنده). `include_sql_in_text=False` ← متن مدل SQL ندارد و با `MODEL_NOTE` شروع می‌شود (راهنمای نقل اعداد/عدم ساختن عدد). خروجی: `ToolExecutionResult(text, artifacts=[artifact])`.
-فقط وقتی `RAHKARAN_DB_ENABLED=true` فعال می‌شود و **منحصراً برای کاربران مدیر (`admin` و `super_admin`) در دسترس است**. برای کاربران عادی ابزار در لیست ابزارهای مدل ارائه نمی‌شود و فراخوانی مستقیم آن نیز `Permission Denied` می‌دهد.
+## ابزارهای agent
+`AskAccountingDbTool` (`agent/tools/accounting_tools.py`): پارامتر `question` (فارسی، خودبسنده). `include_sql_in_text=False` ← متن مدل SQL ندارد و با `MODEL_NOTE` شروع می‌شود (راهنمای نقل اعداد/عدم ساختن عدد + راهنمای present_accounting_result). خروجی: `ToolExecutionResult(text, artifacts=[artifact])`.
+`PresentAccountingResultTool`: پارامترهای `result_id` (همان query_id)، `title?` و `note?`. خروجی‌اش یک artifact کنترلی `sql_result_role` است که **هرگز به کلاینت نمی‌رسد**؛ `engine._apply_result_marker` نقش artifact هدف را `final` می‌کند (قبلی demote می‌شود)، title/note را می‌گذارد و artifact به‌روز را دوباره استریم می‌کند (`useChat` با query_id جایگزین می‌کند). `engine._finalize_sql_roles` در پایان نوبت fallback را اعمال می‌کند. صحت result_id در خود ابزار (فرمت UUID) چک می‌شود؛ عدم تطابق با artifactهای نوبت فقط بی‌اثر است نه خطا.
+هر دو فقط وقتی `RAHKARAN_DB_ENABLED=true` فعال می‌شوند و **دسترسی‌شان با `can_use_accounting` کنترل می‌شود** (super_admin همیشه؛ دیگران با واگذاری) و در چت گروهی (`PROJECT_GROUP`) در دسترس نیستند - [../03-access-control.md](../03-access-control.md).
+
+## موجودیت‌های پارس‌شده (فاز ۱۴۰۵/۰۸)
+شرح‌های متنی سند منبعِ ساختاریافتهٔ بیمه‌نامه و چک است (فیلدهای FollowUp در این دیتابیس همیشه خالی‌اند). parser قطعی پایتونی در `sql/rahkaran/entities.py` در هر refresh (هوک در `apply.py` قبل از descriptions) جدول‌های مادی را می‌سازد؛ تعریف‌ها با فرم بازخورد حسابدار (1405/08/21) تأیید شده‌اند و در hint به‌صورت `DOMAIN_NOTES: confirmed_definitions` هم هست:
+- `ai.insurance_policies` (+ `ai.insurance_policy_lines`): یک ردیف به‌ازای شماره بیمه‌نامه؛ `effective_coverage_end_j` = آخرین «تا تاریخ» بین الحاقیه‌ها؛ `is_expired` = پایان پوشش ≤ آخرین سند معتبر (سؤال کلیدی ۱: بله). سال دو رقمی قدیمی (93/05/13) هم پارس می‌شود.
+- `ai.checks`: چک‌های اسناد دریافتنی (111303) و پرداختنی (211004/211259)؛ `due_date` = تاریخ صریح «سررسید» و در نبودش تاریخ چک ذکرشده (`due_date_source`)؛ `is_overdue` نسبت به **امروزِ اجرای پرسش** در view (سؤال کلیدی ۲: «از الان تا گذشته»، نه پایان سال مالی).
+- `ai.aged_party_balances` (`36_aged_party_balances.sql`، view خالص): ماندهٔ اول دورهٔ هر (طرف‌حساب × معین) ≠ 0 = حساب سنواتی باز (سؤال کلیدی ۳: بله). ⚠️ در این دیتابیس سال‌های بسته دقیقاً صفر می‌شوند و مانده با **سند افتتاحیهٔ سال جاری** جلو می‌آید - پس prior_years_balance = `is_opening = 1` سال جاری است، نه جمع سال‌های قبل.
+- `ai.party_duplicates`: تفصیلی‌های احتمالاً تکراری اشخاص/شرکت‌ها (dl_type 1/2). کلید = توکن‌های مرتب نرمال‌شده («شفیعی محمد» = «محمد شفیعی» → token_swap) + جفت‌های فازی pairwise (فاصله ویرایش ≤ 2، **بدون closure زنجیره‌ای** تا اشخاص متفاوتِ هم‌نام‌خانواده ادغام نشوند). فقط گزارش؛ هیچ ادغامی انجام نمی‌شود.
+- اسناد موقت (State=1) در همهٔ این‌ها شمرده می‌شوند (سؤال کلیدی ۴: بله) - همان `is_valid_for_reports`.
+پس از هر restore، refresh کل این‌ها را بازتولید می‌کند؛ روی دیتابیس زنده به‌صورت دستی: `RAHKARAN_SA_PASSWORD=… python sql/rahkaran/entities.py` (خودش READ_ONLY را موقتاً برمی‌دارد) و بعد `python sql/rahkaran/apply.py descr` اگر توضیح ستون‌های جدید اضافه شده باشد.
 
 ## ۱. بازیابی hint (`hints.py`)
 **ورودی دانش** = `sql/rahkaran/hints/out/{hints.jsonl, core_prompt.md}` (در git هست — با `git add -f` ثبت شده چون `.gitignore` الگوی `out/` دارد؛ بازتولید: [accounting-data-refresh.md](accounting-data-refresh.md)). `ingest_hints` آن را در `schema_hints` می‌ریزد.

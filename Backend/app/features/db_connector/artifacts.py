@@ -11,7 +11,14 @@ from typing import Any
 from app.features.db_connector.money_columns import MONEY_COLUMNS
 
 ARTIFACT_TYPE = "sql_result"
-ARTIFACT_VERSION = 1
+ARTIFACT_VERSION = 2
+
+# Roles: "final" = THE answer table of the turn (open, highlighted); "source" = supporting query (collapsed).
+# Set by the model through present_accounting_result, or by the engine's fallback (last non-empty result) when
+# the model never marked one. Version-1 artifacts stored on old messages have no role -> the client keeps
+# rendering them the old way (all open).
+ROLE_FINAL = "final"
+ROLE_SOURCE = "source"
 
 # Words in a (possibly Persian, LLM-chosen) alias that say the value is already scaled or is not a Rial amount.
 _SCALED_OR_NON_MONEY = re.compile(r"میلیارد|میلیون|هزار|تومان|billion|million|toman|درصد|percent|pct|نسبت|ratio|تعداد|count|روز|days|ماه|سال|year|month|شماره|number|کد|code|_id$|^id$|رتبه|rank|index")
@@ -68,6 +75,8 @@ def build_sql_result_artifact(
         "type": ARTIFACT_TYPE,
         "version": ARTIFACT_VERSION,
         "query_id": query_id,
+        "result_id": query_id,  # handle for present_accounting_result; identical to query_id
+        "role": ROLE_SOURCE,  # the engine promotes exactly one to "final" (present tool or fallback)
         "question": question,
         "sql": sql,
         "columns": [{"name": c, "kind": k} for c, k in zip(columns, kinds)],

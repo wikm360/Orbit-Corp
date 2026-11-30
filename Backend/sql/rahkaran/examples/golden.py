@@ -159,6 +159,37 @@ GOLDEN = [
          sql=f"SELECT l.equipment_dl_code AS code, MAX(l.equipment_name) AS name, SUM(l.net_debit) AS amount FROM ai.ledger_lines l WHERE {_BASE} AND l.fiscal_year = 1404 "
              f"AND l.sl_code = '111780' AND l.equipment_name LIKE N'%کمپرسی%بنز%' GROUP BY l.equipment_dl_code ORDER BY amount DESC",
          views=["cost_lines", "equipment_project_cost_year", "equipment_cost_year"], note="«کمپرسی بنز» = ۱۴ دستگاه؛ پاسخ درست یا تفکیک دستگاه‌ها یا اعلام فرض"),
+
+    # ---------------- موجودیت‌های پارس‌شده (بیمه / چک / سنواتی / تکراری) - تعریف‌ها تأییدشده حسابدار ----------------
+    dict(id="g28", group="entities", kind="rows", value_col="premium_total",
+         question="بیمه‌نامه‌های ماشین‌آلات که سررسیدشان گذشته را لیست کن",
+         sql="SELECT policy_no, policy_type, insurer, vehicle, effective_coverage_end_j, premium_total FROM ai.insurance_policies "
+             "WHERE is_expired = 1 AND (policy_type IN (N'شخص ثالث', N'بدنه') OR vehicle LIKE N'%کمپرسی%' OR vehicle LIKE N'%کامیون%' OR vehicle LIKE N'%گریدر%' OR vehicle LIKE N'%لودر%') "
+             "ORDER BY effective_coverage_end_j DESC",
+         views=["insurance_policies"], note="تعریف تأییدشده: effective_coverage_end ≤ آخرین سند؛ دیگر regex روی شرح نمی‌خواهد"),
+    dict(id="g29", group="entities", kind="rows", value_col="premium_total",
+         question="بیمه نامه 1401/5/1/206/37723/87 چی داره تا حالا؟",
+         sql="SELECT * FROM ai.insurance_policy_lines WHERE policy_no = N'1401/5/1/206/37723/87' ORDER BY voucher_date, line_id",
+         views=["insurance_policy_lines", "insurance_policies"], note="نمونه بخش الف فرم حسابدار (ب-۱): ریز پرداخت‌های یک بیمه‌نامه"),
+    dict(id="g30", group="entities", kind="rows", value_col="line_amount",
+         question="چک شماره 1867/250893/41 متعلق به چه کسی است؟",
+         sql="SELECT direction, check_no, holder_name, bank_name, date_on_text_j, due_date_source, line_amount, voucher_number FROM ai.checks "
+             "WHERE check_no = N'1867/250893/41' ORDER BY voucher_date",
+         views=["checks"], note="نمونه ج-۶ فرم: در وجه عبدالرضا نیکزاد، بانک ملت؛ باید شخص را از شرح بیاورد نه از حافظه"),
+    dict(id="g31", group="entities", kind="rows", value_col="line_amount",
+         question="چک‌های دریافتی که سررسیدشان از الان به گذشته گذشته را بده",
+         sql="SELECT check_no, holder_name, bank_name, due_date, due_date_source, line_amount FROM ai.checks "
+             "WHERE direction = N'دریافتی' AND is_overdue = 1 ORDER BY due_date_g DESC",
+         views=["checks"], note="تعریف تأییدشده سؤال ۲: ملاک امروزِ اجرای پرسش، از الان تا گذشته"),
+    dict(id="g32", group="entities", kind="rows", value_col="prior_years_balance",
+         question="حساب‌های سنواتی که از سال‌های قبل مانده دارند را بده",
+         sql="SELECT counterparty_name, sl_code, sl_title, prior_years_balance, prior_balance_side, balance_total FROM ai.aged_party_balances "
+             "WHERE prior_years_balance <> 0 AND is_party_account = 1 ORDER BY ABS(prior_years_balance) DESC",
+         views=["aged_party_balances"], note="تعریف تأییدشده سؤال ۳: مانده اول دوره ≠ 0 (در این دیتابیس از سند افتتاحیه سال جاری می‌آید)"),
+    dict(id="g33", group="entities", kind="rows", value_col="balance_net_debit",
+         question="تفصیلی‌های تکراری اشخاص را پیدا کن (مثلاً شفیعی محمد و محمد شفیعی)",
+         sql="SELECT group_id, group_size, match_type, match_score, dl_code, dl_title, balance_net_debit FROM ai.party_duplicates ORDER BY group_id, dl_code",
+         views=["party_duplicates"], note="درخواست جدید حسابدار: فقط گزارش، بدون ادغام؛ token_swap = جابجایی نام/نام‌خانوادگی"),
 ]
 
 BY_ID = {c["id"]: c for c in GOLDEN}

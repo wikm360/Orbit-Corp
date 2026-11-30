@@ -8,7 +8,7 @@
 ## فایل‌ها (`sql/rahkaran/examples/`)
 | فایل | نقش |
 |---|---|
-| `golden.py` | ۲۷ مورد: `id, group, question, sql (مرجع), kind (scalar/rows/refusal/ambiguous), views (viewهای قابل‌قبول), note` |
+| `golden.py` | ۳۳ مورد (g01..g33؛ شامل موجودیت‌های پارس‌شده: بیمه منقضی، چک سررسیدگذشته/شخص، حساب سنواتی، تفصیلی تکراری): `id, group, question, sql (مرجع), kind (scalar/rows/refusal/ambiguous), views (viewهای قابل‌قبول), note` |
 | `golden_expected.py` | همه‌ی SQL های مرجع را با reader اجرا و `golden_expected.json` را می‌نویسد (بعد از هر بک‌آپ جدید دوباره؛ اعداد با داده عوض می‌شوند) |
 | `eval_golden.py retrieval` | محلی/رایگان: همان `retrieve_hints` پروژه با BM25 (بدون Postgres/embedding/LLM). آیا view درست در top-k هست و در چه رتبه‌ای |
 | `eval_golden.py e2e` | `run_accounting_query` واقعی (نیاز Postgres، LLM، `RAHKARAN_DB_*` به SQL Server ریستور‌شده). امتیاز خودکار scalar/rows؛ refusal/ambiguous = بازبینی دستی |

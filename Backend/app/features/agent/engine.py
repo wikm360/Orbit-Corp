@@ -118,6 +118,42 @@ _DOCUMENT_READ_TOOLS = {
     "query_spreadsheet",
 }
 
+_SQL_RESULT_TYPE = "sql_result"
+_ROLE_MARKER_TYPE = "sql_result_role"
+
+
+def _apply_result_marker(all_artifacts: list[dict], marker: dict) -> dict | None:
+    """present_accounting_result: flip the matching sql_result artifact to role="final" (demoting any previous
+    final) and attach the optional title/note. Returns the updated artifact for re-streaming, None if the
+    result_id does not match anything this turn."""
+    rid = marker.get("result_id")
+    target = next(
+        (a for a in all_artifacts if isinstance(a, dict) and a.get("type") == _SQL_RESULT_TYPE and a.get("query_id") == rid),
+        None,
+    )
+    if target is None:
+        return None
+    for other in all_artifacts:
+        if other is not target and isinstance(other, dict) and other.get("type") == _SQL_RESULT_TYPE:
+            other["role"] = "source"
+    target["role"] = "final"
+    if marker.get("title"):
+        target["title"] = str(marker["title"])[:120]
+    if marker.get("note"):
+        target["note"] = str(marker["note"])[:200]
+    return target
+
+
+def _finalize_sql_roles(all_artifacts: list[dict]) -> None:
+    """Fallback when the model never marked a final result this turn: the last non-empty sql_result is the
+    answer table, everything else is a source. Pure role assignment - never changes the data."""
+    sql_results = [a for a in all_artifacts if isinstance(a, dict) and a.get("type") == _SQL_RESULT_TYPE and a.get("role")]
+    if not sql_results or any(a["role"] == "final" for a in sql_results):
+        return
+    final = next((a for a in reversed(sql_results) if a.get("row_count") or a.get("rows_fetched")), sql_results[-1])
+    for a in sql_results:
+        a["role"] = "final" if a is final else "source"
+
 AgentCallback = Callable[[str, dict], Awaitable[None]]
 
 
@@ -257,7 +293,7 @@ class AgentEngine:
                     continue
                 if call["name"] in _DOCUMENT_READ_TOOLS:
                     status = "reading_documents"
-                elif call["name"] == "ask_accounting_db":
+                elif call["name"] in ("ask_accounting_db", "present_accounting_result"):
                     status = "querying_database"
                 else:
                     status = "searching"
@@ -291,9 +327,20 @@ class AgentEngine:
 
                 executed_calls[call_key] = result
                 all_citations.extend(result.citations)
+                # present_accounting_result markers never reach the client: they flip the matching sql_result's
+                # role and the updated artifact is re-streamed so the live UI can move the highlight.
+                marker_updates: list[dict] = []
+                for artifact in list(result.artifacts):
+                    if isinstance(artifact, dict) and artifact.get("type") == _ROLE_MARKER_TYPE:
+                        result.artifacts.remove(artifact)
+                        updated = _apply_result_marker(all_artifacts, artifact)
+                        if updated:
+                            marker_updates.append(updated)
                 all_artifacts.extend(result.artifacts)
                 # Delivered immediately (not only with the final message) so the client can show e.g. the database result
                 # even if the model's closing summary fails to stream.
+                for artifact in marker_updates:
+                    await callback("artifact", {"artifact": artifact})
                 for artifact in result.artifacts:
                     await callback("artifact", {"artifact": artifact})
                 tool_text = result.text
@@ -334,6 +381,7 @@ class AgentEngine:
             full_response = _NO_ANSWER_TEXT
             await callback("delta", {"content": full_response})
 
+        _finalize_sql_roles(all_artifacts)
         citations = select_citations(all_citations, sources_block) if all_citations else []
         turn_dur = time.monotonic() - turn_start
         logger.info(

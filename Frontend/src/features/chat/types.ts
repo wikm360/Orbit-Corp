@@ -8,11 +8,21 @@ export interface SourceCitation {
 
 export type ColumnKind = "money" | "ratio" | "number" | "date" | "text";
 
+/** How this result relates to the answer: "final" = THE answer table (open, highlighted);
+ *  "source" = supporting query of the same turn (collapsed accordion). Absent on pre-v2 messages, which render open as before. */
+export type SqlResultRole = "final" | "source";
+
 /** The exact SQL and rows an accounting-database answer was based on (attached to the assistant message by the server). */
 export interface SqlResultArtifact {
   type: "sql_result";
   version: number;
   query_id: string;
+  /** Handle for present_accounting_result; identical to query_id. */
+  result_id?: string;
+  role?: SqlResultRole;
+  /** Persian title / definition line set by the model when marking the result as the final answer. */
+  title?: string;
+  note?: string;
   question: string;
   sql: string;
   columns: { name: string; kind: ColumnKind }[];

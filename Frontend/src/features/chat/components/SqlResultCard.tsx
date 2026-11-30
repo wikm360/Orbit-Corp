@@ -33,8 +33,27 @@ function IconButton({ label, onClick, disabled, active, children }: {
 /**
  * The reference behind a database answer: the exact table the SQL returned, the SQL itself, run metadata,
  * Excel/CSV export of the full result and a thumbs up/down that feeds the quality log.
+ *
+ * `role = "final"`  → the answer table of the turn: open, teal-highlighted, with the model's title/note.
+ * `role = "source"` → a supporting query: collapsed accordion, click to inspect.
+ * Legacy artifacts (no role) render open exactly as before.
  */
 export function SqlResultCard({ artifact }: { artifact: SqlResultArtifact }) {
+  const isFinal = artifact.role === "final";
+  const isSource = artifact.role === "source";
+  const [sourceOpen, setSourceOpen] = useState(false);
+  const open = isFinal || !artifact.role || sourceOpen;
+
+  return (
+    <SqlResultCardInner artifact={artifact} open={open} isFinal={isFinal} isSource={isSource}
+      sourceOpen={sourceOpen} setSourceOpen={setSourceOpen} />
+  );
+}
+
+function SqlResultCardInner({ artifact, open, isFinal, isSource, sourceOpen, setSourceOpen }: {
+  artifact: SqlResultArtifact; open: boolean; isFinal: boolean; isSource: boolean;
+  sourceOpen: boolean; setSourceOpen: React.Dispatch<React.SetStateAction<boolean>>;
+}) {
   const [sqlOpen, setSqlOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [feedback, setFeedback] = useState<-1 | 0 | 1>(0);
@@ -44,6 +63,7 @@ export function SqlResultCard({ artifact }: { artifact: SqlResultArtifact }) {
   const shown = artifact.rows.length;
   const hiddenRows = artifact.row_count > shown;
   const notes = freshnessNotes(artifact.data_as_of ?? {});
+  const cardTitle = artifact.title ?? artifact.question ?? undefined;
 
   async function copySql() {
     try {
@@ -81,15 +101,53 @@ export function SqlResultCard({ artifact }: { artifact: SqlResultArtifact }) {
     }
   }
 
-  return (
-    <section dir="rtl" aria-label="مرجع پاسخ: نتیجه‌ی پایگاه داده" className="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-slate-50/70">
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-2">
-        <div className="flex items-center gap-2 text-sm font-semibold text-slate-700">
+  // -------- collapsed source card --------
+  if (isSource && !open) {
+    return (
+      <button
+        type="button"
+        dir="rtl"
+        aria-expanded={false}
+        onClick={() => setSourceOpen(true)}
+        className="mt-2 flex w-full items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-start text-xs text-slate-600 transition-colors hover:bg-slate-100"
+        aria-label="نمایش کوئری پشتیبان"
+      >
+        <span className="flex min-w-0 items-center gap-2">
           <span aria-hidden="true">🗄️</span>
-          <span>مرجع پاسخ: پایگاه داده‌ی مالی راهکاران</span>
-          <span className="rounded-full bg-teal-50 px-2 py-0.5 text-xs font-medium text-teal-700">
+          <span className="truncate font-medium">{cardTitle || "کوئری پشتیبان"}</span>
+          <span className="shrink-0 rounded-full bg-slate-200 px-2 py-0.5 text-[11px] text-slate-600">
+            {toFaDigits(artifact.row_count)} ردیف
+          </span>
+        </span>
+        <span className="shrink-0 text-slate-400">کوئری پشتیبان ▸</span>
+      </button>
+    );
+  }
+
+  // -------- open card (final / expanded source / legacy) --------
+  return (
+    <section
+      dir="rtl"
+      aria-label={isFinal ? "جدول پاسخ نهایی: نتیجه‌ی پایگاه داده" : "مرجع پاسخ: نتیجه‌ی پایگاه داده"}
+      className={cn(
+        "mt-4 overflow-hidden rounded-2xl border bg-slate-50/70",
+        isFinal ? "border-teal-300 shadow-[0_0_0_3px_rgba(13,148,136,0.08)]" : "border-slate-200"
+      )}
+    >
+      <header className={cn("flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2", isFinal ? "border-teal-200 bg-teal-50/70" : "border-slate-200 bg-white")}>
+        <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm font-semibold text-slate-700">
+          <span aria-hidden="true">{isFinal ? "✅" : "🗄️"}</span>
+          <span className="truncate">
+            {isFinal ? (cardTitle || "پاسخ نهایی: پایگاه داده‌ی مالی راهکاران") : "مرجع پاسخ: پایگاه داده‌ی مالی راهکاران"}
+          </span>
+          <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", isFinal ? "bg-teal-100 text-teal-800" : "bg-teal-50 text-teal-700")}>
             {toFaDigits(artifact.row_count)}{artifact.total_exact === false ? "+" : ""} ردیف
           </span>
+          {isSource && (
+            <button type="button" onClick={() => setSourceOpen(false)} className="text-xs font-normal text-slate-400 hover:text-slate-600">
+              (بستن)
+            </button>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <IconButton label="دریافت فایل اکسل کامل" onClick={() => download("xlsx")} disabled={busy !== null}>
@@ -100,6 +158,10 @@ export function SqlResultCard({ artifact }: { artifact: SqlResultArtifact }) {
           </IconButton>
         </div>
       </header>
+
+      {isFinal && artifact.note && (
+        <p className="border-b border-teal-100 bg-teal-50/50 px-3 py-1.5 text-xs leading-5 text-teal-900">ℹ️ {artifact.note}</p>
+      )}
 
       {artifact.rows.length === 0 ? (
         <p className="px-4 py-6 text-center text-sm text-slate-500">هیچ ردیفی با شرط این پرسش پیدا نشد.</p>
@@ -169,7 +231,7 @@ export function SqlResultCard({ artifact }: { artifact: SqlResultArtifact }) {
           <span className="text-slate-400">این پاسخ مفید بود؟</span>
           <IconButton label="مفید بود" onClick={() => rate(1)} disabled={busy !== null} active={feedback === 1}>👍</IconButton>
           <IconButton label="نادرست یا ناکافی بود" onClick={() => rate(-1)} disabled={busy !== null} active={feedback === -1}>👎</IconButton>
-          <IconButton label="نمایش و کپی کوئری SQL" onClick={() => setSqlOpen((open) => !open)} active={sqlOpen}>
+          <IconButton label="نمایش و کپی کوئری SQL" onClick={() => setSqlOpen((state) => !state)} active={sqlOpen}>
             {"</>"} SQL
           </IconButton>
         </div>

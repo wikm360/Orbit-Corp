@@ -337,10 +337,15 @@ export function useChat() {
         onArtifact: (artifact) => {
           if (!active()) return;
           setMessages((current) => current.map((item) => {
+            if (item.id !== assistantMessage.id) return item;
             const known = item.artifacts ?? [];
             const id = (artifact as { query_id?: string }).query_id;
-            if (item.id !== assistantMessage.id || (id && known.some((a) => (a as { query_id?: string }).query_id === id))) return item;
-            return { ...item, artifacts: [...known, artifact] };
+            const idx = id ? known.findIndex((a) => (a as { query_id?: string }).query_id === id) : -1;
+            if (idx === -1) return { ...item, artifacts: [...known, artifact] };
+            // Same query_id re-streamed (present_accounting_result flipped role to "final"): update in place.
+            const next = known.slice();
+            next[idx] = artifact;
+            return { ...item, artifacts: next };
           }));
         },
         onDelta: (delta) => {

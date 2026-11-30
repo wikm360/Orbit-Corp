@@ -69,6 +69,11 @@ def main():
                     print(f"FAILED {os.path.basename(f)} batch {i}: {str(e)[:400]}\n---\n{b[:300]}")
                     raise
             print(f"applied {os.path.basename(f)} ({len(batches)} batches)")
+        if not prefixes or "ent" in prefixes:
+            # parsed entities (insurance policies / cheques / duplicate parties) must be materialized before
+            # descriptions.py runs so their views/columns get documented like every other view
+            import entities
+            print("materialized parsed entities:", entities.materialize(conn))
         if not prefixes or "descr" in prefixes:
             import descriptions
             descriptions.apply(conn)

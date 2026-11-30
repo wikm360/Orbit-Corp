@@ -1,4 +1,5 @@
 import { Markdown } from "@/shared/components/ui/Markdown";
+import { toFaDigits } from "@/shared/lib/utils";
 
 import { VolumeTableCard } from "@/features/volume-reports/components/VolumeTableCard";
 import { AgentStep, ChatMessage, SqlResultArtifact, VolumeTableArtifact } from "../types";
@@ -33,8 +34,18 @@ export function MessageBubble({
   }
 
   // The server swaps accounting replies for a placeholder (and drops the artifacts) for readers without accounting access.
+  // The server swaps accounting replies for a placeholder (and drops the artifacts) for readers without accounting access.
   const withheldFinancial = Boolean((message as unknown as { contains_financial?: boolean }).contains_financial) && (message.artifacts ?? []).length === 0;
   const stepsToRender = isPending ? activeSteps : message.steps;
+  // Phase 2: the marked "final" table opens highlighted; the other queries of the turn collapse as sources.
+  // Legacy artifacts (no role, pre-v2 messages) keep rendering open in order, as before.
+  const sqlArtifacts = (message.artifacts ?? [])
+    .filter((artifact): artifact is SqlResultArtifact => artifact.type === "sql_result");
+  const hasRoles = sqlArtifacts.some((artifact) => artifact.role);
+  const finalArtifacts = hasRoles ? sqlArtifacts.filter((artifact) => artifact.role === "final") : [];
+  const sourceArtifacts = hasRoles ? sqlArtifacts.filter((artifact) => artifact.role === "source") : [];
+  const legacyArtifacts = hasRoles ? [] : sqlArtifacts;
+
 
   return (
     <div className="flex gap-3 py-3">
@@ -67,9 +78,14 @@ export function MessageBubble({
           ) : (
             <p className="py-1 text-sm text-gray-400">پاسخی دریافت نشد.</p>
           )}
-          {(message.artifacts ?? [])
-            .filter((artifact): artifact is SqlResultArtifact => artifact.type === "sql_result")
-            .map((artifact) => <SqlResultCard key={artifact.query_id} artifact={artifact} />)}
+          {legacyArtifacts.map((artifact) => <SqlResultCard key={artifact.query_id} artifact={artifact} />)}
+          {finalArtifacts.map((artifact) => <SqlResultCard key={artifact.query_id} artifact={artifact} />)}
+          {sourceArtifacts.length > 0 && finalArtifacts.length > 0 && (
+            <p className="mt-3 text-[11px] font-medium text-slate-400">
+              کوئری‌های پشتیبان این پاسخ ({toFaDigits(sourceArtifacts.length)}):
+            </p>
+          )}
+          {sourceArtifacts.map((artifact) => <SqlResultCard key={artifact.query_id} artifact={artifact} />)}
           {(message.artifacts ?? [])
             .filter((artifact): artifact is VolumeTableArtifact => artifact.type === "volume_table")
             .map((artifact) => <VolumeTableCard key={`${artifact.report_id}-${artifact.columns.join("")}-${artifact.rows.length}`} artifact={artifact} />)}

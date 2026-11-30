@@ -1,3 +1,4 @@
+import re
 from typing import Any
 
 from app.core.dependencies import UserContext
@@ -7,17 +8,34 @@ from app.features.agent.tools.base import BaseTool
 from app.features.chat.models import Conversation, ConversationType
 from app.features.db_connector import service as db_connector_service
 
+# Engine reads this marker artifact type out of a tool result and applies the role to the matching
+# sql_result artifact (it never reaches the client).
+ROLE_MARKER_TYPE = "sql_result_role"
+_UUID_RE = re.compile(r"^[0-9a-fA-F-]{16,64}$")
+
+
+def _accounting_allowed(context: UserContext | None, conversation: Conversation | None) -> bool:
+    # Only for users holding accounting access, and never in a group chat: the reply is broadcast to every
+    # member, including people without that access.
+    return (
+        context is not None
+        and context.can_use_accounting
+        and not (conversation is not None and conversation.type == ConversationType.PROJECT_GROUP)
+    )
+
 
 class AskAccountingDbTool(BaseTool):
     name = "ask_accounting_db"
     description = (
         "Query the company's official Rahkaran accounting and financial database. "
         "Covers general ledger, financial statements, trial balances, vouchers, contracts & claims, "
-        "counterparty balances (vendors, customers), payroll & monthly salaries, employees, "
-        "fixed assets, bank accounts, and loans/guarantees. Use this tool whenever a question asks "
-        "about company financials, project costs, contract values, payroll, employee counts, or account balances. "
-        "Call it once per question. The exact SQL and the full result table are shown to the user automatically with your reply, "
-        "so do not repeat the table; summarise it and quote figures exactly as returned."
+        "counterparty balances (vendors, customers), payroll & monthly salaries, employees, insurance policies, "
+        "cheques, aged balances and duplicate tafsilis, fixed assets, bank accounts, and loans/guarantees. "
+        "Use this tool whenever a question asks about company financials, project costs, contract values, payroll, "
+        "employee counts, or account balances. The exact SQL and the full result table are shown to the user "
+        "automatically with your reply, so do not repeat the table; summarise it and quote figures exactly as returned. "
+        "You may run several queries for one question (e.g. explore, then refine); every result arrives with a "
+        "query_id - when a result IS the answer table the user asked for, mark it with present_accounting_result."
     )
     parameters = {
         "type": "object",
@@ -33,18 +51,8 @@ class AskAccountingDbTool(BaseTool):
         "required": ["question"],
     }
 
-    def is_available_for(
-        self,
-        context: UserContext | None = None,
-        conversation: Conversation | None = None,
-    ) -> bool:
-        # Only for users holding accounting access, and never in a group chat: the reply is broadcast to every
-        # member, including people without that access.
-        return (
-            context is not None
-            and context.can_use_accounting
-            and not (conversation is not None and conversation.type == ConversationType.PROJECT_GROUP)
-        )
+    def is_available_for(self, context: UserContext | None = None, conversation: Conversation | None = None) -> bool:
+        return _accounting_allowed(context, conversation)
 
     async def execute(
         self,
@@ -69,3 +77,64 @@ class AskAccountingDbTool(BaseTool):
         )
         return ToolExecutionResult(text=answer.text, artifacts=[answer.artifact] if answer.artifact else [])
 
+
+class PresentAccountingResultTool(BaseTool):
+    name = "present_accounting_result"
+    description = (
+        "Mark which ask_accounting_db result is THE answer table for the user (its card opens highlighted; the "
+        "other queries of this turn collapse as sources). Call it AFTER the ask_accounting_db call whose query_id "
+        "you are marking, BEFORE your final prose - exactly once per question, for the result that directly answers "
+        "it (not for exploratory queries). result_id is that result's query_id."
+    )
+    parameters = {
+        "type": "object",
+        "properties": {
+            "result_id": {
+                "type": "string",
+                "description": "The query_id of the ask_accounting_db result that is the final answer table.",
+            },
+            "title": {
+                "type": "string",
+                "description": "Short Persian title for the answer card, e.g. «بیمه‌نامه‌های منقضی ماشین‌آلات».",
+            },
+            "note": {
+                "type": "string",
+                "description": "One short line with the definition/assumption behind the table (e.g. ملاک انقضا، بازه).",
+            },
+        },
+        "required": ["result_id"],
+    }
+
+    def is_available_for(self, context: UserContext | None = None, conversation: Conversation | None = None) -> bool:
+        return _accounting_allowed(context, conversation)
+
+    async def execute(
+        self,
+        *,
+        db,
+        context: UserContext,
+        conversation: Conversation,
+        result_id: str,
+        title: str | None = None,
+        note: str | None = None,
+        **_: Any,
+    ) -> ToolExecutionResult:
+        if not context.can_use_accounting:
+            raise ForbiddenError("Accounting access is required.")
+        if conversation.type == ConversationType.PROJECT_GROUP:
+            raise ForbiddenError("The accounting database cannot be queried in a group chat.")
+        if not _UUID_RE.fullmatch(result_id or ""):
+            return ToolExecutionResult(
+                text="result_id نامعتبر است؛ result_id همان query_id‌ای است که نتیجه‌ی ask_accounting_db به تو داد."
+            )
+        # The engine consumes this marker artifact: it flips the matching sql_result's role to "final" and
+        # re-streams the updated artifact to the client. It is never stored or sent as-is.
+        marker = {"type": ROLE_MARKER_TYPE, "result_id": result_id, "title": title, "note": note}
+        return ToolExecutionResult(
+            text=(
+                "جدول به‌عنوان «پاسخ نهایی» علامت خورد. حالا پاسخ متنی کوتاه را بنویس: تعریف/فرض را بگو، اعداد را عیناً نقل کن و جدول را تکرار نکن."
+                if title or note
+                else "جدول به‌عنوان «پاسخ نهایی» علامت خورد. حالا پاسخ متنی کوتاه را بنویس و جدول را تکرار نکن."
+            ),
+            artifacts=[marker],
+        )

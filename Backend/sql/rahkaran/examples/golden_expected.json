@@ -5,7 +5,7 @@
   "row_count": 1,
   "rows": [
    {
-    "amount": 36535626086
+    "amount": 37132476086
    }
   ]
  },
@@ -15,7 +15,7 @@
   "row_count": 1,
   "rows": [
    {
-    "amount": 1738728636
+    "amount": 1800128636
    }
   ]
  },
@@ -26,19 +26,19 @@
   "rows": [
    {
     "item": "هزینه تعمیر(لاستیک)",
-    "amount": 45482108000
+    "amount": 46207108003
    },
    {
     "item": "سوخت (روغن -گریس -واسکازین)",
-    "amount": 42036006425
+    "amount": 42415097330
    },
    {
     "item": "قطعات",
-    "amount": 36535626086
+    "amount": 37132476086
    },
    {
     "item": "هزینه تعمیر",
-    "amount": 13015500000
+    "amount": 13142000000
    },
    {
     "item": "فیلتر",
@@ -68,27 +68,27 @@
    {
     "code": "412121",
     "name": "لودر چرخ لاستیکی کوماتسو 470 شماره شاسی 5790",
-    "amount": 22504032607
+    "amount": 22841532607
    },
    {
     "code": "422271",
     "name": "کمپرسی ولوو FM440 پلاک انتظامی 832ع69ایران 45",
-    "amount": 12030400000
+    "amount": 14341600000
    },
    {
-    "code": "415133",
-    "name": "بیل مکانیکی هیوندایR330 شماره سریال 3663",
-    "amount": 11972721242
+    "code": "422622",
+    "name": "کامیون 26 تن به شماره شاسی 000388 شماره انتظامی 152ع56 ایران 65",
+    "amount": 13134860560
    },
    {
     "code": "422636",
     "name": "کامیون 26 تن به شماره شاسی 000419 شماره انتظامی 977ع55 ایران 45",
-    "amount": 11102283876
+    "amount": 12878733876
    },
    {
     "code": "413055",
     "name": "گریدر هپکو HG180D (شاسی 1148-1144)",
-    "amount": 10885785500
+    "amount": 12820850500
    }
   ]
  },
@@ -127,12 +127,12 @@
  "g07": {
   "kind": "rows",
   "value_col": "amount",
-  "row_count": 8,
+  "row_count": 9,
   "rows": [
    {
     "code": "661279",
     "name": "احداث راه ارتباطی بین چاه هایCGW-1,CG-2 وتاسیسات فرآورش سیار(MOS)میدان نفتی چنگوله به روشEPC",
-    "amount": 156066872384
+    "amount": 167179977884
    },
    {
     "code": "661281",
@@ -142,12 +142,17 @@
    {
     "code": "661265",
     "name": "(15/1401/13729)عملیات تکمیل باند دوم سیرجان-قطروئیه و حاده اتصالی مجتمع گل گهر به بزرگراه بندرعباس",
-    "amount": 3701221900
+    "amount": 3866613900
+   },
+   {
+    "code": "661285",
+    "name": "احداث باند دوم محور زرند - سیریز (قطعه اول کیلومتر 000+0 تا 000+18)",
+    "amount": 1948813800
    },
    {
     "code": "661278",
     "name": "تکمیل زیرسازی و آسفالت محور کرمان-دیهوک قطعه 6(راور-دیهوک حد فاصل کیلومتر53 الی73)",
-    "amount": 1741552400
+    "amount": 1798324400
    },
    {
     "code": "661280",
@@ -155,9 +160,9 @@
     "amount": 1435500000
    },
    {
-    "code": "661285",
-    "name": "احداث باند دوم محور زرند - سیریز (قطعه اول کیلومتر 000+0 تا 000+18)",
-    "amount": 1345733800
+    "code": "661276",
+    "name": "پل غیر همسطح شهید یونس زنگی ابادی(ق 64253)(سه راهی شرف اباد)",
+    "amount": 1335700000
    },
    {
     "code": "661269",
@@ -167,7 +172,7 @@
    {
     "code": "661284",
     "name": "پروژه عملیات اجرای پروژه های راه سازی و روکش آسقالت تعدادی از خیابان های شهر سیرجان فاز دوم(بخش اول)",
-    "amount": 18924000
+    "amount": 37848000
    }
   ]
  },
@@ -177,7 +182,7 @@
   "row_count": 1,
   "rows": [
    {
-    "machines": 66
+    "machines": 69
    }
   ]
  },
@@ -187,7 +192,7 @@
   "row_count": 1,
   "rows": [
    {
-    "amount": 11087565710
+    "amount": 11419515710
    }
   ]
  },
@@ -206,7 +211,7 @@
    },
    {
     "year": 1404,
-    "amount": 1171695268689
+    "amount": 1277328065671
    }
   ]
  },
@@ -216,7 +221,7 @@
   "row_count": 1,
   "rows": [
    {
-    "amount": 881682617173
+    "amount": 1171494038073
    }
   ]
  },
@@ -226,7 +231,7 @@
   "row_count": 1,
   "rows": [
    {
-    "amount": 410045271673
+    "amount": 410083466551
    }
   ]
  },
@@ -281,7 +286,7 @@
    },
    {
     "ym": 140506,
-    "amount": 29119011000
+    "amount": 30946451908
    }
   ]
  },
@@ -293,17 +298,17 @@
    {
     "code": "661188",
     "name": "پروژه بارگیری و حمل باطله معدن 3 گل گهر(گهر زمین)",
-    "amount": 531350339170
+    "amount": 555924979170
    },
    {
     "code": "661265",
     "name": "(15/1401/13729)عملیات تکمیل باند دوم سیرجان-قطروئیه و حاده اتصالی مجتمع گل گهر به بزرگراه بندرعباس",
-    "amount": 239674706188
+    "amount": 283072570727
    },
    {
-    "code": "661278",
-    "name": "تکمیل زیرسازی و آسفالت محور کرمان-دیهوک قطعه 6(راور-دیهوک حد فاصل کیلومتر53 الی73)",
-    "amount": 151133979342
+    "code": "661279",
+    "name": "احداث راه ارتباطی بین چاه هایCGW-1,CG-2 وتاسیسات فرآورش سیار(MOS)میدان نفتی چنگوله به روشEPC",
+    "amount": 165521814662
    }
   ]
  },
@@ -313,7 +318,7 @@
   "row_count": 1,
   "rows": [
    {
-    "balance": -20855000
+    "balance": -100172000
    }
   ]
  },
@@ -323,14 +328,14 @@
   "row_count": 2,
   "rows": [
    {
-    "code": "251785",
-    "name": "عبدالرضا طاهری  - رحیم سلطانی",
-    "balance": -20855000
-   },
-   {
     "code": "204500",
     "name": "محمدحسین ضیاءالدینی دشتخاکی - رحیم سلطانی",
-    "balance": 2043485003
+    "balance": 926999003
+   },
+   {
+    "code": "251785",
+    "name": "عبدالرضا طاهری  - رحیم سلطانی",
+    "balance": -100172000
    }
   ]
  },
@@ -342,7 +347,7 @@
    {
     "code": "251785",
     "name": "عبدالرضا طاهری  - رحیم سلطانی",
-    "balance": -20855000
+    "balance": -100172000
    }
   ]
  },
@@ -352,7 +357,7 @@
   "row_count": 1,
   "rows": [
    {
-    "balance": 47879294953
+    "balance": 7798037924
    }
   ]
  },
@@ -379,12 +384,12 @@
    {
     "code": "320305",
     "name": "اداره کل راه و شهرسازی استان کرمان",
-    "receivable_balance": 2508806777907
+    "receivable_balance": 3080748962345
    },
    {
-    "code": "300144",
-    "name": "شرکت تامین اب صنایع و معادن",
-    "receivable_balance": 1134953747639
+    "code": "320261",
+    "name": "شرکت توسعه نفت و گاز مهران",
+    "receivable_balance": 757846640943
    },
    {
     "code": "300255",
@@ -392,9 +397,19 @@
     "receivable_balance": 679900000000
    },
    {
-    "code": "320757",
-    "name": "شرکت مهندسی و توسعه نفت",
-    "receivable_balance": 385425255803
+    "code": "320313",
+    "name": "شرکت معدنی و صنعتی گل گهر",
+    "receivable_balance": 284214406925
+   }
+  ]
+ },
+ "g27": {
+  "kind": "scalar",
+  "value_col": "amount",
+  "row_count": 1,
+  "rows": [
+   {
+    "amount": -595166366510
    }
   ]
  },
@@ -404,7 +419,7 @@
   "row_count": 1,
   "rows": [
    {
-    "amount": 3853122149857
+    "amount": 4267751501635
    }
   ]
  },
@@ -414,7 +429,7 @@
   "row_count": 1,
   "rows": [
    {
-    "amount": 11658414063160
+    "amount": 13772985963426
    }
   ]
  },
@@ -424,7 +439,7 @@
   "row_count": 1,
   "rows": [
    {
-    "amount": 186886790292
+    "amount": 200975839542
    }
   ]
  },
@@ -444,27 +459,27 @@
    {
     "code": "422222",
     "name": "کمپرسی بنز 2624 پلاک انتظامی 818ع14ایران 45",
-    "amount": 11074361847
+    "amount": 11211580028
    },
    {
     "code": "422347",
     "name": "کمپرسی بنز 2624  پلاک انتظامی 875ع78  ایران45",
-    "amount": 6071613121
+    "amount": 6099613121
    },
    {
     "code": "422348",
     "name": "کمپرسی بنز 2624  پلاک انتظامی 876ع78  ایران45",
-    "amount": 3716243088
+    "amount": 4294155588
+   },
+   {
+    "code": "422346",
+    "name": "کمپرسی بنز 2624  پلاک انتظامی 874ع78  ایران45",
+    "amount": 2061696828
    },
    {
     "code": "422349",
     "name": "کمپرسی بنز 2624  پلاک انتظامی 877ع78  ایران45",
     "amount": 1979070816
-   },
-   {
-    "code": "422346",
-    "name": "کمپرسی بنز 2624  پلاک انتظامی 874ع78  ایران45",
-    "amount": 1879096828
    },
    {
     "code": "422232",
@@ -488,13 +503,1799 @@
    }
   ]
  },
- "g27": {
-  "kind": "scalar",
-  "value_col": "amount",
-  "row_count": 1,
+ "g28": {
+  "kind": "rows",
+  "value_col": "premium_total",
+  "row_count": 1556,
   "rows": [
    {
-    "amount": -595166366510
+    "policy_no": "1404/31/9013/9013/3012404",
+    "policy_type": "شخص ثالث",
+    "insurer": "بیمه نوین",
+    "vehicle": null,
+    "effective_coverage_end_j": "1405/07/20",
+    "premium_total": 92921265
+   },
+   {
+    "policy_no": "1404/31/9013/9013/3012405",
+    "policy_type": "شخص ثالث",
+    "insurer": "بیمه نوین",
+    "vehicle": null,
+    "effective_coverage_end_j": "1405/07/10",
+    "premium_total": 106343090
+   },
+   {
+    "policy_no": "1404/31/9013/9013/3012406",
+    "policy_type": "شخص ثالث",
+    "insurer": "بیمه نوین",
+    "vehicle": null,
+    "effective_coverage_end_j": "1405/07/10",
+    "premium_total": 106343090
+   },
+   {
+    "policy_no": "1404/32/90131/90131/3501535",
+    "policy_type": "بدنه",
+    "insurer": "بیمه نوین",
+    "vehicle": null,
+    "effective_coverage_end_j": "1405/07/10",
+    "premium_total": 581113437
+   },
+   {
+    "policy_no": "1404/63/90131/90131/1010153",
+    "policy_type": "بدنه",
+    "insurer": null,
+    "vehicle": null,
+    "effective_coverage_end_j": "1405/07/09",
+    "premium_total": 1670274036
+   },
+   {
+    "policy_no": "1404/32/90131/90131/3501354",
+    "policy_type": "بدنه",
+    "insurer": "بیمه نوین",
+    "vehicle": "یک دستگاه بارکش وانت 2 کابین آسنا",
+    "effective_coverage_end_j": "1405/07/09",
+    "premium_total": 206132900
+   },
+   {
+    "policy_no": "1404/32/90131/90131/3501297",
+    "policy_type": "بدنه",
+    "insurer": "بیمه نوین",
+    "vehicle": "یک دستگاه پژو پارس تیو فایو کد",
+    "effective_coverage_end_j": "1405/06/31",
+    "premium_total": 28656000
+   },
+   {
+    "policy_no": "1404/63/90131/90131/1010130",
+    "policy_type": "بدنه",
+    "insurer": "بیمه نوین",
+    "vehicle": null,
+    "effective_coverage_end_j": "1405/06/31",
+    "premium_total": 2602808220
+   },
+   {
+    "policy_no": "1404/31/9013/9013/3012550",
+    "policy_type": "شخص ثالث",
+    "insurer": "بیمه نوین",
+    "vehicle": null,
+    "effective_coverage_end_j": "1405/06/31",
+    "premium_total": 51851683
+   },
+   {
+    "policy_no": "1404/31/9013/9013/3012551",
+    "policy_type": "شخص ثالث",
+    "insurer": "بیمه نوین",
+    "vehicle": null,
+    "effective_coverage_end_j": "1405/06/31",
+    "premium_total": 51851683
+   },
+   {
+    "policy_no": "1404/31/9013/9013/3012597",
+    "policy_type": "شخص ثالث",
+    "insurer": "بیمه نوین",
+    "vehicle": null,
+    "effective_coverage_end_j": "1405/06/31",
+    "premium_total": 43910846
+   },
+   {
+    "policy_no": "1404/31/9013/9013/3012601",
+    "policy_type": "شخص ثالث",
+    "insurer": "بیمه نوین",
+    "vehicle": null,
+    "effective_coverage_end_j": "1405/06/31",
+    "premium_total": 131264654
+   },
+   {
+    "policy_no": "1404/31/9013/9013/3011870",
+    "policy_type": "شخص ثالث",
+    "insurer": "بیمه نوین",
+    "vehicle": "یک دستگاه کامیون بارکش کمپرسی بی بن",
+    "effective_coverage_end_j": "1405/06/31",
+    "premium_total": 180533392
+   },
+   {
+    "policy_no": "1404/31/9013/9013/3011871",
+    "policy_type": "شخص ثالث",
+    "insurer": "بیمه نوین",
+    "vehicle": "یک دستگاه کامیون بارکش کمپرسی بی بن",
+    "effective_coverage_end_j": "1405/06/31",
+    "premium_total": 180533392
+   },
+   {
+    "policy_no": "1404/31/9013/9013/3011873",
+    "policy_type": "شخص ثالث",
+    "insurer": "بیمه نوین",
+    "vehicle": "یک دستگاه کامیون کشنده بنز 2628",
+    "effective_coverage_end_j": "1405/06/31",
+    "premium_total": 76127651
+   },
+   {
+    "policy_no": "1404/31/9013/9013/3011965",
+    "policy_type": "شخص ثالث",
+    "insurer": "بیمه نوین",
+    "vehicle": "یک دستگاه پژو پارس XU7",
+    "effective_coverage_end_j": "1405/06/31",
+    "premium_total": 77372000
+   },
+   {
+    "policy_no": "1404/31/9013/9013/3011973",
+    "policy_type": "شخص ثالث",
+    "insurer": "بیمه نوین",
+    "vehicle": "یک دستگاه وانت مزدا کارا",
+    "effective_coverage_end_j": "1405/06/31",
+    "premium_total": 57546668
+   },
+   {
+    "policy_no": "1404/31/9013/9013/3011824",
+    "policy_type": "شخص ثالث",
+    "insurer": "بیمه نوین",
+    "vehicle": "یک دستگاه وانت دو کابین مزدا کارا",
+    "effective_coverage_end_j": "1405/06/31",
+    "premium_total": 103584002
+   },
+   {
+    "policy_no": "1404/31/9013/9013/3011845",
+    "policy_type": "شخص ثالث",
+    "insurer": "بیمه نوین",
+    "vehicle": "یک دستگاه پژو 405 جی ال ایکس",
+    "effective_coverage_end_j": "1405/06/31",
+    "premium_total": 61534119
+   },
+   {
+    "policy_no": "1404/31/9013/9013/3011859",
+    "policy_type": "شخص ثالث",
+    "insurer": "بیمه نوین",
+    "vehicle": "یک دستگاه وانت زامیاد",
+    "effective_coverage_end_j": "1405/06/31",
+    "premium_total": 57546668
+   },
+   {
+    "policy_no": "1404/31/9013/9013/3011861",
+    "policy_type": "شخص ثالث",
+    "insurer": "بیمه نوین",
+    "vehicle": "یک دستگاه کامیون کمپرسی ولو اف ام 12",
+    "effective_coverage_end_j": "1405/06/31",
+    "premium_total": 110325961
+   },
+   {
+    "policy_no": "1404/32/90131/90131/3501316",
+    "policy_type": "بدنه",
+    "insurer": "بیمه نوین",
+    "vehicle": "یک دستگاه کامیون کمپرسی آمیکو M2631",
+    "effective_coverage_end_j": "1405/06/05",
+    "premium_total": 704000000
+   },
+   {
+    "policy_no": "1404/32/90131/90131/3501317",
+    "policy_type": "شخص ثالث",
+    "insurer": "بیمه نوین",
+    "vehicle": "یک دستگاه بارکش کامیون کمپرسی آمیکو m2631",
+    "effective_coverage_end_j": "1405/06/05",
+    "premium_total": 704000000
+   },
+   {
+    "policy_no": "1404/32/90131/90131/3501318",
+    "policy_type": "شخص ثالث",
+    "insurer": "بیمه نوین",
+    "vehicle": null,
+    "effective_coverage_end_j": "1405/06/05",
+    "premium_total": 703700000
+   },
+   {
+    "policy_no": "1404/32/90131/90131/3501319",
+    "policy_type": "شخص ثالث",
+    "insurer": "بیمه نوین",
+    "vehicle": "یک دستگاه بارکش کامیون کمپرسی آمیکو m2631",
+    "effective_coverage_end_j": "1405/06/05",
+    "premium_total": 704000000
+   },
+   {
+    "policy_no": "1404/32/90131/90131/3501320",
+    "policy_type": "شخص ثالث",
+    "insurer": "بیمه نوین",
+    "vehicle": "یک دستگاه بارکش کامیون کمپرسی آمیکو m2631",
+    "effective_coverage_end_j": "1405/06/05",
+    "premium_total": 704000000
+   },
+   {
+    "policy_no": "1404/31/90131/90131/3012279",
+    "policy_type": "شخص ثالث",
+    "insurer": "بیمه نوین",
+    "vehicle": "یک دستگاه غلطک هپکو GA25",
+    "effective_coverage_end_j": "1405/06/03",
+    "premium_total": 67256112
+   },
+   {
+    "policy_no": "1404/31/90131/90131/3012280",
+    "policy_type": "شخص ثالث",
+    "insurer": "بیمه نوین",
+    "vehicle": "یک دستگاه غلطک هپکو GA25",
+    "effective_coverage_end_j": "1405/06/03",
+    "premium_total": 66228962
+   },
+   {
+    "policy_no": "1404/31/90131/90131/3012281",
+    "policy_type": "شخص ثالث",
+    "insurer": "بیمه نوین",
+    "vehicle": "یک دستگاه لودر چرخ لاستیکی",
+    "effective_coverage_end_j": "1405/06/03",
+    "premium_total": 61093564
+   },
+   {
+    "policy_no": "1404/31/90131/90131/3017391",
+    "policy_type": "شخص ثالث",
+    "insurer": "بیمه نوین",
+    "vehicle": "یک دستگاه غلطک هپکو GA25",
+    "effective_coverage_end_j": "1405/06/03",
+    "premium_total": 70119507
+   },
+   {
+    "policy_no": "1404/31/90131/90131/3017392",
+    "policy_type": "شخص ثالث",
+    "insurer": "بیمه نوین",
+    "vehicle": "یک دستگاه غلطک هپکو GA25",
+    "effective_coverage_end_j": "1405/06/03",
+    "premium_total": 70119507
+   },
+   {
+    "policy_no": "1404/31/90131/90131/3017393",
+    "policy_type": "شخص ثالث",
+    "insurer": "بیمه نوین",
+    "vehicle": "یک دستگاه فینیشر",
+    "effective_coverage_end_j": "1405/06/03",
+    "premium_total": 65685252
+   },
+   {
+    "policy_no": "1404/32/9013/9013/3501533",
+    "policy_type": "بدنه",
+    "insurer": "بیمه نوین",
+    "vehicle": "یک دستگاه پژو پارس تیو فایو کد",
+    "effective_coverage_end_j": "1405/06/03",
+    "premium_total": 38150000
+   },
+   {
+    "policy_no": "1404/31/90131/90131/3012283",
+    "policy_type": "شخص ثالث",
+    "insurer": "بیمه نوین",
+    "vehicle": "یک دستگاه لودر چرخ لاستیکی",
+    "effective_coverage_end_j": "1405/06/03",
+    "premium_total": 61093564
+   },
+   {
+    "policy_no": "1404/31/90131/90131/3012284",
+    "policy_type": "شخص ثالث",
+    "insurer": "بیمه نوین",
+    "vehicle": "یک دستگاه لودر چرخ لاستیکی",
+    "effective_coverage_end_j": "1405/06/03",
+    "premium_total": 61093564
+   },
+   {
+    "policy_no": "1404/31/90131/90131/3012285",
+    "policy_type": "شخص ثالث",
+    "insurer": "بیمه نوین",
+    "vehicle": "یک دستگاه لودر چرخ لاستیکی",
+    "effective_coverage_end_j": "1405/06/03",
+    "premium_total": 61093564
+   },
+   {
+    "policy_no": "1404/31/90131/90131/3012286",
+    "policy_type": "شخص ثالث",
+    "insurer": "بیمه نوین",
+    "vehicle": "یک دستگاه گریدر HG180D",
+    "effective_coverage_end_j": "1405/06/03",
+    "premium_total": 66229070
+   },
+   {
+    "policy_no": "1404/31/90131/90131/3012287",
+    "policy_type": "شخص ثالث",
+    "insurer": "بیمه نوین",
+    "vehicle": "یک دستگاه غلطک هپکو GA25",
+    "effective_coverage_end_j": "1405/06/03",
+    "premium_total": 65024412
+   },
+   {
+    "policy_no": "1404/31/90131/90131/3012289",
+    "policy_type": "شخص ثالث",
+    "insurer": "بیمه نوین",
+    "vehicle": "یک دستگاه غلطک ویبره خودرو",
+    "effective_coverage_end_j": "1405/06/03",
+    "premium_total": 60912383
+   },
+   {
+    "policy_no": "1404/31/90131/90131/3012290",
+    "policy_type": "شخص ثالث",
+    "insurer": "بیمه نوین",
+    "vehicle": "یک دستگاه بیل مکانیکی زنجیری",
+    "effective_coverage_end_j": "1405/06/03",
+    "premium_total": 60912383
+   },
+   {
+    "policy_no": "1404/31/90131/90131/3012291",
+    "policy_type": "شخص ثالث",
+    "insurer": "بیمه نوین",
+    "vehicle": "یک دستگاه بیل مکانیکی",
+    "effective_coverage_end_j": "1405/06/03",
+    "premium_total": 67080427
+   },
+   {
+    "policy_no": "1404/31/90131/90131/3012292",
+    "policy_type": "شخص ثالث",
+    "insurer": "بیمه نوین",
+    "vehicle": "یک دستگاه غلطک ویبره هپکو",
+    "effective_coverage_end_j": "1405/06/03",
+    "premium_total": 63996545
+   },
+   {
+    "policy_no": "1404/31/90131/90131/3012293",
+    "policy_type": "شخص ثالث",
+    "insurer": "بیمه نوین",
+    "vehicle": "یک دستگاه غلطک ویبره هپکو",
+    "effective_coverage_end_j": "1405/06/03",
+    "premium_total": 62968398
+   },
+   {
+    "policy_no": "1404/31/90131/90131/3012294",
+    "policy_type": "شخص ثالث",
+    "insurer": "بیمه نوین",
+    "vehicle": "یک دستگاه غلطک هپکو",
+    "effective_coverage_end_j": "1405/06/03",
+    "premium_total": 63996404
+   },
+   {
+    "policy_no": "1404/31/90131/90131/3012295",
+    "policy_type": "شخص ثالث",
+    "insurer": "بیمه نوین",
+    "vehicle": "یک دستگاه بیل مکانیکی",
+    "effective_coverage_end_j": "1405/06/03",
+    "premium_total": 60912383
+   },
+   {
+    "policy_no": "1404/31/90131/90131/3012296",
+    "policy_type": "شخص ثالث",
+    "insurer": "بیمه نوین",
+    "vehicle": "یک دستگاه بیل مکانیکی زنجیری",
+    "effective_coverage_end_j": "1405/06/03",
+    "premium_total": 60912383
+   },
+   {
+    "policy_no": "1404/31/90131/90131/3012297",
+    "policy_type": "شخص ثالث",
+    "insurer": "بیمه نوین",
+    "vehicle": "یک دستگاه غلطک ویبره هپکو",
+    "effective_coverage_end_j": "1405/06/03",
+    "premium_total": 60912383
+   },
+   {
+    "policy_no": "1404/31/90131/90131/3012298",
+    "policy_type": "شخص ثالث",
+    "insurer": "بیمه نوین",
+    "vehicle": "یک دستگاه لودر چرخ لاستیکی",
+    "effective_coverage_end_j": "1405/06/03",
+    "premium_total": 60912383
+   },
+   {
+    "policy_no": "1404/31/90131/90131/3012299",
+    "policy_type": "شخص ثالث",
+    "insurer": "بیمه نوین",
+    "vehicle": "یک دستگاه لودر چرخ لاستیکی",
+    "effective_coverage_end_j": "1405/06/03",
+    "premium_total": 60912383
+   },
+   {
+    "policy_no": "1404/31/90131/90131/3012300",
+    "policy_type": "شخص ثالث",
+    "insurer": "بیمه نوین",
+    "vehicle": "یک دستگاه بیل مکانیکی",
+    "effective_coverage_end_j": "1405/06/03",
+    "premium_total": 60912383
+   }
+  ]
+ },
+ "g29": {
+  "kind": "rows",
+  "value_col": "premium_total",
+  "row_count": 3,
+  "rows": [
+   {
+    "line_id": 900004,
+    "voucher_id": 126930,
+    "voucher_number": 1636,
+    "voucher_date": "2023-01-04",
+    "jalali_date": "1401/10/14",
+    "fiscal_year": 1401,
+    "sl_code": "111787",
+    "sl_title": "بیمه نامه ماشین الات",
+    "counterparty_dl_code": null,
+    "counterparty_name": null,
+    "policy_no": "1401/5/1/206/37723/87",
+    "policy_type": "شخص ثالث",
+    "insurer": "بیمه ایران",
+    "vehicle": null,
+    "issue_date_j": "1401/10/12",
+    "coverage_start_j": "1401/10/12",
+    "coverage_end_j": "1402/02/11",
+    "effective_end_j": "1402/02/11",
+    "coverage_count": 1,
+    "premium_amount": 30634650,
+    "vat_amount": 0,
+    "other_amount": 0,
+    "description_source": "line",
+    "parse_status": "ok",
+    "description_text": "بابت بیمه نامه شخص ثالث به شماره بیمه نامه 1401/5/1/206/37723/87 مورخه 1401/10/12 کامیون کمپرسی بی بن به شماره انتظامی 151 ع 56 ایران 45 کد ( 216 - 22 ) بیمه ایران از تاریخ 1401/10/12 تا 1402/02/11",
+    "coverage_end_g": "2023-05-01"
+   },
+   {
+    "line_id": 900005,
+    "voucher_id": 126930,
+    "voucher_number": 1636,
+    "voucher_date": "2023-01-04",
+    "jalali_date": "1401/10/14",
+    "fiscal_year": 1401,
+    "sl_code": "111414",
+    "sl_title": "مالیات بر ارزش افزوده-",
+    "counterparty_dl_code": "310102",
+    "counterparty_name": "اداره کل دارایی استان کرمان",
+    "policy_no": "1401/5/1/206/37723/87",
+    "policy_type": "شخص ثالث",
+    "insurer": "بیمه ایران",
+    "vehicle": null,
+    "issue_date_j": "1401/10/12",
+    "coverage_start_j": "1401/10/12",
+    "coverage_end_j": "1402/02/11",
+    "effective_end_j": "1402/02/11",
+    "coverage_count": 1,
+    "premium_amount": 0,
+    "vat_amount": 2757100,
+    "other_amount": 0,
+    "description_source": "line",
+    "parse_status": "ok",
+    "description_text": "بابت 9% مالیات ارزش افزوده بیمه نامه شخص ثالث به شماره بیمه نامه 1401/5/1/206/37723/87 مورخه 1401/10/12 کامیون کمپرسی بی بن به شماره انتظامی 151 ع 56 ایران 45 کد ( 216 - 22 ) بیمه ایران از تاریخ 1401/10/12 تا 1402/02/11",
+    "coverage_end_g": "2023-05-01"
+   },
+   {
+    "line_id": 900006,
+    "voucher_id": 126930,
+    "voucher_number": 1636,
+    "voucher_date": "2023-01-04",
+    "jalali_date": "1401/10/14",
+    "fiscal_year": 1401,
+    "sl_code": "211238",
+    "sl_title": "حسابهای پرداختنی اشخاص و شرکتها(غیرتجاری)",
+    "counterparty_dl_code": "200891",
+    "counterparty_name": "هدیه نجار (شرکت سهامی بیمه ایران)",
+    "policy_no": "1401/5/1/206/37723/87",
+    "policy_type": "شخص ثالث",
+    "insurer": "بیمه ایران",
+    "vehicle": null,
+    "issue_date_j": "1401/10/12",
+    "coverage_start_j": "1401/10/12",
+    "coverage_end_j": "1402/02/11",
+    "effective_end_j": "1402/02/11",
+    "coverage_count": 1,
+    "premium_amount": 0,
+    "vat_amount": 0,
+    "other_amount": -33391750,
+    "description_source": "line",
+    "parse_status": "ok",
+    "description_text": "بابت بیمه نامه شخص ثالث به شماره بیمه نامه 1401/5/1/206/37723/87 مورخه 1401/10/12 کامیون کمپرسی بی بن به شماره انتظامی 151 ع 56 ایران 45 کد ( 216 - 22 ) بیمه ایران از تاریخ 1401/10/12 تا 1402/02/11",
+    "coverage_end_g": "2023-05-01"
+   }
+  ]
+ },
+ "g30": {
+  "kind": "rows",
+  "value_col": "line_amount",
+  "row_count": 2,
+  "rows": [
+   {
+    "direction": "دریافتی",
+    "check_no": "1867/250893/41",
+    "holder_name": "عبدالرضا نیکزاد",
+    "bank_name": "بانک ملت",
+    "date_on_text_j": "1404/10/05",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 2000000000,
+    "voucher_number": 4824
+   },
+   {
+    "direction": "دریافتی",
+    "check_no": "1867/250893/41",
+    "holder_name": "عبدالرضا نیکزاد",
+    "bank_name": "بانک ملت",
+    "date_on_text_j": "1404/10/05",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 2000000000,
+    "voucher_number": 2566
+   }
+  ]
+ },
+ "g31": {
+  "kind": "rows",
+  "value_col": "line_amount",
+  "row_count": 158,
+  "rows": [
+   {
+    "check_no": "1944/266450/46",
+    "holder_name": "مسعود زندوکیلی",
+    "bank_name": "بانک ملت",
+    "due_date": "2026-11-21",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 3739370876
+   },
+   {
+    "check_no": "161/540773",
+    "holder_name": "حامد صالحی پور",
+    "bank_name": "بانک رسالت",
+    "due_date": "2026-10-14",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 20694277000
+   },
+   {
+    "check_no": "9020/796931",
+    "holder_name": "عباس زابلی زاده غضنفرآبادی",
+    "bank_name": "بانک صادرات",
+    "due_date": "2026-10-12",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 8000000000
+   },
+   {
+    "check_no": "0120/983089",
+    "holder_name": "فرنگیس ولی نژادعرب",
+    "bank_name": "بانک سپه",
+    "due_date": "2026-09-27",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 26077449567
+   },
+   {
+    "check_no": "99258/714340",
+    "holder_name": "اعظم جعفری زاده",
+    "bank_name": "بانک توسعه تعاون",
+    "due_date": "2026-09-23",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 11989370876
+   },
+   {
+    "check_no": "99258/714340",
+    "holder_name": "اعظم جعفری زاده",
+    "bank_name": "بانک توسعه تعاون",
+    "due_date": "2026-09-23",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 11989370876
+   },
+   {
+    "check_no": "648907/120168",
+    "holder_name": "محمدحسین مهرابی ثبت",
+    "bank_name": "بانک گردشگری شرکت نیسان بتن",
+    "due_date": "2026-09-22",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 50000000000
+   },
+   {
+    "check_no": "648907/120168",
+    "holder_name": null,
+    "bank_name": null,
+    "due_date": "2026-09-22",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 50000000000
+   },
+   {
+    "check_no": "1921/631883/14",
+    "holder_name": "امیر باطری ارمغان کرمان",
+    "bank_name": "بانک ملت",
+    "due_date": "2026-07-15",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 1727482956
+   },
+   {
+    "check_no": "1921/631883/14",
+    "holder_name": "امیر باطری ارمغان کرمان",
+    "bank_name": "بانک ملت",
+    "due_date": "2026-07-15",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 1727482956
+   },
+   {
+    "check_no": "6106/543991",
+    "holder_name": "محمد هاشمی",
+    "bank_name": "بانک صادرات",
+    "due_date": "2026-05-19",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 1312218500
+   },
+   {
+    "check_no": "6106/543991",
+    "holder_name": "محمد هاشمی",
+    "bank_name": "بانک صادرات",
+    "due_date": "2026-05-19",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 1312218500
+   },
+   {
+    "check_no": "1867/250895/13",
+    "holder_name": "عبدالرضا نیکزاد",
+    "bank_name": "بانک ملت",
+    "due_date": "2026-04-24",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 2000000000
+   },
+   {
+    "check_no": "1867/250895/13",
+    "holder_name": "عبدالرضا نیکزاد",
+    "bank_name": "بانک ملت",
+    "due_date": "2026-04-24",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 2000000000
+   },
+   {
+    "check_no": "1867/250897/36",
+    "holder_name": "عبدالرضا نیکزاد",
+    "bank_name": "بانک ملت",
+    "due_date": "2026-03-25",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 2000000000
+   },
+   {
+    "check_no": "1867/250897/36",
+    "holder_name": "عبدالرضا نیکزاد",
+    "bank_name": "بانک ملت",
+    "due_date": "2026-03-25",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 2000000000
+   },
+   {
+    "check_no": "907/238995",
+    "holder_name": "مهرداد سلطانی",
+    "bank_name": "بانک مسکن",
+    "due_date": "2026-03-17",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 3676890000
+   },
+   {
+    "check_no": "907/238995",
+    "holder_name": "مهرداد سلطانی",
+    "bank_name": "بانک مسکن",
+    "due_date": "2026-03-17",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 3676890000
+   },
+   {
+    "check_no": "9008/540729",
+    "holder_name": "علی اکبر علی کرم کوهپایه",
+    "bank_name": "بانک صادرات",
+    "due_date": "2026-03-16",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 2310300000
+   },
+   {
+    "check_no": "9008/540729",
+    "holder_name": "علی اکبر علی کرم کوهپایه",
+    "bank_name": "بانک صادرات",
+    "due_date": "2026-03-16",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 2310300000
+   },
+   {
+    "check_no": "403010/823431",
+    "holder_name": "سجاد پردستان",
+    "bank_name": "بانک رفاه",
+    "due_date": "2026-03-10",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 4269133400
+   },
+   {
+    "check_no": "403010/823431",
+    "holder_name": "سجاد پردستان",
+    "bank_name": "بانک رفاه",
+    "due_date": "2026-03-10",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 4269133400
+   },
+   {
+    "check_no": "30033/832378",
+    "holder_name": "یاسر عبدالخانی",
+    "bank_name": "بانک کشاورزی",
+    "due_date": "2026-03-06",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 10815630250
+   },
+   {
+    "check_no": "30033/832378",
+    "holder_name": "یاسر عبدالخانی",
+    "bank_name": "بانک کشاورزی",
+    "due_date": "2026-03-06",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 21000000000
+   },
+   {
+    "check_no": "1867/250894/27",
+    "holder_name": "عبدالرضا نیکزاد",
+    "bank_name": "صندوق شجره",
+    "due_date": "2026-02-24",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 2000000000
+   },
+   {
+    "check_no": "1867/250894/27",
+    "holder_name": "عبدالرضا نیکزاد",
+    "bank_name": "بانک ملت",
+    "due_date": "2026-02-24",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 2000000000
+   },
+   {
+    "check_no": "403010/823430",
+    "holder_name": "سجاد پردستان",
+    "bank_name": "بانک رفاه",
+    "due_date": "2026-02-12",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 3000000000
+   },
+   {
+    "check_no": "403010/823430",
+    "holder_name": "سجاد پردستان واریز به حساب",
+    "bank_name": "بانک رفاه",
+    "due_date": "2026-02-12",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 3000000000
+   },
+   {
+    "check_no": "9916/603797",
+    "holder_name": "نعیمه بدوی دلفارد",
+    "bank_name": "بانک اقتصادنوین",
+    "due_date": "2026-02-04",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 7269133400
+   },
+   {
+    "check_no": "9916/603797",
+    "holder_name": "نعیمه بدوی دلفارد",
+    "bank_name": "بانک اقتصادنوین",
+    "due_date": "2026-02-04",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 7269133400
+   },
+   {
+    "check_no": "52017/718047",
+    "holder_name": "علیرضا نامجوباغینی",
+    "bank_name": "بانک کشاورزی",
+    "due_date": "2026-01-30",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 2613500000
+   },
+   {
+    "check_no": "400030/810048",
+    "holder_name": "غلامرضا تاج آبادی",
+    "bank_name": "بانک رفاه",
+    "due_date": "2026-01-30",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 3234330000
+   },
+   {
+    "check_no": "52017/718047",
+    "holder_name": "علیرضا نامجوباغینی",
+    "bank_name": "بانک کشاورزی",
+    "due_date": "2026-01-30",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 2613500000
+   },
+   {
+    "check_no": "400030/810048",
+    "holder_name": "غلامرضا تاج آبادی",
+    "bank_name": "بانک رفاه",
+    "due_date": "2026-01-30",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 3234330000
+   },
+   {
+    "check_no": "1924/612588/12",
+    "holder_name": "جعفر هژبری ماهانی",
+    "bank_name": "بانک ملت",
+    "due_date": "2026-01-25",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 2475080000
+   },
+   {
+    "check_no": "1867/250883/24",
+    "holder_name": "عبدالرضا نیکزاد",
+    "bank_name": "بانک ملت",
+    "due_date": "2026-01-25",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 641000000
+   },
+   {
+    "check_no": "1867/250883/24",
+    "holder_name": "عبدالرضا نیکزاد",
+    "bank_name": "بانک ملت",
+    "due_date": "2026-01-25",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 2000000000
+   },
+   {
+    "check_no": "1924/612584/12",
+    "holder_name": "جعفر هژبری ماهانی",
+    "bank_name": "بانک ملت",
+    "due_date": "2026-01-25",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 3255080000
+   },
+   {
+    "check_no": "1867/250883/24",
+    "holder_name": "عبدالرضا نیکزاد",
+    "bank_name": "بانک ملت",
+    "due_date": "2026-01-25",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 3000000000
+   },
+   {
+    "check_no": "1867/250883/24",
+    "holder_name": "عبدالرضا نیکزاد",
+    "bank_name": "بانک ملت",
+    "due_date": "2026-01-25",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 4000000000
+   },
+   {
+    "check_no": "1924/612588/12",
+    "holder_name": "جعفر هژبری ماهانی",
+    "bank_name": "بانک ملت",
+    "due_date": "2026-01-25",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 2475080000
+   },
+   {
+    "check_no": "1924/612584/12",
+    "holder_name": "جعفر هژبری ماهانی",
+    "bank_name": "بانک ملت",
+    "due_date": "2026-01-25",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 3255080000
+   },
+   {
+    "check_no": "1867/250883/24",
+    "holder_name": "عبدالرضا نیکزاد",
+    "bank_name": "بانک ملت",
+    "due_date": "2026-01-25",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 2000000000
+   },
+   {
+    "check_no": "1867/250883/24",
+    "holder_name": "عبدالرضا نیکزاد",
+    "bank_name": "بانک ملت",
+    "due_date": "2026-01-25",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 359000000
+   },
+   {
+    "check_no": "1898/712971/39",
+    "holder_name": "مسعود زندوکیلی",
+    "bank_name": "بانک ملت",
+    "due_date": "2026-01-05",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 19134502766
+   },
+   {
+    "check_no": "1898/712971/39",
+    "holder_name": "مسعود زندوکیلی",
+    "bank_name": "بانک ملت",
+    "due_date": "2026-01-05",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 19134502766
+   },
+   {
+    "check_no": "1867/250893/41",
+    "holder_name": "عبدالرضا نیکزاد",
+    "bank_name": "بانک ملت",
+    "due_date": "2025-12-26",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 2000000000
+   },
+   {
+    "check_no": "1867/250893/41",
+    "holder_name": "عبدالرضا نیکزاد",
+    "bank_name": "بانک ملت",
+    "due_date": "2025-12-26",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 2000000000
+   },
+   {
+    "check_no": "14032/004488",
+    "holder_name": "حسام حسین عسکری",
+    "bank_name": "بانک پارسیان",
+    "due_date": "2025-12-11",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 23000000000
+   },
+   {
+    "check_no": "403010/814885",
+    "holder_name": "محمدرضا ملاجعفری گلوسالار",
+    "bank_name": "بانک رفاه",
+    "due_date": "2025-12-08",
+    "due_date_source": "تاریخ چک",
+    "line_amount": 20576573717
+   }
+  ]
+ },
+ "g32": {
+  "kind": "rows",
+  "value_col": "prior_years_balance",
+  "row_count": 2278,
+  "rows": [
+   {
+    "counterparty_name": "شرکت ساخت و توسعه زیر بناهای حمل و نقل کشور",
+    "sl_code": "111302",
+    "sl_title": "حسابهای دریافتنی (شرکتها)",
+    "prior_years_balance": 4822395895348,
+    "prior_balance_side": "بدهکار",
+    "balance_total": 3370541335359
+   },
+   {
+    "counterparty_name": "جهادنصرکرمان",
+    "sl_code": "311001",
+    "sl_title": "سرمایه ثبت شده – سهام عادی با نام",
+    "prior_years_balance": -4199999995000,
+    "prior_balance_side": "بستانکار",
+    "balance_total": -6999999995000
+   },
+   {
+    "counterparty_name": "شرکت تعاونی توزیعی کارکنان آمیکو منطقه آزاد ارس",
+    "sl_code": "211259",
+    "sl_title": "اسناد پرداختنی غیرتجاری",
+    "prior_years_balance": -1784100000000,
+    "prior_balance_side": "بستانکار",
+    "balance_total": -779900000000
+   },
+   {
+    "counterparty_name": "اداره کل دارایی استان کرمان",
+    "sl_code": "211212",
+    "sl_title": "مالیات بر ارزش افزوده -",
+    "prior_years_balance": -1381772922378,
+    "prior_balance_side": "بستانکار",
+    "balance_total": -69339951577
+   },
+   {
+    "counterparty_name": "شرکت مهندسی و توسعه نفت",
+    "sl_code": "211401",
+    "sl_title": "پیش دریافت",
+    "prior_years_balance": -1236638843651,
+    "prior_balance_side": "بستانکار",
+    "balance_total": -988208343916
+   },
+   {
+    "counterparty_name": "شرکت نگین پرتو نصر",
+    "sl_code": "111300",
+    "sl_title": "حسابهای دریافتنی (شرکتهای گروه)",
+    "prior_years_balance": 1236581985877,
+    "prior_balance_side": "بدهکار",
+    "balance_total": 476023928702
+   },
+   {
+    "counterparty_name": "شرکت تعاونی توزیعی کارکنان آمیکو منطقه آزاد ارس",
+    "sl_code": "111917",
+    "sl_title": "پیش پرداختهای سرمایه ای",
+    "prior_years_balance": 1169700000000,
+    "prior_balance_side": "بدهکار",
+    "balance_total": 0
+   },
+   {
+    "counterparty_name": "جهادنصرکرمان",
+    "sl_code": "111300",
+    "sl_title": "حسابهای دریافتنی (شرکتهای گروه)",
+    "prior_years_balance": 980457229277,
+    "prior_balance_side": "بدهکار",
+    "balance_total": 1384867534370
+   },
+   {
+    "counterparty_name": "جهادنصرکرمان",
+    "sl_code": "211000",
+    "sl_title": "حسابهای پرداختنی شرکتهای گروه",
+    "prior_years_balance": -957294260484,
+    "prior_balance_side": "بستانکار",
+    "balance_total": -1201646341226
+   },
+   {
+    "counterparty_name": "شرکت تامین اب صنایع و معادن",
+    "sl_code": "111302",
+    "sl_title": "حسابهای دریافتنی (شرکتها)",
+    "prior_years_balance": 954957791826,
+    "prior_balance_side": "بدهکار",
+    "balance_total": 184171761360
+   },
+   {
+    "counterparty_name": "شرکت ساخت و توسعه زیر بناهای حمل و نقل کشور",
+    "sl_code": "111304",
+    "sl_title": "حسن انجام کار دریافتنی",
+    "prior_years_balance": 729390129291,
+    "prior_balance_side": "بدهکار",
+    "balance_total": 431229343282
+   },
+   {
+    "counterparty_name": "شهرداری کرمان",
+    "sl_code": "111302",
+    "sl_title": "حسابهای دریافتنی (شرکتها)",
+    "prior_years_balance": 695403633875,
+    "prior_balance_side": "بدهکار",
+    "balance_total": 93392244211
+   },
+   {
+    "counterparty_name": "شرکت مهندسی و توسعه نفت",
+    "sl_code": "111302",
+    "sl_title": "حسابهای دریافتنی (شرکتها)",
+    "prior_years_balance": 570919110779,
+    "prior_balance_side": "بدهکار",
+    "balance_total": 39985563233
+   },
+   {
+    "counterparty_name": "اداره کل راه و شهرسازی استان کرمان",
+    "sl_code": "111302",
+    "sl_title": "حسابهای دریافتنی (شرکتها)",
+    "prior_years_balance": 501828848569,
+    "prior_balance_side": "بدهکار",
+    "balance_total": 3080748962345
+   },
+   {
+    "counterparty_name": "شرکت مهندسی و توسعه نفت",
+    "sl_code": "211212",
+    "sl_title": "مالیات بر ارزش افزوده -",
+    "prior_years_balance": -488980586552,
+    "prior_balance_side": "بستانکار",
+    "balance_total": -103038686575
+   },
+   {
+    "counterparty_name": "اداره کل دارایی استان کرمان",
+    "sl_code": "111414",
+    "sl_title": "مالیات بر ارزش افزوده-",
+    "prior_years_balance": 465393019348,
+    "prior_balance_side": "بدهکار",
+    "balance_total": 281670524
+   },
+   {
+    "counterparty_name": "اداره کل راه و شهرسازی استان کرمان",
+    "sl_code": "211401",
+    "sl_title": "پیش دریافت",
+    "prior_years_balance": -454160304973,
+    "prior_balance_side": "بستانکار",
+    "balance_total": -324088004938
+   },
+   {
+    "counterparty_name": "شرکت ساخت و توسعه زیر بناهای حمل و نقل کشور",
+    "sl_code": "211212",
+    "sl_title": "مالیات بر ارزش افزوده -",
+    "prior_years_balance": -437656476397,
+    "prior_balance_side": "بستانکار",
+    "balance_total": -530103374677
+   },
+   {
+    "counterparty_name": "شرکت مهندسی و توسعه نفت",
+    "sl_code": "111402",
+    "sl_title": "سپرده بیمه",
+    "prior_years_balance": 398756999448,
+    "prior_balance_side": "بدهکار",
+    "balance_total": 63127017849
+   },
+   {
+    "counterparty_name": "شرکت نگین پرتو نصر",
+    "sl_code": "111402",
+    "sl_title": "سپرده بیمه",
+    "prior_years_balance": 374411609160,
+    "prior_balance_side": "بدهکار",
+    "balance_total": 345865875711
+   },
+   {
+    "counterparty_name": "شهرداری کرمان",
+    "sl_code": "111304",
+    "sl_title": "حسن انجام کار دریافتنی",
+    "prior_years_balance": 352133412959,
+    "prior_balance_side": "بدهکار",
+    "balance_total": 1500000000
+   },
+   {
+    "counterparty_name": "شهرداری کرمان",
+    "sl_code": "211212",
+    "sl_title": "مالیات بر ارزش افزوده -",
+    "prior_years_balance": -350633412959,
+    "prior_balance_side": "بستانکار",
+    "balance_total": -305491671128
+   },
+   {
+    "counterparty_name": "شرکت نگین پرتو نصر",
+    "sl_code": "211212",
+    "sl_title": "مالیات بر ارزش افزوده -",
+    "prior_years_balance": -339427701428,
+    "prior_balance_side": "بستانکار",
+    "balance_total": -386018081285
+   },
+   {
+    "counterparty_name": "شرکت ساخت و توسعه زیر بناهای حمل و نقل کشور",
+    "sl_code": "211401",
+    "sl_title": "پیش دریافت",
+    "prior_years_balance": -305562000000,
+    "prior_balance_side": "بستانکار",
+    "balance_total": -479040000000
+   },
+   {
+    "counterparty_name": "شرکت توسعه معادن طلای کردستان",
+    "sl_code": "111302",
+    "sl_title": "حسابهای دریافتنی (شرکتها)",
+    "prior_years_balance": 298447803988,
+    "prior_balance_side": "بدهکار",
+    "balance_total": 144952552038
+   },
+   {
+    "counterparty_name": "شرکت تامین اب صنایع و معادن",
+    "sl_code": "211401",
+    "sl_title": "پیش دریافت",
+    "prior_years_balance": -281472921595,
+    "prior_balance_side": "بستانکار",
+    "balance_total": -278490596527
+   },
+   {
+    "counterparty_name": "شرکت تامین اب صنایع و معادن",
+    "sl_code": "111304",
+    "sl_title": "حسن انجام کار دریافتنی",
+    "prior_years_balance": 226647270703,
+    "prior_balance_side": "بدهکار",
+    "balance_total": 245853259720
+   },
+   {
+    "counterparty_name": "شرکت توسعه معادن طلای کردستان",
+    "sl_code": "211401",
+    "sl_title": "پیش دریافت",
+    "prior_years_balance": -225831799134,
+    "prior_balance_side": "بستانکار",
+    "balance_total": -466048387011
+   },
+   {
+    "counterparty_name": "اداره کل راهداری و حمل و نقل جاده ای استان فارس",
+    "sl_code": "111302",
+    "sl_title": "حسابهای دریافتنی (شرکتها)",
+    "prior_years_balance": 191265220306,
+    "prior_balance_side": "بدهکار",
+    "balance_total": 191265220306
+   },
+   {
+    "counterparty_name": "بانک تجارت(اوراق)",
+    "sl_code": "211259",
+    "sl_title": "اسناد پرداختنی غیرتجاری",
+    "prior_years_balance": -180000000000,
+    "prior_balance_side": "بستانکار",
+    "balance_total": -180000000000
+   },
+   {
+    "counterparty_name": "شرکت معدنی و صنعتی معدن جویان نصر",
+    "sl_code": "211000",
+    "sl_title": "حسابهای پرداختنی شرکتهای گروه",
+    "prior_years_balance": -180000000000,
+    "prior_balance_side": "بستانکار",
+    "balance_total": 0
+   },
+   {
+    "counterparty_name": "شهرداری همدان",
+    "sl_code": "111302",
+    "sl_title": "حسابهای دریافتنی (شرکتها)",
+    "prior_years_balance": 172432625754,
+    "prior_balance_side": "بدهکار",
+    "balance_total": 172432625754
+   },
+   {
+    "counterparty_name": "شهرداری کرمان",
+    "sl_code": "111402",
+    "sl_title": "سپرده بیمه",
+    "prior_years_balance": 169366459222,
+    "prior_balance_side": "بدهکار",
+    "balance_total": 169366459222
+   },
+   {
+    "counterparty_name": "بانک رفاه کارگران شعبه شفا",
+    "sl_code": "111403",
+    "sl_title": "سپرده نقدی ضمانت نامه های بانکی",
+    "prior_years_balance": 166228488903,
+    "prior_balance_side": "بدهکار",
+    "balance_total": 163058539139
+   },
+   {
+    "counterparty_name": "ملت بهمنیار",
+    "sl_code": "111403",
+    "sl_title": "سپرده نقدی ضمانت نامه های بانکی",
+    "prior_years_balance": 149002358907,
+    "prior_balance_side": "بدهکار",
+    "balance_total": 127965459176
+   },
+   {
+    "counterparty_name": "شهرداری همدان",
+    "sl_code": "111304",
+    "sl_title": "حسن انجام کار دریافتنی",
+    "prior_years_balance": 140606253193,
+    "prior_balance_side": "بدهکار",
+    "balance_total": 140606253193
+   },
+   {
+    "counterparty_name": "سازمان توسعه و نوسازی معادن و صنایع معدنی ایران",
+    "sl_code": "211212",
+    "sl_title": "مالیات بر ارزش افزوده -",
+    "prior_years_balance": -133280876315,
+    "prior_balance_side": "بستانکار",
+    "balance_total": -125154041072
+   },
+   {
+    "counterparty_name": "شرکت تامین اب صنایع و معادن",
+    "sl_code": "211212",
+    "sl_title": "مالیات بر ارزش افزوده -",
+    "prior_years_balance": -124772517551,
+    "prior_balance_side": "بستانکار",
+    "balance_total": -64448639133
+   },
+   {
+    "counterparty_name": "نصر سیستان و بلوچستان",
+    "sl_code": "111908",
+    "sl_title": "پیش پرداخت (پروژه ها",
+    "prior_years_balance": 122648000000,
+    "prior_balance_side": "بدهکار",
+    "balance_total": 111666000000
+   },
+   {
+    "counterparty_name": "شرکت تامین اب صنایع و معادن",
+    "sl_code": "111402",
+    "sl_title": "سپرده بیمه",
+    "prior_years_balance": 113323635356,
+    "prior_balance_side": "بدهکار",
+    "balance_total": 122926629864
+   },
+   {
+    "counterparty_name": "شرکت معدنی و صنعتی گل گهر",
+    "sl_code": "111302",
+    "sl_title": "حسابهای دریافتنی (شرکتها)",
+    "prior_years_balance": 111162179523,
+    "prior_balance_side": "بدهکار",
+    "balance_total": 284214406925
+   },
+   {
+    "counterparty_name": "سیدرضا افتخار افضلی (راهساز یدک آرکا)",
+    "sl_code": "111303",
+    "sl_title": "اسناد دریافتنی",
+    "prior_years_balance": 106935457090,
+    "prior_balance_side": "بدهکار",
+    "balance_total": 0
+   },
+   {
+    "counterparty_name": "اداره کل راه و شهرسازی استان کرمان",
+    "sl_code": "111304",
+    "sl_title": "حسن انجام کار دریافتنی",
+    "prior_years_balance": 100816967496,
+    "prior_balance_side": "بدهکار",
+    "balance_total": 562450340385
+   },
+   {
+    "counterparty_name": ". حمزه شمس الدینی-اکبر ارکیان(واحد بازرگانی)",
+    "sl_code": "111917",
+    "sl_title": "پیش پرداختهای سرمایه ای",
+    "prior_years_balance": 91784997075,
+    "prior_balance_side": "بدهکار",
+    "balance_total": 91784997075
+   },
+   {
+    "counterparty_name": "سازمان توسعه و نوسازی معادن و صنایع معدنی ایران",
+    "sl_code": "111304",
+    "sl_title": "حسن انجام کار دریافتنی",
+    "prior_years_balance": 91335501876,
+    "prior_balance_side": "بدهکار",
+    "balance_total": 91948396792
+   },
+   {
+    "counterparty_name": "حبیب اسحاقی",
+    "sl_code": "211001",
+    "sl_title": "حسابهای پرداختنی (اشخاص)",
+    "prior_years_balance": -87644980000,
+    "prior_balance_side": "بستانکار",
+    "balance_total": -32736520000
+   },
+   {
+    "counterparty_name": "شرکت استحکام صنعت آریان",
+    "sl_code": "211002",
+    "sl_title": "حسابهای پرداختنی (شرکتها)",
+    "prior_years_balance": -81322964922,
+    "prior_balance_side": "بستانکار",
+    "balance_total": -121155668922
+   },
+   {
+    "counterparty_name": "جهادنصرکرمان",
+    "sl_code": "211212",
+    "sl_title": "مالیات بر ارزش افزوده -",
+    "prior_years_balance": -76529070490,
+    "prior_balance_side": "بستانکار",
+    "balance_total": -130914145771
+   },
+   {
+    "counterparty_name": "شرکت نگین پرتو نصر",
+    "sl_code": "111304",
+    "sl_title": "حسن انجام کار دریافتنی",
+    "prior_years_balance": 76063379991,
+    "prior_balance_side": "بدهکار",
+    "balance_total": 655147992
+   },
+   {
+    "counterparty_name": "ابادگران رفاه بخش",
+    "sl_code": "111303",
+    "sl_title": "اسناد دریافتنی",
+    "prior_years_balance": 75000000000,
+    "prior_balance_side": "بدهکار",
+    "balance_total": 75000000000
+   }
+  ]
+ },
+ "g33": {
+  "kind": "rows",
+  "value_col": "balance_net_debit",
+  "row_count": 154,
+  "rows": [
+   {
+    "group_id": 1,
+    "group_size": 2,
+    "match_type": "exact",
+    "match_score": 1,
+    "dl_code": "201014",
+    "dl_title": "شجاعی و معمارزاده مهدی و احمد",
+    "balance_net_debit": 0
+   },
+   {
+    "group_id": 1,
+    "group_size": 2,
+    "match_type": "exact",
+    "match_score": 1,
+    "dl_code": "253422",
+    "dl_title": "شجاعی و معمارزاده (مهدی و احمد)",
+    "balance_net_debit": 0
+   },
+   {
+    "group_id": 2,
+    "group_size": 2,
+    "match_type": "exact",
+    "match_score": 1,
+    "dl_code": "202002",
+    "dl_title": " شهمرادی فهرجی نصیر",
+    "balance_net_debit": 520000000
+   },
+   {
+    "group_id": 2,
+    "group_size": 2,
+    "match_type": "exact",
+    "match_score": 1,
+    "dl_code": "320472",
+    "dl_title": "شهمرادی فهرجی نصیر",
+    "balance_net_debit": 0
+   },
+   {
+    "group_id": 3,
+    "group_size": 2,
+    "match_type": "exact",
+    "match_score": 1,
+    "dl_code": "200165",
+    "dl_title": "محمد مرتضی زاده",
+    "balance_net_debit": 0
+   },
+   {
+    "group_id": 3,
+    "group_size": 2,
+    "match_type": "token_swap",
+    "match_score": 1,
+    "dl_code": "220111",
+    "dl_title": "مرتضی زاده محمد",
+    "balance_net_debit": 0
+   },
+   {
+    "group_id": 4,
+    "group_size": 2,
+    "match_type": "exact",
+    "match_score": 1,
+    "dl_code": "201919",
+    "dl_title": "مهدی حسن زاده",
+    "balance_net_debit": 0
+   },
+   {
+    "group_id": 4,
+    "group_size": 2,
+    "match_type": "token_swap",
+    "match_score": 1,
+    "dl_code": "220951",
+    "dl_title": "حسن زاده مهدی",
+    "balance_net_debit": 0
+   },
+   {
+    "group_id": 5,
+    "group_size": 2,
+    "match_type": "exact",
+    "match_score": 1,
+    "dl_code": "203119",
+    "dl_title": "مجید قاسمی",
+    "balance_net_debit": 0
+   },
+   {
+    "group_id": 5,
+    "group_size": 2,
+    "match_type": "token_swap",
+    "match_score": 1,
+    "dl_code": "250090",
+    "dl_title": "قاسمی مجید",
+    "balance_net_debit": 0
+   },
+   {
+    "group_id": 6,
+    "group_size": 2,
+    "match_type": "exact",
+    "match_score": 1,
+    "dl_code": "200857",
+    "dl_title": "جواد بنی اسدی ماهانی",
+    "balance_net_debit": 0
+   },
+   {
+    "group_id": 6,
+    "group_size": 2,
+    "match_type": "token_swap",
+    "match_score": 1,
+    "dl_code": "250455",
+    "dl_title": "بنی اسدی ماهانی جواد",
+    "balance_net_debit": 0
+   },
+   {
+    "group_id": 7,
+    "group_size": 2,
+    "match_type": "exact",
+    "match_score": 1,
+    "dl_code": "200883",
+    "dl_title": "محمد علی برهان نژاد زرندی",
+    "balance_net_debit": 0
+   },
+   {
+    "group_id": 7,
+    "group_size": 2,
+    "match_type": "token_swap",
+    "match_score": 1,
+    "dl_code": "250584",
+    "dl_title": "برهان نژاد زرندی محمد علی",
+    "balance_net_debit": 0
+   },
+   {
+    "group_id": 8,
+    "group_size": 2,
+    "match_type": "exact",
+    "match_score": 1,
+    "dl_code": "201876",
+    "dl_title": "حمید خواجه حسنی",
+    "balance_net_debit": 0
+   },
+   {
+    "group_id": 8,
+    "group_size": 2,
+    "match_type": "token_swap",
+    "match_score": 1,
+    "dl_code": "250817",
+    "dl_title": "خواجه حسنی حمید",
+    "balance_net_debit": 0
+   },
+   {
+    "group_id": 9,
+    "group_size": 2,
+    "match_type": "exact",
+    "match_score": 1,
+    "dl_code": "222568",
+    "dl_title": "وحید شجاعی باغینی",
+    "balance_net_debit": 150854320
+   },
+   {
+    "group_id": 9,
+    "group_size": 2,
+    "match_type": "token_swap",
+    "match_score": 1,
+    "dl_code": "251042",
+    "dl_title": "شجاعی باغینی وحید",
+    "balance_net_debit": 0
+   },
+   {
+    "group_id": 10,
+    "group_size": 2,
+    "match_type": "exact",
+    "match_score": 1,
+    "dl_code": "200658",
+    "dl_title": "علیرضا شهابی رابری",
+    "balance_net_debit": -2375000000
+   },
+   {
+    "group_id": 10,
+    "group_size": 2,
+    "match_type": "token_swap",
+    "match_score": 1,
+    "dl_code": "251071",
+    "dl_title": "شهابی رابری علیرضا",
+    "balance_net_debit": 0
+   },
+   {
+    "group_id": 11,
+    "group_size": 2,
+    "match_type": "exact",
+    "match_score": 1,
+    "dl_code": "200608",
+    "dl_title": "محمود. قادر",
+    "balance_net_debit": 0
+   },
+   {
+    "group_id": 11,
+    "group_size": 2,
+    "match_type": "exact",
+    "match_score": 1,
+    "dl_code": "251247",
+    "dl_title": "محمود قادر",
+    "balance_net_debit": 0
+   },
+   {
+    "group_id": 12,
+    "group_size": 2,
+    "match_type": "exact",
+    "match_score": 1,
+    "dl_code": "200288",
+    "dl_title": "ابوذر گیلانی",
+    "balance_net_debit": 0
+   },
+   {
+    "group_id": 12,
+    "group_size": 2,
+    "match_type": "token_swap",
+    "match_score": 1,
+    "dl_code": "251333",
+    "dl_title": "گیلانی ابوذر",
+    "balance_net_debit": 0
+   },
+   {
+    "group_id": 13,
+    "group_size": 2,
+    "match_type": "exact",
+    "match_score": 1,
+    "dl_code": "200531",
+    "dl_title": "حسین  محمدی رئوف",
+    "balance_net_debit": 0
+   },
+   {
+    "group_id": 13,
+    "group_size": 2,
+    "match_type": "token_swap",
+    "match_score": 1,
+    "dl_code": "251356",
+    "dl_title": "محمدی رئوف حسین",
+    "balance_net_debit": 0
+   },
+   {
+    "group_id": 14,
+    "group_size": 2,
+    "match_type": "exact",
+    "match_score": 1,
+    "dl_code": "200166",
+    "dl_title": "هادی امیری شعجره",
+    "balance_net_debit": 0
+   },
+   {
+    "group_id": 14,
+    "group_size": 2,
+    "match_type": "token_swap",
+    "match_score": 1,
+    "dl_code": "251527",
+    "dl_title": "امیری شعجره هادی",
+    "balance_net_debit": 0
+   },
+   {
+    "group_id": 15,
+    "group_size": 2,
+    "match_type": "exact",
+    "match_score": 1,
+    "dl_code": "240126",
+    "dl_title": "حسین جاسمی",
+    "balance_net_debit": 30000000
+   },
+   {
+    "group_id": 15,
+    "group_size": 2,
+    "match_type": "token_swap",
+    "match_score": 1,
+    "dl_code": "251811",
+    "dl_title": "جاسمی حسین",
+    "balance_net_debit": 0
+   },
+   {
+    "group_id": 16,
+    "group_size": 2,
+    "match_type": "exact",
+    "match_score": 1,
+    "dl_code": "202249",
+    "dl_title": "محمد سالاری",
+    "balance_net_debit": 0
+   },
+   {
+    "group_id": 16,
+    "group_size": 2,
+    "match_type": "token_swap",
+    "match_score": 1,
+    "dl_code": "253293",
+    "dl_title": "سالاری محمد",
+    "balance_net_debit": 117980000
+   },
+   {
+    "group_id": 17,
+    "group_size": 2,
+    "match_type": "exact",
+    "match_score": 1,
+    "dl_code": "200586",
+    "dl_title": "یعقوب سابکی",
+    "balance_net_debit": 0
+   },
+   {
+    "group_id": 17,
+    "group_size": 2,
+    "match_type": "token_swap",
+    "match_score": 1,
+    "dl_code": "253364",
+    "dl_title": "سابکی یعقوب",
+    "balance_net_debit": 0
+   },
+   {
+    "group_id": 18,
+    "group_size": 2,
+    "match_type": "exact",
+    "match_score": 1,
+    "dl_code": "253374",
+    "dl_title": "عبدی عزیزآبادی اسدالله",
+    "balance_net_debit": 0
+   },
+   {
+    "group_id": 18,
+    "group_size": 2,
+    "match_type": "token_swap",
+    "match_score": 1,
+    "dl_code": "259889",
+    "dl_title": "اسدالله عبدی عزیزآبادی",
+    "balance_net_debit": 0
+   },
+   {
+    "group_id": 19,
+    "group_size": 2,
+    "match_type": "exact",
+    "match_score": 1,
+    "dl_code": "204570",
+    "dl_title": "محمد امیر یوسفی",
+    "balance_net_debit": -88636365
+   },
+   {
+    "group_id": 19,
+    "group_size": 2,
+    "match_type": "token_swap",
+    "match_score": 1,
+    "dl_code": "253414",
+    "dl_title": "یوسفی امیر محمد",
+    "balance_net_debit": 0
+   },
+   {
+    "group_id": 20,
+    "group_size": 2,
+    "match_type": "exact",
+    "match_score": 1,
+    "dl_code": "200243",
+    "dl_title": "حمید  سلطانی نژاد",
+    "balance_net_debit": 0
+   },
+   {
+    "group_id": 20,
+    "group_size": 2,
+    "match_type": "token_swap",
+    "match_score": 1,
+    "dl_code": "253436",
+    "dl_title": "سلطانی نژاد حمید",
+    "balance_net_debit": 0
+   },
+   {
+    "group_id": 21,
+    "group_size": 2,
+    "match_type": "exact",
+    "match_score": 1,
+    "dl_code": "345008",
+    "dl_title": "صندوق قرض الحسنه و پس انداز شجره نصر  کرمان",
+    "balance_net_debit": 0
+   },
+   {
+    "group_id": 21,
+    "group_size": 2,
+    "match_type": "exact",
+    "match_score": 1,
+    "dl_code": "350002",
+    "dl_title": "صندوق قرض الحسنه و پس انداز شجره نصر کرمان",
+    "balance_net_debit": 0
+   },
+   {
+    "group_id": 22,
+    "group_size": 2,
+    "match_type": "exact",
+    "match_score": 1,
+    "dl_code": "201203",
+    "dl_title": "بانک پارسیان .شعبه پیروزی",
+    "balance_net_debit": 2722365927
+   },
+   {
+    "group_id": 22,
+    "group_size": 2,
+    "match_type": "exact",
+    "match_score": 1,
+    "dl_code": "345009",
+    "dl_title": "بانک پارسیان شعبه پیروزی",
+    "balance_net_debit": 0
+   },
+   {
+    "group_id": 23,
+    "group_size": 2,
+    "match_type": "exact",
+    "match_score": 1,
+    "dl_code": "200813",
+    "dl_title": "حمداله شهریاری  پور",
+    "balance_net_debit": 0
+   },
+   {
+    "group_id": 23,
+    "group_size": 2,
+    "match_type": "exact",
+    "match_score": 1,
+    "dl_code": "200937",
+    "dl_title": "حمداله شهریاری پور",
+    "balance_net_debit": 0
+   },
+   {
+    "group_id": 24,
+    "group_size": 2,
+    "match_type": "exact",
+    "match_score": 1,
+    "dl_code": "201450",
+    "dl_title": "احمد  ابراهیمی",
+    "balance_net_debit": 0
+   },
+   {
+    "group_id": 24,
+    "group_size": 2,
+    "match_type": "exact",
+    "match_score": 1,
+    "dl_code": "201519",
+    "dl_title": "احمد ابراهیمی",
+    "balance_net_debit": 0
+   },
+   {
+    "group_id": 25,
+    "group_size": 2,
+    "match_type": "exact",
+    "match_score": 1,
+    "dl_code": "201599",
+    "dl_title": "عبدالرحمن مرادی اصل(بارنامه)",
+    "balance_net_debit": 0
+   },
+   {
+    "group_id": 25,
+    "group_size": 2,
+    "match_type": "exact",
+    "match_score": 1,
+    "dl_code": "203911",
+    "dl_title": "عبدالرحمن مرادی اصل (بارنامه)",
+    "balance_net_debit": 220000000
    }
   ]
  }
