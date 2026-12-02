@@ -7,9 +7,6 @@ import { volumeReportApi } from "@/features/volume-reports/api/volumeReportApi";
 import { CompanyProfileBody } from "../components/CompanyProfileSlide";
 import {
   CompanyComparisonSlide,
-  COMPANY_COMPARISON_MODE_LABEL,
-  COMPANY_COMPARISON_MODES,
-  type CompanyComparisonMode,
 } from "../components/CompanyComparisonSlide";
 import { CompanyMark, HoldingRadialOverview } from "../components/HoldingRadialOverview";
 import { SummarySlideContent } from "../components/SummarySlideViews";
@@ -32,7 +29,7 @@ import {
 } from "../lib/presentation";
 import { balancedChunks, chunks, groupByCompany, groupByProject } from "../lib/presentationGroups";
 import { downloadPdf, useSlideScale } from "../lib/presentationExport";
-import type { CatalogItem, Company, EvmResponse, PreviousActualsResponse, ReportDetail, ResultRow, ResultsResponse } from "@/features/volume-reports/types";
+import type { CatalogItem, Company, EvmResponse, ReportDetail, ResultRow, ResultsResponse } from "@/features/volume-reports/types";
 
 const NAVY = "#252850";
 const READY_STATUSES = new Set(["awaiting_user", "needs_review", "ready", "published"]);
@@ -48,11 +45,9 @@ export function PresentationScreen({ reportId }: { reportId: string }) {
   const [sitePlannedRows, setSitePlannedRows] = useState<ResultRow[]>([]);
   const [settingsCompanies, setSettingsCompanies] = useState<Company[]>([]);
   const [evm, setEvm] = useState<EvmResponse | null>(null);
-  const [previousActuals, setPreviousActuals] = useState<PreviousActualsResponse | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [exporting, setExporting] = useState<{ done: number; total: number } | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
-  const [comparisonMode, setComparisonMode] = useState<CompanyComparisonMode>("overview");
   const { scale, ref: pageRef } = useSlideScale();
 
   const load = useCallback(async () => {
@@ -69,7 +64,6 @@ export function PresentationScreen({ reportId }: { reportId: string }) {
         sitePlannedResult,
         companySettings,
         evmResult,
-        previousActualsResult,
       ] = await Promise.all([
         volumeReportApi.get(reportId),
         volumeReportApi.catalog(),
@@ -81,7 +75,6 @@ export function PresentationScreen({ reportId }: { reportId: string }) {
         volumeReportApi.results(reportId, "site", [], "planned").catch(() => null),
         volumeReportApi.settings.companies().catch(() => [] as Company[]),
         volumeReportApi.evm(reportId).catch(() => null),
-        volumeReportApi.previousActuals(reportId, "holding").catch(() => null),
       ]);
       setReport(detail);
       setCatalog(items);
@@ -93,7 +86,6 @@ export function PresentationScreen({ reportId }: { reportId: string }) {
       setSitePlannedRows(sitePlannedResult?.rows ?? []);
       setSettingsCompanies(companySettings);
       setEvm(evmResult);
-      setPreviousActuals(previousActualsResult);
     } catch (reason) {
       setError(reason);
     }
@@ -221,9 +213,6 @@ export function PresentationScreen({ reportId }: { reportId: string }) {
       ),
     });
 
-    const mergedPreviousHoldingRows = mergeCoatResultRows(previousActuals?.rows ?? [], coatUnit, coatDecimals);
-    const previousHoldingMap = new Map(mergedPreviousHoldingRows.map((row) => [row.item_key, row]));
-
     result.push({
       key: "summary",
       render: (page) => (
@@ -236,8 +225,7 @@ export function PresentationScreen({ reportId }: { reportId: string }) {
           <SummarySlideContent
             items={visibleItems}
             holdingMap={holdingMap}
-            previousHoldingMap={previousHoldingMap}
-            previousReportLabel={previousActuals?.previous_report?.period_label}
+            plannedHoldingMap={holdingPlannedMap}
           />
         </Slide>
       ),
@@ -302,19 +290,16 @@ export function PresentationScreen({ reportId }: { reportId: string }) {
       </span>
     ) : undefined;
 
-    // A selectable holding-wide comparison is deliberately placed immediately before company scorecards.
-    // The toolbar controls the single comparison slide and therefore the selected view is also exported to PDF.
     result.push({
-      key: `company-comparison-${comparisonMode}`,
+      key: "company-comparison",
       render: (page) => (
         <Slide
           title="مقایسه شرکت‌ها و هلدینگ"
-          subtitle={`${period} · ${COMPANY_COMPARISON_MODE_LABEL[comparisonMode]}`}
+          subtitle={period}
           page={page}
           period={period}
         >
           <CompanyComparisonSlide
-            mode={comparisonMode}
             companies={evm?.actual.companies ?? []}
             holding={evm?.actual.holding ?? null}
           />
@@ -577,10 +562,8 @@ export function PresentationScreen({ reportId }: { reportId: string }) {
     companyPlannedRows,
     companyRows,
     evm,
-    comparisonMode,
     holding,
     holdingPlanned,
-    previousActuals,
     report,
     settingsCompanies,
     sitePlannedRows,
@@ -629,25 +612,6 @@ export function PresentationScreen({ reportId }: { reportId: string }) {
               {exporting ? `در حال ساخت PDF… ${toFa(exporting.done)} از ${toFa(exporting.total)}` : "دانلود PDF"}
             </button>
           </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
-          <span className="me-1 text-[11px] font-semibold text-slate-500">نمای مقایسه شرکت‌ها:</span>
-          {COMPANY_COMPARISON_MODES.map((mode) => (
-            <button
-              key={mode}
-              type="button"
-              onClick={() => setComparisonMode(mode)}
-              aria-pressed={comparisonMode === mode}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                comparisonMode === mode
-                  ? "bg-[#252850] text-white"
-                  : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-              }`}
-            >
-              {COMPANY_COMPARISON_MODE_LABEL[mode]}
-            </button>
-          ))}
-          <span className="text-[10px] text-slate-400">نمای انتخاب‌شده در خروجی PDF نیز ثبت می‌شود.</span>
         </div>
       </div>
       <div ref={pageRef} className="print-only-container mx-auto flex max-w-[1600px] flex-col gap-5" style={{ ["--slide-scale" as string]: scale }}>

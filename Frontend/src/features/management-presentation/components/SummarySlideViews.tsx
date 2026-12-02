@@ -98,17 +98,14 @@ function InactiveItemsStrip({ items }: { items: CatalogItem[] }) {
 export interface BentoSummaryViewProps {
   items: CatalogItem[];
   holdingMap: Map<string, ResultRow>;
-  previousHoldingMap?: Map<string, ResultRow>;
-  previousReportLabel?: string;
+  plannedHoldingMap?: Map<string, ResultRow>;
 }
 
 export function BentoSummaryView({
   items,
   holdingMap,
-  previousHoldingMap,
-  previousReportLabel,
+  plannedHoldingMap,
 }: BentoSummaryViewProps) {
-  void previousReportLabel;
   const plan = useMemo(() => planSymmetricBentoGrid(items, holdingMap), [holdingMap, items]);
 
   const measurementKey = useMemo(
@@ -257,31 +254,19 @@ export function BentoSummaryView({
           const titlePx = (measured?.key === measurementKey ? measured.titleByKey[item.key] : undefined) ?? 20;
           const darkCard = !empty;
 
-          // Comparison data with previous period
-          const prevRow = previousHoldingMap?.get(item.key);
-          const hasPrev = Boolean(prevRow && prevRow.qty);
-          const prevQtyNum = prevRow ? Number.parseFloat(prevRow.qty || "0") : 0;
+          // Same-period forecast is the only comparison baseline for this executive summary.
+          const planRow = plannedHoldingMap?.get(item.key);
+          const hasPlan = Boolean(planRow && planRow.qty);
+          const planQtyNum = planRow ? Number.parseFloat(planRow.qty || "0") : 0;
           const curQtyNum = row ? Number.parseFloat(row.qty || "0") : 0;
-          const prevQtyText = hasPrev && prevQtyNum > 0 ? formatPresentationQuantity(prevRow!.qty) : hasPrev ? "۰" : "—";
+          const planQtyText = hasPlan ? formatPresentationQuantity(planRow!.qty) : "—";
 
-          let trend: "up" | "down" | "flat" | "new" | "none" = "none";
+          let achievement: "good" | "watch" | "behind" | "none" = "none";
           let pctText = "";
-          if (hasPrev && prevQtyNum > 0) {
-            const diff = curQtyNum - prevQtyNum;
-            const pct = (diff / prevQtyNum) * 100;
-            if (Math.abs(pct) < 0.5) {
-              trend = "flat";
-              pctText = "۰٪";
-            } else if (pct > 0) {
-              trend = "up";
-              pctText = `${toFa(Math.round(pct))}٪+`;
-            } else {
-              trend = "down";
-              pctText = `${toFa(Math.abs(Math.round(pct)))}٪-`;
-            }
-          } else if (curQtyNum > 0 && (!hasPrev || prevQtyNum === 0)) {
-            trend = "new";
-            pctText = "جدید";
+          if (hasPlan && planQtyNum > 0) {
+            const percent = (curQtyNum / planQtyNum) * 100;
+            pctText = `${toFa(Math.round(percent))}٪`;
+            achievement = percent >= 100 ? "good" : percent >= 90 ? "watch" : "behind";
           }
 
           return (
@@ -330,44 +315,24 @@ export function BentoSummaryView({
                   </p>
                 </div>
 
-                {/* Footer: Previous Week Comparison (open, unboxed layout with larger typography) */}
+                {/* Footer: same-period forecast and achievement */}
                 {darkCard ? (
                   <div className="flex items-center justify-between border-t border-white/10 pt-2.5">
                     <div className="flex min-w-0 items-baseline gap-2">
-                      <span className="text-[14px] font-medium text-white/65">هفته قبل:</span>
-                      <span className="text-[18px] font-black text-white tabular-nums tracking-tight">{prevQtyText}</span>
+                      <span className="text-[14px] font-medium text-white/65">پیش‌بینی:</span>
+                      <span className="text-[18px] font-black text-white tabular-nums tracking-tight">{planQtyText}</span>
                     </div>
-                    {trend === "up" && (
-                      <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/40 bg-emerald-500/25 px-2.5 py-0.5 text-[13px] font-black text-emerald-300">
-                        <span>▲</span>
-                        <span className="tabular-nums">{pctText}</span>
-                      </span>
-                    )}
-                    {trend === "down" && (
-                      <span className="inline-flex items-center gap-1 rounded-lg border border-rose-400/40 bg-rose-500/25 px-2.5 py-0.5 text-[13px] font-black text-rose-300">
-                        <span>▼</span>
-                        <span className="tabular-nums">{pctText}</span>
-                      </span>
-                    )}
-                    {trend === "flat" && (
-                      <span className="inline-flex items-center rounded-lg border border-white/15 bg-white/10 px-2.5 py-0.5 text-[13px] font-bold text-white/70">
-                        {pctText}
-                      </span>
-                    )}
-                    {trend === "new" && (
-                      <span className="inline-flex items-center rounded-lg border border-[#fed836]/40 bg-[#fed836]/25 px-2.5 py-0.5 text-[13px] font-bold text-[#fed836]">
-                        {pctText}
-                      </span>
-                    )}
-                    {trend === "none" && (
+                    {achievement !== "none" ? (
+                      <span className={`rounded-lg px-2.5 py-0.5 text-[13px] font-black tabular-nums ${achievement === "good" ? "bg-emerald-500/25 text-emerald-300" : achievement === "watch" ? "bg-amber-400/25 text-amber-200" : "bg-rose-500/25 text-rose-300"}`}>{pctText}</span>
+                    ) : (
                       <span className="text-[14px] font-medium text-white/40">—</span>
                     )}
                   </div>
                 ) : (
                   <div className="flex items-center justify-between border-t border-slate-200 pt-2.5">
                     <div className="flex min-w-0 items-baseline gap-2">
-                      <span className="text-[14px] font-medium text-slate-400">هفته قبل:</span>
-                      <span className="text-[18px] font-black text-slate-700 tabular-nums tracking-tight">{prevQtyText}</span>
+                      <span className="text-[14px] font-medium text-slate-400">پیش‌بینی:</span>
+                      <span className="text-[18px] font-black text-slate-700 tabular-nums tracking-tight">{planQtyText}</span>
                     </div>
                     <span className="text-[14px] font-medium text-slate-400">—</span>
                   </div>
@@ -385,22 +350,19 @@ export function BentoSummaryView({
 export interface SummarySlideContentProps {
   items: CatalogItem[];
   holdingMap: Map<string, ResultRow>;
-  previousHoldingMap?: Map<string, ResultRow>;
-  previousReportLabel?: string;
+  plannedHoldingMap?: Map<string, ResultRow>;
 }
 
 export function SummarySlideContent({
   items,
   holdingMap,
-  previousHoldingMap,
-  previousReportLabel,
+  plannedHoldingMap,
 }: SummarySlideContentProps) {
   return (
     <BentoSummaryView
       items={items}
       holdingMap={holdingMap}
-      previousHoldingMap={previousHoldingMap}
-      previousReportLabel={previousReportLabel}
+      plannedHoldingMap={plannedHoldingMap}
     />
   );
 }
