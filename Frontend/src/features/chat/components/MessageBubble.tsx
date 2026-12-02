@@ -86,6 +86,11 @@ export function MessageBubble({
             </p>
           )}
           {sourceArtifacts.map((artifact) => <SqlResultCard key={artifact.query_id} artifact={artifact} />)}
+          {message.unverified_numbers && message.unverified_numbers.length > 0 && (
+            <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs text-amber-800">
+              ⚠️ این اعداد در خروجی کوئری‌ها پیدا نشدند و ممکن است نادرست باشند: {message.unverified_numbers.join("، ")}
+            </p>
+          )}
           {(message.artifacts ?? [])
             .filter((artifact): artifact is VolumeTableArtifact => artifact.type === "volume_table")
             .map((artifact) => <VolumeTableCard key={`${artifact.report_id}-${artifact.columns.join("")}-${artifact.rows.length}`} artifact={artifact} />)}

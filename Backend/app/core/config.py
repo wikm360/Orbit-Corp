@@ -222,6 +222,8 @@ class Settings(BaseSettings):
     # Rows of a result stored on the chat message for display (the model sees rahkaran_db_rows_to_model); downloads re-run the SQL up to the export cap.
     rahkaran_artifact_max_rows: int = 100
     rahkaran_export_max_rows: int = 5000
+    # Fetched result rows kept server-side (db_query_results) for model inspection and client paging; pruned on insert.
+    rahkaran_result_ttl_hours: int = 24
 
     # Spreadsheet query tool (SQLite over a sheet): hard cap of rows returned per query and a per-query time limit.
     spreadsheet_query_max_rows: int = 200

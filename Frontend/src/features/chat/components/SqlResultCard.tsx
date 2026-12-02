@@ -42,16 +42,36 @@ export function SqlResultCard({ artifact }: { artifact: SqlResultArtifact }) {
   const isFinal = artifact.role === "final";
   const isSource = artifact.role === "source";
   const [sourceOpen, setSourceOpen] = useState(false);
+  const [extraRows, setExtraRows] = useState<(string | number | boolean | null)[][]>([]);
+  const [paging, setPaging] = useState(false);
   const open = isFinal || !artifact.role || sourceOpen;
 
+  const rows = [...artifact.rows, ...extraRows];
+  const canPageMore = artifact.rows_fetched > rows.length; // stored rows exist beyond what the card shows
+
+  async function loadMore() {
+    if (paging) return;
+    setPaging(true);
+    try {
+      const page = await accountingApi.fetchRows(artifact.query_id, rows.length, 100);
+      setExtraRows((current) => [...current, ...page.rows]);
+    } catch {
+      /* the export button below remains the fallback; keep the card usable */
+    } finally {
+      setPaging(false);
+    }
+  }
+
   return (
-    <SqlResultCardInner artifact={artifact} open={open} isFinal={isFinal} isSource={isSource}
+    <SqlResultCardInner artifact={artifact} rows={rows} canPageMore={canPageMore} paging={paging} loadMore={loadMore}
+      open={open} isFinal={isFinal} isSource={isSource}
       sourceOpen={sourceOpen} setSourceOpen={setSourceOpen} />
   );
 }
 
-function SqlResultCardInner({ artifact, open, isFinal, isSource, sourceOpen, setSourceOpen }: {
-  artifact: SqlResultArtifact; open: boolean; isFinal: boolean; isSource: boolean;
+function SqlResultCardInner({ artifact, rows, canPageMore, paging, loadMore, open, isFinal, isSource, sourceOpen, setSourceOpen }: {
+  artifact: SqlResultArtifact; rows: (string | number | boolean | null)[][]; canPageMore: boolean; paging: boolean;
+  loadMore: () => void; open: boolean; isFinal: boolean; isSource: boolean;
   sourceOpen: boolean; setSourceOpen: React.Dispatch<React.SetStateAction<boolean>>;
 }) {
   const [sqlOpen, setSqlOpen] = useState(false);
@@ -60,8 +80,8 @@ function SqlResultCardInner({ artifact, open, isFinal, isSource, sourceOpen, set
   const [busy, setBusy] = useState<ExportFormat | "feedback" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const shown = artifact.rows.length;
-  const hiddenRows = artifact.row_count > shown;
+  const shown = rows.length;
+  const hiddenRows = artifact.row_count > rows.length;
   const notes = freshnessNotes(artifact.data_as_of ?? {});
   const cardTitle = artifact.title ?? artifact.question ?? undefined;
 
@@ -163,7 +183,7 @@ function SqlResultCardInner({ artifact, open, isFinal, isSource, sourceOpen, set
         <p className="border-b border-teal-100 bg-teal-50/50 px-3 py-1.5 text-xs leading-5 text-teal-900">ℹ️ {artifact.note}</p>
       )}
 
-      {artifact.rows.length === 0 ? (
+      {rows.length === 0 ? (
         <p className="px-4 py-6 text-center text-sm text-slate-500">هیچ ردیفی با شرط این پرسش پیدا نشد.</p>
       ) : (
         <div className="max-h-[420px] overflow-auto">
@@ -186,7 +206,7 @@ function SqlResultCardInner({ artifact, open, isFinal, isSource, sourceOpen, set
               </tr>
             </thead>
             <tbody>
-              {artifact.rows.map((row, rowIndex) => (
+              {rows.map((row, rowIndex) => (
                 <tr key={rowIndex} className={rowIndex % 2 ? "bg-slate-50" : "bg-white"}>
                   {artifact.columns.map((column, columnIndex) => {
                     const cell = formatCell(column.kind, row[columnIndex]);
@@ -210,6 +230,22 @@ function SqlResultCardInner({ artifact, open, isFinal, isSource, sourceOpen, set
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {canPageMore && (
+        <div className="border-t border-slate-200 bg-white px-3 py-2 text-center">
+          <button
+            type="button"
+            onClick={loadMore}
+            disabled={paging}
+            className="rounded-lg border border-slate-200 px-3 py-1 text-xs text-slate-600 transition-colors hover:bg-slate-100 disabled:opacity-50"
+          >
+            {paging ? "…" : `نمایش ${toFaDigits(Math.min(100, artifact.rows_fetched - rows.length))} ردیف بعدی`}
+          </button>
+          <span className="mr-2 text-[11px] text-slate-400">
+            {toFaDigits(rows.length)} از {toFaDigits(artifact.rows_fetched)} ردیف واکشی‌شده
+          </span>
         </div>
       )}
 

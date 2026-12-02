@@ -310,6 +310,8 @@ async def _stream_chat_events(
             "sources": [s.model_dump() for s in result.citations],
             "artifacts": result.artifacts,
             "message_id": str(assistant_message.id),
+            # Soft number-guard signal (phase 3): numbers in the answer that no tool output contains.
+            "unverified_numbers": result.unverified_numbers,
         },
     )
 

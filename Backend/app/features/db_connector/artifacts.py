@@ -68,6 +68,7 @@ def build_sql_result_artifact(
     data_as_of: dict[str, str] | None,
     max_rows: int,
     total_rows: int | None = None,
+    column_sums: dict[str, Any] | None = None,
 ) -> dict:
     shown = rows[:max_rows]
     kinds = [column_kind(col, [r[i] for r in rows if i < len(r)]) for i, col in enumerate(columns)]
@@ -89,5 +90,6 @@ def build_sql_result_artifact(
         "duration_ms": duration_ms,
         "executed_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
         "data_as_of": data_as_of or {},
+        "column_sums": column_sums or {},  # exact totals over ALL fetched rows ({{rN.sum.ستون}} placeholders read these)
         "currency": "IRR",
     }

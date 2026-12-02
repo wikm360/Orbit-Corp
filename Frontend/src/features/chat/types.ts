@@ -20,15 +20,21 @@ export interface SqlResultArtifact {
   /** Handle for present_accounting_result; identical to query_id. */
   result_id?: string;
   role?: SqlResultRole;
+  /** Turn-local alias (r1, r2, …) assigned by the engine in arrival order; {{rN...}} answer placeholders refer to it. */
+  alias?: string;
   /** Persian title / definition line set by the model when marking the result as the final answer. */
   title?: string;
   note?: string;
+  /** Exact totals over all fetched rows (phase 3): the {{rN.sum.ستون}} placeholder source and card footer totals. */
+  column_sums?: Record<string, number>;
   question: string;
   sql: string;
   columns: { name: string; kind: ColumnKind }[];
   rows: (string | number | boolean | null)[][];
   row_count: number;
   total_exact?: boolean;
+  /** Rows actually fetched server-side (≤ RAHKARAN_DB_MAX_ROWS) and stored for paging; ≥ rows_shown. */
+  rows_fetched: number;
   rows_shown: number;
   truncated: boolean;
   duration_ms: number;
@@ -62,6 +68,8 @@ export interface ChatMessage {
   artifacts?: MessageArtifact[];
   /** The reply carries accounting data; readers without accounting access get a placeholder text and no artifacts. */
   contains_financial?: boolean;
+  /** Soft number-guard signal (live turn only): numbers the answer shows that no tool output contains. */
+  unverified_numbers?: string[];
   reply_to_message_id: string | null;
   created_at: string;
   steps?: AgentStep[];

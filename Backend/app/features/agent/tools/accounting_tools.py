@@ -6,7 +6,7 @@ from app.core.exceptions import ForbiddenError
 from app.features.agent.schemas import ToolExecutionResult
 from app.features.agent.tools.base import BaseTool
 from app.features.chat.models import Conversation, ConversationType
-from app.features.db_connector import service as db_connector_service
+from app.features.db_connector import inspector, service as db_connector_service
 
 # Engine reads this marker artifact type out of a tool result and applies the role to the matching
 # sql_result artifact (it never reaches the client).
@@ -138,3 +138,69 @@ class PresentAccountingResultTool(BaseTool):
             ),
             artifacts=[marker],
         )
+
+
+class InspectAccountingResultTool(BaseTool):
+    name = "inspect_accounting_result"
+    description = (
+        "Inspect the FULL stored result of an ask_accounting_db call you made in this conversation (result_id = its "
+        "query_id). You only saw a slice of the rows; this tool verifies the rest deterministically - use it before "
+        "claiming patterns or explaining counts that don't add up. Actions: 'profile' = per-column stats over all "
+        "rows (nulls, distinct, min/max/sum, head/tail samples - the default first step); 'rows' = one page of rows "
+        "(offset/limit, optional filter_column + filter_value substring); 'values' = value counts of one column "
+        "(column=...). Text only, no new SQL."
+    )
+    parameters = {
+        "type": "object",
+        "properties": {
+            "result_id": {
+                "type": "string",
+                "description": "The query_id of the ask_accounting_db result to inspect.",
+            },
+            "action": {
+                "type": "string",
+                "enum": ["profile", "rows", "values"],
+                "description": "profile (default) = column stats over all rows; rows = one page; values = counts of one column.",
+            },
+            "offset": {"type": "integer", "description": "rows action: first row index (default 0)."},
+            "limit": {"type": "integer", "description": "rows action: rows per page, max 100 (default 30)."},
+            "column": {"type": "string", "description": "values action: column name to count values of."},
+            "filter_column": {"type": "string", "description": "rows action: column to substring-filter on."},
+            "filter_value": {"type": "string", "description": "rows action: substring to filter for (case-insensitive)."},
+        },
+        "required": ["result_id"],
+    }
+
+    def is_available_for(self, context: UserContext | None = None, conversation: Conversation | None = None) -> bool:
+        return _accounting_allowed(context, conversation)
+
+    async def execute(
+        self,
+        *,
+        db,
+        context: UserContext,
+        conversation: Conversation,
+        result_id: str,
+        action: str = "profile",
+        offset: int = 0,
+        limit: int = 30,
+        column: str | None = None,
+        filter_column: str | None = None,
+        filter_value: str | None = None,
+        **_: Any,
+    ) -> ToolExecutionResult:
+        if not context.can_use_accounting:
+            raise ForbiddenError("Accounting access is required.")
+        if conversation.type == ConversationType.PROJECT_GROUP:
+            raise ForbiddenError("The accounting database cannot be queried in a group chat.")
+
+        columns, rows, total_rows = await inspector.load_inspectable_result(db, context=context, result_id=result_id)
+        offset = max(0, int(offset or 0))
+        limit = min(100, max(1, int(limit or 30)))
+        if action == "rows":
+            text, _matched = inspector.page_text(columns, rows, offset, limit, filter_column, filter_value)
+        elif action == "values":
+            text = inspector.value_counts_text(columns, rows, column or "")
+        else:
+            text = inspector.profile_text(columns, rows, total_rows)
+        return ToolExecutionResult(text=text + "\n\n(این اعداد عیناً از ردیف‌های ذخیره‌شده‌ی همان کوئری محاسبه شده - می‌توانی بدون تحقیق بیشتر به آن‌ها استناد کنی.)")

@@ -44,3 +44,6 @@ class AgentTurnResult:
     content: str
     citations: list[SourceCitation] = field(default_factory=list)
     artifacts: list[dict] = field(default_factory=list)
+    # Numbers (>=4 digits) in `content` that no tool output contains (unit conversions and years exempt):
+    # a soft number-guard signal for the caller; empty when everything checks out.
+    unverified_numbers: list[str] = field(default_factory=list)

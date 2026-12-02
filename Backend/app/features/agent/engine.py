@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 import time
 import uuid
 from collections.abc import Awaitable, Callable
@@ -121,6 +122,76 @@ _DOCUMENT_READ_TOOLS = {
 _SQL_RESULT_TYPE = "sql_result"
 _ROLE_MARKER_TYPE = "sql_result_role"
 
+# {{rN.row_count}} / {{rN.sum.ستون}} — the model must never TYPE totals; it references a result and the engine
+# substitutes the exact stored value (stream-safe: a token split across chunks is held back until complete).
+_PLACEHOLDER_TOKEN = re.compile(r"\{\{\s*(r\d+)\.(row_count|sum\.[^{}]+)\s*\}\}")
+_PLACEHOLDER_MAX_HOLD = 120
+
+
+class PlaceholderFilter:
+    """Stream filter that resolves result placeholders to exact numbers from this turn's sql_result artifacts.
+    Unknown result ids or column names pass through literally (the model sees what it wrote and can correct)."""
+
+    def __init__(self, aliases: dict[str, dict]):
+        self._aliases = aliases
+        self._buf = ""
+
+    def _replace(self, match: re.Match) -> str:
+        artifact = self._aliases.get(match.group(1))
+        if not artifact:
+            return match.group(0)
+        field = match.group(2)
+        if field == "row_count":
+            value = artifact.get("row_count")
+            return f"{value:,}" if isinstance(value, (int, float)) else match.group(0)
+        if field.startswith("sum."):
+            column = field[4:]
+            value = (artifact.get("column_sums") or {}).get(column)
+            if not isinstance(value, (int, float)):
+                return match.group(0)
+            return f"{value:,.0f}" if float(value).is_integer() else f"{value:,.2f}"
+        return match.group(0)
+
+    def feed(self, text: str) -> str:
+        self._buf += text
+        out = _PLACEHOLDER_TOKEN.sub(self._replace, self._buf)
+        hold = out.rfind("{{")
+        if hold != -1 and len(out) - hold <= _PLACEHOLDER_MAX_HOLD and "}}" not in out[hold:]:
+            self._buf = out[hold:]
+            return out[:hold]
+        self._buf = ""
+        return out
+
+    def finish(self) -> str:
+        out = _PLACEHOLDER_TOKEN.sub(self._replace, self._buf)
+        self._buf = ""
+        return out
+
+
+# Numbers of at least four digits in the answer should come from tool output; anything else is flagged
+# (not blocked) so ops can see fabricated figures. Unit conversions (تومان/میلیون/میلیارد) and year-like
+# numbers are exempt - the model is told to convert units.
+_PLACEHOLDER_SCALES = (1, 10, 100, 1_000, 10_000, 1_000_000, 1_000_000_000, 10_000_000_000, 1_000_000_000_000)
+
+
+def _scan_unverified_numbers(text: str, artifacts: list[dict]) -> list[str]:
+    import json as _json
+
+    if not text or not artifacts:
+        return []
+    corpus = _json.dumps(artifacts, ensure_ascii=False, default=str)
+    corpus_digits = re.sub(r"[^0-9]", "", corpus)
+    suspects: list[str] = []
+    for match in re.finditer(r"[0-9۰-۹][0-9۰-۹,،.]*", text):
+        raw = match.group(0).translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789"))
+        digits = re.sub(r"[^0-9]", "", raw)
+        if len(digits) < 4 or (1300 <= int(digits) % 10000 <= 1499):  # years and date fragments are always fine
+            continue
+        value = int(digits)
+        if not any(str(value * scale) in corpus_digits for scale in _PLACEHOLDER_SCALES):
+            suspects.append(match.group(0))
+    return suspects
+
 
 def _apply_result_marker(all_artifacts: list[dict], marker: dict) -> dict | None:
     """present_accounting_result: flip the matching sql_result artifact to role="final" (demoting any previous
@@ -210,6 +281,9 @@ class AgentEngine:
 
         all_citations: list[SourceCitation] = []
         all_artifacts: list[dict] = []
+        # {{rN...}} placeholders resolve against this turn's sql_result artifacts, aliased r1, r2, ... in arrival order.
+        sql_aliases: dict[str, dict] = {}
+        placeholder_filter = PlaceholderFilter(sql_aliases)
         # Identical tool calls (same name + arguments) within one turn run once: the model sometimes issues the same call twice
         # (in parallel or in consecutive steps); repeating a database question costs two LLM calls and two queries for nothing.
         executed_calls: dict[tuple[str, str], ToolExecutionResult] = {}
@@ -235,6 +309,7 @@ class AgentEngine:
             tool_calls: list = []
             generating_emitted = False
             tag_filter = SourcesTagFilter()
+            step_streamed: list[str] = []  # placeholder-filtered pieces of THIS step's answer text
 
             async for event in llm_provider.stream_chat(messages, tools=step_tools, **extra):
                 if event["type"] == "content":
@@ -243,14 +318,20 @@ class AgentEngine:
                         generating_emitted = True
                     content_buffer += event["delta"]
                     if shown := tag_filter.feed(event["delta"]):
-                        await callback("delta", {"content": shown})
+                        shown = placeholder_filter.feed(shown)
+                        if shown:
+                            step_streamed.append(shown)
+                            await callback("delta", {"content": shown})
                 else:
                     tool_calls = event["calls"]
             if tail := tag_filter.finish():
-                await callback("delta", {"content": tail})
+                tail = placeholder_filter.feed(tail)
+                if tail:
+                    step_streamed.append(tail)
+                    await callback("delta", {"content": tail})
 
             if not tool_calls:
-                full_response = tag_filter.visible.rstrip()
+                full_response = ("".join(step_streamed) + placeholder_filter.finish()).rstrip()
                 sources_block = tag_filter.block
                 break
 
@@ -259,9 +340,10 @@ class AgentEngine:
                 # would read their results): ask once more, without tools, for the answer.
                 logger.warning("[AGENT:FORCED_ANSWER] Model called tools on the answer-only step; retrying without tools")
                 if tag_filter.visible.strip():
-                    full_response, sources_block = tag_filter.visible.rstrip(), tag_filter.block
+                    full_response = ("".join(step_streamed) + placeholder_filter.finish()).rstrip()
+                    sources_block = tag_filter.block
                 else:
-                    full_response, sources_block = await self._force_final_answer(llm_provider, messages, callback)
+                    full_response, sources_block = await self._force_final_answer(llm_provider, messages, callback, placeholder_filter)
                 break
 
             messages.append(
@@ -337,6 +419,10 @@ class AgentEngine:
                         if updated:
                             marker_updates.append(updated)
                 all_artifacts.extend(result.artifacts)
+                for artifact in all_artifacts:  # stable aliases for {{rN...}} placeholders
+                    if isinstance(artifact, dict) and artifact.get("type") == _SQL_RESULT_TYPE and not artifact.get("alias"):
+                        artifact["alias"] = f"r{len(sql_aliases) + 1}"
+                        sql_aliases[artifact["alias"]] = artifact
                 # Delivered immediately (not only with the final message) so the client can show e.g. the database result
                 # even if the model's closing summary fails to stream.
                 for artifact in marker_updates:
@@ -382,6 +468,12 @@ class AgentEngine:
             await callback("delta", {"content": full_response})
 
         _finalize_sql_roles(all_artifacts)
+        unverified_numbers = _scan_unverified_numbers(full_response, all_artifacts)
+        if unverified_numbers:
+            logger.warning(
+                "[AGENT:NUMBER_GUARD] Answer contains numbers not found in tool output: %s",
+                unverified_numbers,
+            )
         citations = select_citations(all_citations, sources_block) if all_citations else []
         turn_dur = time.monotonic() - turn_start
         logger.info(
@@ -393,21 +485,34 @@ class AgentEngine:
         )
         logger.info("=" * 70)
 
-        return AgentTurnResult(content=full_response, citations=citations, artifacts=all_artifacts)
+        return AgentTurnResult(
+            content=full_response,
+            citations=citations,
+            artifacts=all_artifacts,
+            unverified_numbers=unverified_numbers,
+        )
 
     @staticmethod
     async def _force_final_answer(
-        llm_provider, messages: list[ChatMessage], callback: AgentCallback
+        llm_provider, messages: list[ChatMessage], callback: AgentCallback, placeholder_filter: "PlaceholderFilter"
     ) -> tuple[str, str]:
         """One tool-less call asking for the final answer: `(visible text, sources block)`, empty if none is given."""
         messages.append({"role": "user", "content": _FORCE_ANSWER_NOTE})
         tag_filter = SourcesTagFilter()
+        pieces: list[str] = []
         async for event in llm_provider.stream_chat(messages, tools=None):
-            if event["type"] == "content" and (shown := tag_filter.feed(event["delta"])):
-                await callback("delta", {"content": shown})
+            if event["type"] == "content":
+                if shown := tag_filter.feed(event["delta"]):
+                    shown = placeholder_filter.feed(shown)
+                    if shown:
+                        pieces.append(shown)
+                        await callback("delta", {"content": shown})
         if tail := tag_filter.finish():
-            await callback("delta", {"content": tail})
-        return tag_filter.visible.rstrip(), tag_filter.block
+            tail = placeholder_filter.feed(tail)
+            if tail:
+                pieces.append(tail)
+                await callback("delta", {"content": tail})
+        return ("".join(pieces) + placeholder_filter.finish()).rstrip(), tag_filter.block
 
     async def _build_messages(
         self, db: AsyncSession, conversation: Conversation, context: UserContext | None = None

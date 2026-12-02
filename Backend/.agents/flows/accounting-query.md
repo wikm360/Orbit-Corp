@@ -27,7 +27,8 @@ artifactهای بدون role (پیام‌های قدیمی نسخهٔ ۱) مثل
 ```
 
 ## ابزارهای agent
-`AskAccountingDbTool` (`agent/tools/accounting_tools.py`): پارامتر `question` (فارسی، خودبسنده). `include_sql_in_text=False` ← متن مدل SQL ندارد و با `MODEL_NOTE` شروع می‌شود (راهنمای نقل اعداد/عدم ساختن عدد + راهنمای present_accounting_result). خروجی: `ToolExecutionResult(text, artifacts=[artifact])`.
+`AskAccountingDbTool` (`agent/tools/accounting_tools.py`): پارامتر `question` (فارسی، خودبسنده).
+`InspectAccountingResultTool`: `result_id` (= query_id یک نتیجهٔ موفق همین کاربر) + `action` = profile (پروفایل همهٔ ستون‌ها روی کل ردیف‌های ذخیره‌شده: تهی/متمایز/min-max/جمع + سر و ته نمونه) یا rows (صفحه با offset/limit و فیلتر contains تک‌ستونی) یا values (شمارش مقادیر یک ستون). منطق در `db_connector/inspector.py`؛ همه‌چیز پایتونی و قطعی روی `db_query_results` است — دسترسی: صاحب log یا admin. `include_sql_in_text=False` ← متن مدل SQL ندارد و با `MODEL_NOTE` شروع می‌شود (راهنمای نقل اعداد/عدم ساختن عدد + راهنمای present_accounting_result). خروجی: `ToolExecutionResult(text, artifacts=[artifact])`.
 `PresentAccountingResultTool`: پارامترهای `result_id` (همان query_id)، `title?` و `note?`. خروجی‌اش یک artifact کنترلی `sql_result_role` است که **هرگز به کلاینت نمی‌رسد**؛ `engine._apply_result_marker` نقش artifact هدف را `final` می‌کند (قبلی demote می‌شود)، title/note را می‌گذارد و artifact به‌روز را دوباره استریم می‌کند (`useChat` با query_id جایگزین می‌کند). `engine._finalize_sql_roles` در پایان نوبت fallback را اعمال می‌کند. صحت result_id در خود ابزار (فرمت UUID) چک می‌شود؛ عدم تطابق با artifactهای نوبت فقط بی‌اثر است نه خطا.
 هر دو فقط وقتی `RAHKARAN_DB_ENABLED=true` فعال می‌شوند و **دسترسی‌شان با `can_use_accounting` کنترل می‌شود** (super_admin همیشه؛ دیگران با واگذاری) و در چت گروهی (`PROJECT_GROUP`) در دسترس نیستند - [../03-access-control.md](../03-access-control.md).
 
@@ -39,6 +40,11 @@ artifactهای بدون role (پیام‌های قدیمی نسخهٔ ۱) مثل
 - `ai.party_duplicates`: تفصیلی‌های احتمالاً تکراری اشخاص/شرکت‌ها (dl_type 1/2). کلید = توکن‌های مرتب نرمال‌شده («شفیعی محمد» = «محمد شفیعی» → token_swap) + جفت‌های فازی pairwise (فاصله ویرایش ≤ 2، **بدون closure زنجیره‌ای** تا اشخاص متفاوتِ هم‌نام‌خانواده ادغام نشوند). فقط گزارش؛ هیچ ادغامی انجام نمی‌شود.
 - اسناد موقت (State=1) در همهٔ این‌ها شمرده می‌شوند (سؤال کلیدی ۴: بله) - همان `is_valid_for_reports`.
 پس از هر restore، refresh کل این‌ها را بازتولید می‌کند؛ روی دیتابیس زنده به‌صورت دستی: `RAHKARAN_SA_PASSWORD=… python sql/rahkaran/entities.py` (خودش READ_ONLY را موقتاً برمی‌دارد) و بعد `python sql/rahkaran/apply.py descr` اگر توضیح ستون‌های جدید اضافه شده باشد.
+
+## نتیجه‌های ذخیره‌شده و placeholder ها (فاز ۳)
+- پس از هر کوئری موفق، ردیف‌های واکشی‌شده (سقف `RAHKARAN_DB_MAX_ROWS`) در جدول `db_query_results` (migration 0037) با TTL `RAHKARAN_RESULT_TTL_HOURS` (پیش‌فرض ۲۴ ساعت) ذخیره می‌شود؛ منقضی‌ها هنگام insert حذف می‌شوند. مصرف‌ها: `inspect_accounting_result`، `GET /queries/{id}/rows` (صفحه‌بندی فرانت بدون اجرای مجدد SQL). `column_sums` (جمع دقیق ستون‌های مبلغ روی همهٔ ردیف‌ها) داخل artifact (ستون column_sums) آمده است.
+- **placeholder اعداد**: مدل نباید تعداد/جمع را تایپ کند؛ `{{rN.row_count}}` و `{{rN.sum.ستون}}` می‌نویسد (r1/r2/… = alias نوبت که engine به artifact می‌دهد) و `PlaceholderFilter` در engine آن را در حین استریم جایگزین می‌کند (تoken ناقص hold می‌شود تا با chunk بعدی کامل شود؛ id/ستون ناشناس literal می‌ماند). `full_response` از متنِ فیلترشده ساخته می‌شود، پس در پیام ذخیره‌شده هم عدد درست است.
+- **number guard (نرم)**: پس از پایان پاسخ `_scan_unverified_numbers` عددهای ≥۴ رقمِ غایب در خروجی ابزارها را پیدا می‌کند (تبدیل‌های تومان/میلیون/میلیارد و سال‌ها مستثنا)؛ در `AgentTurnResult.unverified_numbers` برمی‌گردد، در done SSE هم می‌آید، فرانت هشدار کهربایی زنده نشان می‌دهد و engine آن را لاگ می‌کند. مسدودکننده نیست (بازنویسی توسط مدل = فاز بعد).
 
 ## ۱. بازیابی hint (`hints.py`)
 **ورودی دانش** = `sql/rahkaran/hints/out/{hints.jsonl, core_prompt.md}` (در git هست — با `git add -f` ثبت شده چون `.gitignore` الگوی `out/` دارد؛ بازتولید: [accounting-data-refresh.md](accounting-data-refresh.md)). `ingest_hints` آن را در `schema_hints` می‌ریزد.

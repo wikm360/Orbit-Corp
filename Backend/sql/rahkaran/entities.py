@@ -409,6 +409,7 @@ CREATE TABLE ai.checks_mat (
     direction nvarchar(10), sl_code varchar(10), sl_title nvarchar(200),
     counterparty_dl_code varchar(10), counterparty_name nvarchar(200),
     check_no nvarchar(40), bank_name nvarchar(60), holder_name nvarchar(100), action nvarchar(20),
+    debit decimal(19, 4), credit decimal(19, 4),
     date_on_text_j varchar(10), due_date_j varchar(10), due_date_source nvarchar(20), due_date_g date,
     line_amount decimal(19, 4), amount_side nvarchar(20), status_keyword nvarchar(20),
     extra_check_count int, parse_status varchar(12), description_text nvarchar(400)
@@ -476,7 +477,7 @@ _INS_COLS = ["line_id", "voucher_id", "voucher_number", "voucher_date", "jalali_
              "premium_amount", "vat_amount", "other_amount", "description_source", "parse_status", "description_text"]
 _CHECKS_COLS = ["line_id", "voucher_id", "voucher_number", "voucher_date", "jalali_date", "fiscal_year", "direction",
                 "sl_code", "sl_title", "counterparty_dl_code", "counterparty_name", "check_no", "bank_name",
-                "holder_name", "action", "date_on_text_j", "due_date_j", "due_date_source", "due_date_g",
+                "holder_name", "action", "debit", "credit", "date_on_text_j", "due_date_j", "due_date_source", "due_date_g",
                 "line_amount", "amount_side", "status_keyword", "extra_check_count", "parse_status", "description_text"]
 _DUP_COLS = ["dl_code", "dl_title", "name_key", "entity_kind", "dl_type", "party_id", "group_id", "group_size",
              "match_type", "match_score", "voucher_count", "first_activity_date", "last_activity_date",
@@ -575,7 +576,7 @@ def materialize(conn) -> dict:
             int(r["line_id"]), int(r["voucher_id"]), r["voucher_number"], r["voucher_date"], r["jalali_date"],
             r["fiscal_year"], CHECK_DIRECTION.get(r["sl_code"], ""), r["sl_code"], r["sl_title"],
             r["counterparty_dl_code"], r["counterparty_name"], p["check_no"], p["bank_name"], p["holder_name"],
-            p["action"], p["date_on_text_j"], due_j, p["due_date_source"], None,
+            p["action"], debit, credit, p["date_on_text_j"], due_j, p["due_date_source"], None,
             amount, side, p["status_keyword"], p["extra_check_count"], p["parse_status"], (r["text_all"] or "")[:400],
         ))
     cal2 = _calendar_map(conn, jal_needed)

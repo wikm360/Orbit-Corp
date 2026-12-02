@@ -21,4 +21,11 @@ export const accountingApi = {
     link.remove();
     URL.revokeObjectURL(url);
   },
+
+  /** Pages through the STORED rows of a result (phase 3): no SQL re-execution, up to the fetched row cap. */
+  async fetchRows(queryId: string, offset: number, limit: number): Promise<{ columns: string[]; rows: (string | number | boolean | null)[][]; total: number; has_more: boolean }> {
+    const response = await authorizedFetch(`/accounting-db/queries/${queryId}/rows?offset=${offset}&limit=${limit}`);
+    if (!response.ok) throw new ApiError(response.status, await parseErrorMessage(response));
+    return (await response.json()) as { columns: string[]; rows: (string | number | boolean | null)[][]; total: number; has_more: boolean };
+  },
 };

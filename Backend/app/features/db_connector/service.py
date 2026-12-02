@@ -8,13 +8,14 @@ Coordinates:
 5. Comprehensive audit logging into db_query_logs and user feedback collection
 """
 
+import datetime
 import logging
 import time
 import uuid
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import model_registry  # noqa: F401
@@ -25,7 +26,7 @@ from app.features.db_connector.executor import DbExecutionError, QueryResult, da
 from app.features.db_connector.formatter import format_query_result
 from app.features.db_connector.generator import NO_SQL_PREFIX, Attempt, CannotAnswer, SqlGenerator, extract_sql, get_sql_generator
 from app.features.db_connector.hints import retrieve_hints
-from app.features.db_connector.models import DbQueryLog, QueryStatus
+from app.features.db_connector.models import DbQueryLog, DbQueryResult, QueryStatus
 from app.features.db_connector.schemas import DbQueryStats
 from app.features.db_connector.summary import compute_totals, empty_result_feedback
 from app.features.db_connector.sql_validator import SqlValidationError, validate_sql
@@ -41,7 +42,10 @@ MODEL_NOTE = (
     "وضعیت قطعی/موقت فقط برای اسناد حسابداری مطرح است؛ برای حقوق ماهانه آن را نگو. "
     "اگر همین جدول پاسخِ نهاییِ پرسش کاربر است، قبل از نوشتن پاسخ با ابزار present_accounting_result (result_id = query_id همین نتیجه، "
     "با یک عنوان کوتاه فارسی و در صورت نیاز یک خط تعریف/فرض) آن را به‌عنوان کارت پاسخ نهایی علامت بزن تا بین جدول‌های دیگر برجسته شود؛ "
-    "اگر این نتیجه فقط کاوش میانی بود، علامت نزن."
+    "اگر این نتیجه فقط کاوش میانی بود، علامت نزن. "
+    "هر نتیجه این نوبت با alias هم می‌آید (r1 = اولین نتیجه، r2 = دومین ...). برای نوشتن «تعداد کل ردیف‌ها» یا «جمع مبالغ» خودت عدد تایپ نکن؛ "
+    "از placeholder استفاده کن: {{r1.row_count}} یا {{r1.sum.نام‌ستون‌اصلی}} (ستون‌های جمع‌پذیر در column_sums نتیجه‌اند). "
+    "قبل از نتیجه‌گیری دربارهٔ الگوها یا عددی که جمعش جور درنمی‌آید، می‌توانی با inspect_accounting_result (action=profile یا values) کل نتیجه را بدون کوئری جدید بررسی کنی."
 )
 
 
@@ -240,6 +244,14 @@ async def run_accounting_query(
             data_as_of=freshness,
             max_rows=settings.rahkaran_artifact_max_rows,
             total_rows=query_result.total_rows,
+            column_sums=query_result.column_sums or None,
+        )
+        await _store_result_rows(
+            db,
+            query_log_id=log.id,
+            columns=query_result.columns,
+            rows=query_result.rows,
+            total_rows=query_result.total_rows,
         )
         return AccountingAnswer(text=text, artifact=artifact, query_id=str(log.id), status=status)
 
@@ -257,6 +269,38 @@ async def run_accounting_query(
         query_id=str(log.id),
         status=status,
     )
+
+
+async def _store_result_rows(
+    db: AsyncSession,
+    *,
+    query_log_id: uuid.UUID,
+    columns: list[str],
+    rows: list[list[Any]],
+    total_rows: int | None,
+) -> None:
+    """Persists the fetched rows (already capped at RAHKARAN_DB_MAX_ROWS by the executor) for the result TTL.
+    Failures are logged and swallowed: storage is an enabler for inspection/paging, never a reason to fail an
+    answer that was already produced. Expired rows are pruned in the same statement window."""
+    settings = get_settings()
+    expires_at = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=settings.rahkaran_result_ttl_hours)
+    try:
+        db.add(DbQueryResult(query_log_id=query_log_id, columns=columns, rows=rows, total_rows=total_rows, expires_at=expires_at))
+        await db.execute(delete(DbQueryResult).where(DbQueryResult.expires_at < datetime.datetime.now(datetime.timezone.utc)))
+        await db.commit()
+    except Exception:
+        logger.warning("Storing result rows for query %s failed (inspection/paging unavailable for it)", query_log_id, exc_info=True)
+        await db.rollback()
+
+
+async def get_stored_result(
+    db: AsyncSession,
+    *,
+    query_log_id: uuid.UUID,
+) -> DbQueryResult | None:
+    """The stored rows of a successful query (None when unknown, failed, or expired)."""
+    result = await db.execute(select(DbQueryResult).where(DbQueryResult.query_log_id == query_log_id))
+    return result.scalar_one_or_none()
 
 
 async def record_feedback(

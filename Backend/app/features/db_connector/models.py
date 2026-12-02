@@ -69,3 +69,19 @@ class DbQueryLog(Base):
     feedback: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     feedback_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+
+
+class DbQueryResult(Base):
+    """The rows a query actually fetched (capped by RAHKARAN_DB_MAX_ROWS), kept for the result TTL so the model
+    can inspect the whole result (inspect_accounting_result) and the client can page through rows without
+    re-running the SQL. One row per successful query; expired entries are deleted opportunistically."""
+
+    __tablename__ = "db_query_results"
+
+    query_log_id: Mapped[uuid.UUID] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("db_query_logs.id", ondelete="CASCADE"), primary_key=True
+    )
+    columns: Mapped[list] = mapped_column(JSONB, nullable=False)
+    rows: Mapped[list] = mapped_column(JSONB, nullable=False)
+    total_rows: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)

@@ -114,6 +114,7 @@ OCR و SQL از همان `LLM_API_BASE_URL`/`LLM_API_KEY` استفاده می‌
 | `RAHKARAN_HINTS_TOP_K` | 8 | |
 | `RAHKARAN_ARTIFACT_MAX_ROWS` | 100 | ردیف ذخیره‌شده در پیام برای UI |
 | `RAHKARAN_EXPORT_MAX_ROWS` | 5000 | سقف export Excel/CSV |
+| `RAHKARAN_RESULT_TTL_HOURS` | 24 | مدت نگهداری ردیف‌های ذخیره‌شدهٔ نتیجه (db_query_results) برای inspect_accounting_result و صفحه‌بندی ردیف‌ها؛ منقضی‌ها هنگام insert حذف می‌شوند |
 هیچ اعتبارسنجی در startup وجود ندارد (فعال با رمز خالی تا اولین پرسش خطا نمی‌دهد).
 
 ## فقط Docker/compose (توسط خود اپ خوانده نمی‌شود)

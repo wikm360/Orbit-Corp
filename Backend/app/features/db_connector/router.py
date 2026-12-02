@@ -12,7 +12,7 @@ from app.core.database import get_db
 from app.core.dependencies import UserContext, get_current_user_context, require_accounting_admin, require_admin
 from app.core.config import get_settings
 from app.core.exceptions import BadRequestError, ForbiddenError, NotFoundError
-from app.features.db_connector import hints, service
+from app.features.db_connector import hints, inspector, service
 from app.features.db_connector.executor import DbExecutionError, data_freshness, execute_query
 from app.features.db_connector.models import DbQueryLog, QueryStatus
 from app.features.db_connector.sql_validator import SqlValidationError, validate_sql
@@ -54,6 +54,24 @@ async def submit_query_feedback(
         feedback=payload.feedback,
         note=payload.note,
     )
+
+
+@router.get("/queries/{query_id}/rows")
+async def get_query_rows(
+    query_id: uuid.UUID,
+    offset: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=500),
+    context: UserContext = Depends(get_current_user_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """Pages through the STORED rows of one of your answers (no SQL re-execution; rows expire with the result TTL)."""
+    log = await _get_owned_log(db, query_id, context)
+    stored = await service.get_stored_result(db, query_log_id=log.id)
+    if stored is None:
+        raise NotFoundError("Stored rows for this result have expired; re-run the query or use the export")
+    rows, total = inspector.page_rows(list(stored.columns), [list(r) for r in stored.rows], offset, limit)
+    return {"query_id": str(query_id), "columns": list(stored.columns), "rows": rows, "offset": offset,
+            "total": total, "has_more": offset + len(rows) < total}
 
 
 _XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"

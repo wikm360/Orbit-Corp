@@ -20,7 +20,7 @@ export interface ChatStreamHandlers {
   onDelta: (text: string) => void;
   /** A tool produced evidence (e.g. a database result): shown immediately, even if the model's summary later fails. */
   onArtifact?: (artifact: MessageArtifact) => void;
-  onDone?: (sources: SourceCitation[], messageId: string, artifacts: MessageArtifact[]) => void;
+  onDone?: (sources: SourceCitation[], messageId: string, artifacts: MessageArtifact[], unverifiedNumbers?: string[]) => void;
   onError?: (message: string) => void;
 }
 
@@ -54,7 +54,7 @@ export async function streamChat(
       else if (eventName === "artifact" && data.artifact && typeof data.artifact === "object") handlers.onArtifact?.(data.artifact as MessageArtifact);
       else if (eventName === "done" && typeof data.message_id === "string") {
         completed = true;
-        handlers.onDone?.((data.sources ?? []) as SourceCitation[], data.message_id, (Array.isArray(data.artifacts) ? data.artifacts : []) as MessageArtifact[]);
+        handlers.onDone?.((data.sources ?? []) as SourceCitation[], data.message_id, (Array.isArray(data.artifacts) ? data.artifacts : []) as MessageArtifact[], (Array.isArray(data.unverified_numbers) ? data.unverified_numbers : []) as string[]);
       } else if (eventName === "error") {
         throw new Error(typeof data.message === "string" ? data.message : "پاسخ‌گویی با خطا متوقف شد.");
       }

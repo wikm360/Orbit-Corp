@@ -107,6 +107,7 @@
 |---|---|
 | `POST /queries/{id}/feedback` `{feedback:-1..1, note?}` | دسترسی مالی + (صاحب log یا admin) |
 | `GET /queries/{id}/export?format=xlsx\|csv` | دسترسی مالی + (صاحب log یا admin) |
+| `GET /queries/{id}/rows?offset=&limit=` | صفحه‌بندی ردیف‌های ذخیره‌شدهٔ نتیجه (بدون اجرای مجدد SQL؛ تا پایان TTL) — دسترسی مالی + (صاحب log یا admin) |
 | `GET /queries?limit&offset&status` · `GET /queries/stats` | admin **با** دسترسی مالی (`require_accounting_admin`) |
 | `POST /hints/ingest` · `GET /freshness` | admin |
 `DbQueryStats{total_queries,successful_queries,rejected_queries,error_queries,positive_feedback,negative_feedback,avg_duration_ms}`؛ `IngestResponse{total,unchanged,embedded,stored_without_embedding,deleted}`.

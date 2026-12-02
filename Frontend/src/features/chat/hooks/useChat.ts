@@ -362,7 +362,7 @@ export function useChat() {
           });
           setMessages((current) => current.map((item) => item.id === assistantMessage.id ? { ...item, content: item.content + delta } : item));
         },
-        onDone: (sources, messageId, artifacts) => {
+        onDone: (sources, messageId, artifacts, unverifiedNumbers) => {
           if (!active()) return;
           let finalSteps: AgentStep[] = [];
           setActivities((current) => {
@@ -373,7 +373,7 @@ export function useChat() {
             return next;
           });
           setMessages((current) => current.map((item) =>
-            item.id === assistantMessage.id ? { ...item, id: messageId, sources, artifacts, steps: finalSteps } : item
+            item.id === assistantMessage.id ? { ...item, id: messageId, sources, artifacts, steps: finalSteps, unverified_numbers: unverifiedNumbers } : item
           ));
           if (targetId) void chatApi.getConversation(targetId).then((detail) => { if (active()) setConversation(detail); }).catch(() => {});
           window.dispatchEvent(new Event("orbit:conversations-changed"));
