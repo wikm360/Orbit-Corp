@@ -122,3 +122,52 @@ def test_unreadable_named_sheet_returns_parsed_with_warning():
     rows = [["گزارش هزینه پروژه \"چیزی\"", ""], ["", "ستونی که جدول ندارد"], [""], [None]]
     parsed = parse_expense_sheet("هزینه چیزی", rows)
     assert parsed is not None and parsed.warnings and parsed.warnings[0]["code"] == "expense_layout_unknown"
+
+
+def test_currency_prefixed_cost_cells_are_read():
+    """Flattened PDF cost cells print «ریال 49,200,000» (audit A6): amounts must survive, headers must stay None."""
+    rows = [
+        ["گزارش هزینه پروژه \"کارگاه تست\"", "", "", "", ""],
+        ["نام ", "کد دستگاه", "فعال", "خراب", "ساعت کل کارکرد", "قیمت واحد", "هزینه کل (ریال)", "شرح کار"],
+        ["کمپرسی", "22-736", 265, 1, 275, "ریال 16,000,000", "ریال 49,200,000", "کارکرد پیمانکار"],
+        ["جمع (ریال)", "", "", "", "", "", "ریال 49,200,000", ""],
+    ]
+    parsed = parse_expense_sheet("هزینه", rows)
+    assert parsed is not None
+    machines = parsed.sections[0]
+    assert machines.machines[0].unit_rate == Decimal("16000000.0000")
+    assert machines.machines[0].cost == Decimal("49200000.0000")
+    assert machines.total == Decimal("49200000.0000")
+
+
+def test_flattened_rows_without_any_number_are_dropped_and_flagged():
+    """The flattened-PDF gate (audit A4): a merged name/code row with no hours/rate/cost and no status is dropped
+    with a counted warning instead of being stored as a machine that says nothing."""
+    rows = [
+        ["گزارش هزینه پروژه \"کارگاه تست\"", "", "", "", ""],
+        ["نام ", "کد دستگاه", "فعال", "خراب", "ساعت کل کارکرد", "قیمت واحد", "هزینه کل (ریال)", "شرح کار"],
+        ["کمپرسی", "22-736", 265, 1, 275, 16000000, 4384000000, "کارکرد پیمانکار"],
+        ["عبدالرئوف براهوئی ( بارریزی ) ریال", "22-736 اضافه کار شیفت دوم دستگاه راهسازی سنگین", "", "", "", "", "", ""],
+        ["جمع (ریال)", "", "", "", "", "", 4384000000, ""],
+    ]
+    parsed = parse_expense_sheet("هزینه", rows)
+    assert parsed is not None
+    machines = parsed.sections[0]
+    assert [m.name for m in machines.machines] == ["کمپرسی"]
+    assert {"code": "expense_machine_rows_unreadable", "count": 1} in parsed.warnings
+
+
+def test_status_only_machine_row_stays():
+    """A machine that only reports its status this week (no hours/rate/cost yet) is real data, not noise."""
+    rows = [
+        ["گزارش هزینه پروژه \"کارگاه تست\"", "", "", "", ""],
+        ["نام ", "کد دستگاه", "فعال", "خراب", "ساعت کل کارکرد", "قیمت واحد", "هزینه کل (ریال)", "شرح کار"],
+        ["کمپرسی", "22-736", 265, 1, 275, 16000000, 4384000000, ""],
+        ["لودر", "12-43", "", 9, "", "", "", "در حال تعمیر"],
+        ["جمع (ریال)", "", "", "", "", "", 4384000000, ""],
+    ]
+    parsed = parse_expense_sheet("هزینه", rows)
+    machines = parsed.sections[0]
+    assert [m.name for m in machines.machines] == ["کمپرسی", "لودر"]
+    assert machines.machines[1].statuses["broken"] == Decimal(9)
+    assert not any(w["code"] == "expense_machine_rows_unreadable" for w in parsed.warnings)

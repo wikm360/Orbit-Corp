@@ -41,6 +41,51 @@ def test_plain_layout_returns_none():
     assert parse_line_prices("درآمد", rows) is None
 
 
+def test_account_code_layout_prefers_the_activity_text():
+    """«درآمدخاش» layout (audit A3): «شرح» holds an account code, «فعالیت» the real text — plus the row's own
+    unit/quantity stored on the price (audit A2)."""
+    rows = [
+        ["گزارش درآمد 25آبان الی 1 آذر", "", "", "", "", "", "", ""],
+        ["شرح", "فعالیت", "", "ضریب شکست", "حجم", "واحد", "قیمت واحد", "کل", "ضریب بالاسری", "کل با اعمال ضرایب"],
+        [10101, "بوته کنی", "", "", 12.5, "مترمربع", 1690, 0, 1.3, 0],
+        [10308, "تخریب بتن مسلح", "", "", 0, "مترمکعب", 13948000, 0, 1.3, 0],
+        ["جمع", None, None, None, None, None, 14061700, None, None, 0],
+    ]
+    parsed = parse_line_prices("درآمدخاش", rows)
+    assert parsed is not None and len(parsed.rows) == 2
+    assert parsed.rows[0].description == "بوته کنی"
+    assert parsed.rows[0].unit == "مترمربع"
+    assert parsed.rows[0].quantity == Decimal("12.5000")
+    assert parsed.rows[1].description == "تخریب بتن مسلح"
+    assert parsed.rows[1].unit_price == Decimal("13948000.0000")
+
+
+def test_numeric_only_description_falls_back_instead_of_dropping_the_row():
+    rows = [
+        ["", "", "", "", "", "", "", ""],
+        ["شرح", "فعالیت", "", "", "حجم", "واحد", "قیمت واحد", "کل", "ضریب بالاسری", "کل با اعمال ضرایب"],
+        [10101, 42, "", "", 0, "مترمربع", 1690, 0, 1.3, 0],
+    ]
+    parsed = parse_line_prices("درآمد", rows)
+    assert parsed is not None and len(parsed.rows) == 1
+    assert parsed.rows[0].description == "10101"  # a bare code is better than a lost price row
+
+
+def test_currency_prefixed_prices_are_read():
+    """Flattened PDF cells print «ریال 49,200,000» (audit A6): the price must survive, the header must not."""
+    rows = [
+        ["گزارش درآمد پروژه تست", "", "", "", "", "", "", ""],
+        ["شرح", "فعالیت", "حجم", "واحد", "قیمت واحد", "کل", "ضریب بالاسری", "کل با اعمال ضرایب"],
+        ["خاکبرداری", "", 10, "مترمکعب", "ریال 49,200,000", "ریال 343,750,000", 1.3, "ریال 343,750,000"],
+        ["جمع", None, None, None, "ریال 49,200,000", None, None, "ریال 343,750,000"],
+    ]
+    parsed = parse_line_prices("درآمد", rows)
+    assert parsed is not None and len(parsed.rows) == 1
+    assert parsed.rows[0].unit_price == Decimal("49200000.0000")
+    assert parsed.rows[0].base_total == Decimal("343750000.0000")
+    assert parsed.rows[0].adjusted_total == Decimal("343750000.0000")
+
+
 def test_achievement_and_anomalies():
     current = [
         {"period_end": "2026-11-15", "company_id": "c1", "company": "محور گستر", "site_id": "s1", "site": "چنگوله", "item": "excavation", "unit": "m3", "basis": "planned", "qty": Decimal(3500)},

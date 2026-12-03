@@ -149,3 +149,14 @@
 ابتدا این فایل و `git status` را بخوان. دیتابیس محلی `orbit_dump_2026_11_21` روی migration 0035 است و دو گزارش آن backfill شده‌اند؛ app را به این DB وصل فرض نکن. جدول `refresh_tokens` که در dump ناقص بود، برای login محلی ایجاد شده؛ backend را restart و login را تکرار کن. تست هدفمند، migration، aggregationها، GETهای API، lint، TypeScript و build انجام شده‌اند. قدم بعدی: مرور تصویری واقعی routeها با browser runner وقتی در دسترس شد، و تصمیم جداگانه درباره‌ی سه شکست قدیمی presentation در frontend suite. ۱۹ تست backend که در اجرای کامل به‌علت Redis شکست خورده بودند، پس از روشن‌شدن Redis جداگانه پاس شدند. آرشیو داده‌ی محرمانه در `.gitignore` است. راهکاران همچنان خارج از scope است.
 
 ممیزی کیفیت داده و پارسر پس از آن انجام شد؛ یافته‌ها و ترتیب پیشنهادی رفع در [volume-analytics-audit.md](volume-analytics-audit.md) است. در قدم بعد، A1 (اصلاح aggregation امتیاز اعتماد) بهترین شروع است؛ سپس خطاهای شرح/پایداری ردیف قیمت بررسی شوند. در این ممیزی هیچ fix کدی اعمال نشد.
+
+## به‌روزرسانی فاز ۰ (۱۴۰۵/۰۹/۱۲)
+
+فاز ۰ از نقشه‌ی راه «پلتفرم پایش هفتگی هلدینگ» اجرا شد (گسترش همان ماژول، نه ماژول جدا):
+
+- **رفع ممیزی:** A1 (شمارش هشدار در query جدا؛ کارگاه بی‌نوع محدود به خط‌های همین گزارش)، A2+A3 (ستون‌های `description/unit/quantity` روی `vr_line_prices` و انتخاب شرح دارای حرف به‌جای کد عددی)، A4 (گیت ردیف تخت‌شده‌ی PDF با `expense_machine_rows_unreadable`)، A6 (`normalize.parse_amount` برای «ریال 49,200,000») — A5 تا ذخیره‌ی عنوان خام (`raw_site_name`) پیش رفت؛ workflow تطبیق و A7/A8 باز‌ماند.
+- **اعتبارسنجی پیش از پذیرش:** `extraction/validator.py` — `excel_formula_error`، `evm_total_mismatch` (جمع ستون‌ها با ردیف «جمع»، تلورانس ۰٫۵٪)، `evm_negative_value`؛ روی ۱۸ فایل واقعی هفته‌ی ۲۵ آبان–۱ آذر (`eval/volume_report/1-25 Azar/`) آزموده شد.
+- **بسترهای داده (migration `0038_vr_phase0_foundation`):** `vr_raw_sheets` (آرشیو گرید خام هر شیت با فلگ analytics)، `vr_sites.project_code` (یکتا به‌ازای شرکت)، ستون‌های A2 و `raw_site_name`.
+- **آستانه‌های مدیریتی:** `vr_settings.key='thresholds'` + `GET/PUT /volume-reports/settings/thresholds`؛ پیش‌فرض‌ها در `service.DEFAULT_THRESHOLDS` (SPI/CPI ۰٫۹/۱٫۱، بایاس ۱۵٪ و streak ۳ هفته، خرابی ماشین ۲۰٪، سقوط EV ۳۰٪) — قواعد هشدار فاز ۲ همین‌ها را می‌خوانند.
+- **تست‌ها:** suite کامل extraction + API (شامل ۴ تست جدید thresholds/project_code/trust/raw-sheets)، `tests/test_migrations.py` و فرانت (۶۶/۶۶ پس از رفع ۳ تست presentation قدیمیِ مربوط به طراحی اجرا‌نشده‌ی summary و ۱ تست chat برای آرگومان چهارم `onDone`؛ باگ نام «تژه» در `buildOverviewWheelCompanies` هر دو کپی presentation.ts رفع شد — نام تنظیم‌شده‌ی شرکت دیگر کانونیکال نمی‌شود).
+- **گام بعدی (فاز ۱):** موتور شاخص مرکزی (`metrics.py`)، API روند چندهفته‌ای از snapshotها، داشبورد سه‌سطحی فرانت با نقشه‌ی حرارتی SPI×CPI و کارت امتیاز چراغ‌راهنما، پایش بایاس/دقت پیش‌بینی، تابلوی علل با واژه‌نامه، گزارش هفتگی خودکار (تصمیم فنی PDF: پیشنهاد WeasyPrint در vr-worker).

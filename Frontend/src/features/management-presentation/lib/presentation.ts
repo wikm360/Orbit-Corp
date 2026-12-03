@@ -751,7 +751,8 @@ export function buildOverviewWheelCompanies(
     );
     filtered.push({
       id: configuredTezhe?.id ?? "overview-tezhe",
-      name: getCanonicalCompanyName(configuredTezhe?.name ?? "تژه نصر", settingsCompanies),
+      // The configured settings name is authoritative (e.g. «تژه» typed in report settings): never canonicalize it again.
+      name: configuredTezhe?.name ?? getCanonicalCompanyName("تژه نصر", settingsCompanies),
       projectCount: 0,
     });
   }

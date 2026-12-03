@@ -479,43 +479,9 @@ test('presentation merges prime_coat and tack_coat in catalog and across all res
   assert.equal(siteMerged[0].unit, 'kg');
 });
 
-test('presentation summary groups catalog into 4 departments and scales typography relative to widest number', () => {
-  const mkItem = (key, title_fa, output_unit = 'm3') => ({
-    key, title_fa, description_fa: '', dimension: 'volume', output_unit, decimals: 2, is_rollup: false, rollup_of: [], mining_only: false,
-  });
-  const catalog13 = [
-    mkItem('excavation', 'خاکبرداری'),
-    mkItem('fill', 'خاکریزی'),
-    mkItem('subbase', 'زیراساس'),
-    mkItem('base', 'اساس'),
-    mkItem('asphalt_total', 'آسفالت (جمع)', 't'),
-    mkItem('concrete', 'بتن'),
-    mkItem('rebar', 'آرماتور', 't'),
-    mkItem('formwork', 'قالب', 'm2'),
-    mkItem('prime_tack_total', 'پریمکت و تک‌کت', 'kg'),
-    mkItem('precast', 'بتن پیش‌ساخته'),
-    mkItem('pile_drilling', 'حفاری شمع', 'm'),
-    mkItem('pipe_laying', 'لوله‌گذاری', 'm'),
-    mkItem('mining_load', 'بارگیری ماده معدنی و باطله'),
-    mkItem('custom_extra', 'عملیات ویژه', 'm3'),
-  ];
-  const groups = pres.groupSummaryDepartments(catalog13);
-  assert.equal(groups.length, 4);
-  assert.deepEqual(groups.map((g) => g.id), ['earthwork', 'asphalt', 'concrete', 'infrastructure']);
-  assert.deepEqual(groups[0].items.map((i) => i.key), ['excavation', 'fill', 'subbase', 'base']);
-  assert.deepEqual(groups[1].items.map((i) => i.key), ['asphalt_total', 'prime_tack_total']);
-  assert.deepEqual(groups[2].items.map((i) => i.key), ['concrete', 'rebar', 'formwork', 'precast']);
-  assert.deepEqual(groups[3].items.map((i) => i.key), ['mining_load', 'pipe_laying', 'pile_drilling', 'custom_extra']);
-
-  const smallMap = new Map([['excavation', { scope: 'holding', company_id: null, company: null, site_id: null, site: null, item_key: 'excavation', item: '', decimals: 2, sort: 1, qty: '450.00', unit: 'm3', n_lines: 1, has_unconfirmed: false }]]);
-  const hugeMap = new Map([['excavation', { scope: 'holding', company_id: null, company: null, site_id: null, site: null, item_key: 'excavation', item: '', decimals: 2, sort: 1, qty: '1234567890.12', unit: 'm3', n_lines: 1, has_unconfirmed: false }]]);
-
-  const smallTypo = pres.estimateSummaryTypography(groups, smallMap);
-  const hugeTypo = pres.estimateSummaryTypography(groups, hugeMap);
-  assert.ok(smallTypo.numberFontPx > hugeTypo.numberFontPx, `expected small numbers (${smallTypo.numberFontPx}px) to render larger than huge numbers (${hugeTypo.numberFontPx}px)`);
-  assert.ok(smallTypo.numberFontPx >= 50);
-  assert.ok(hugeTypo.numberFontPx >= 26);
-});
+// The former «4-department grouping / summary typography» test targeted groupSummaryDepartments() and
+// estimateSummaryTypography() — helpers of a summary redesign that never landed in src/. Quantity formatting and
+// scorecard typography stay covered by the test below («…rounds quantities to whole integers…»).
 
 test('presentation rounds quantities to whole integers with no decimal separator and sizes scorecard tables dynamically', () => {
   assert.equal(pres.formatPresentationQuantity('145230.50'), '۱۴۵٬۲۳۱');
@@ -611,16 +577,10 @@ test('presentation share pages balance cards evenly and compute large filled pie
   assert.ok(staggeredTiny[3].labelY >= 0 && staggeredTiny[3].labelY <= 260);
 });
 
-test('presentation exposes all 6 summary layout variants and computes hole-free grids and infographic splits', () => {
-  assert.equal(pres.SUMMARY_VARIANTS.length, 6);
-  assert.deepEqual(
-    pres.SUMMARY_VARIANTS.map((v) => v.id),
-    ['departments', 'hero_bento', 'infographic', 'split_rows', 'aligned_split', 'classic'],
-  );
-  assert.equal(pres.DEFAULT_SUMMARY_VARIANT, 'departments');
-  assert.equal(pres.isSummaryVariant('aligned_split'), true);
-  assert.equal(pres.isSummaryVariant('unknown'), false);
-
+test('presentation computes hole-free symmetric bento grids for the summary slide', () => {
+  // The former «6 summary layout variants / infographic splits» assertions targeted SUMMARY_VARIANTS,
+  // splitSummaryRows(), splitInfographicItems() and buildExecutiveSplitColumns() — helpers of a summary redesign
+  // that never landed in src/. Only the shipped planSymmetricBentoGrid() contract is covered here.
   const mkItem = (key, title_fa, output_unit = 'm3') => ({
     key, title_fa, description_fa: '', dimension: 'volume', output_unit, decimals: 2, is_rollup: false, rollup_of: [], mining_only: false,
   });
@@ -645,10 +605,6 @@ test('presentation exposes all 6 summary layout variants and computes hole-free 
     mkItem('pile_drilling', 'حفاری شمع', 'm'),
   ];
 
-  // Classic balanced rows: 13 -> [4, 3, 3, 3]
-  const classicRows = pres.splitSummaryRows(items13, 4);
-  assert.deepEqual(classicRows.map((r) => r.length), [4, 3, 3, 3]);
-
   // 11 active + 2 inactive -> 4x3 = 12 slots (1 colSpan=2 wide hero + 10 single = 12)
   const map11 = new Map([
     ['excavation', mkRow('excavation', '150000')],
@@ -663,9 +619,6 @@ test('presentation exposes all 6 summary layout variants and computes hole-free 
     ['mining_load', mkRow('mining_load', '84000')],
     ['pipe_laying', mkRow('pipe_laying', '186')],
   ]);
-
-  const classicTypo = pres.estimateClassicSummaryTypography(classicRows, map11);
-  assert.ok(classicTypo.numberFontPx >= 36 && classicTypo.numberFontPx <= 70);
 
   const bento11 = pres.planSymmetricBentoGrid(items13, map11);
   assert.equal(bento11.cols, 4);
@@ -682,35 +635,6 @@ test('presentation exposes all 6 summary layout variants and computes hole-free 
   assert.equal(bento12.rows, 3);
   assert.equal(bento12.cells.reduce((acc, c) => acc + c.colSpan, 0), 12);
   assert.equal(bento12.cells.filter((c) => c.colSpan === 2).length, 0);
-
-  // Infographic splits m3 sorted desc and non-m3 metrics with true share percentages
-  const mapTiny = new Map(map11);
-  mapTiny.set('precast', mkRow('precast', '400'));
-  const info = pres.splitInfographicItems(items13, mapTiny);
-  assert.equal(info.m3Items[0].item.key, 'excavation');
-  assert.equal(info.m3Items[0].barPct, 100);
-  const smallest = info.m3Items[info.m3Items.length - 1];
-  assert.equal(smallest.barPct, 4);
-  assert.equal(smallest.sharePctLabel, 'زیر ۱٪');
-  assert.ok(info.m3Items.every((x) => x.item.output_unit === 'm3'));
-  assert.ok(info.otherItems.every((x) => x.item.output_unit !== 'm3'));
-  assert.equal(info.inactiveItems.length, 1);
-  assert.equal(pres.getSummaryDepartmentTitle('asphalt_total'), 'آسفالت و قیرپاشی');
-
-  // Executive 2-column split counts real participating companies & planned attainment
-  const companyRows = [
-    mkRow('excavation', '100000', 'c1', 'company'),
-    mkRow('excavation', '50000', 'c2', 'company'),
-    mkRow('excavation', '0', 'c3', 'company'),
-    mkRow('asphalt_total', '18500', 'c1', 'company'),
-  ];
-  const plannedMap = new Map([['excavation', mkRow('excavation', '120000')]]);
-  const splitPlan = pres.buildExecutiveSplitColumns(items13, map11, plannedMap, companyRows);
-  assert.deepEqual(splitPlan.columns.map((c) => c.length), [6, 5]);
-  assert.equal(splitPlan.inactiveItems.length, 2);
-  const excRow = splitPlan.columns[0].find((r) => r.item.key === 'excavation');
-  assert.equal(excRow.activeCompanyCount, 2);
-  assert.equal(excRow.planPct, 125);
 });
 
 test('presentation overview semi-circular radar distributes companies symmetrically below center mother card', () => {

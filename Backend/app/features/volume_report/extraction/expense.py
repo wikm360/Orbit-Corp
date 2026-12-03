@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
 
-from app.features.volume_report.extraction.normalize import light_clean, normalize_text, parse_quantity
+from app.features.volume_report.extraction.normalize import light_clean, normalize_text, parse_amount, parse_quantity
 
 _TITLE_WORDS = ("گزارش هزینه", "گزارش هرینه")  # the misspelling is real (سهراب/چنگوله workbooks)
 _MACHINE_HEADER_NEEDS = ("ساعت کل کارکرد", "هزینه کل")
@@ -60,6 +60,9 @@ class ExpenseSection:
     machines: list[ExpenseMachineRow] = field(default_factory=list)
     items: list[ExpenseItemRow] = field(default_factory=list)
     total: Decimal | None = None
+    # Rows dropped by the readability gate (audit A4): flattened PDF rows carry a merged name/code but no
+    # hours/rate/cost and no status — storing them would look like valid data while saying nothing.
+    unreadable_rows: int = 0
 
 
 @dataclass
@@ -93,9 +96,10 @@ def _find_label(row: list[Any], *words: str, start: int = 0, end: int | None = N
 
 
 def _row_numbers(row: list[Any], after: int = -1) -> list[tuple[int, Decimal]]:
+    """Money cells after `after` (totals / labor / grand-total lines): currency-glued cells count too (A6)."""
     found = []
     for col in range(after + 1, len(row)):
-        number = parse_quantity(row[col])
+        number = parse_amount(row[col])
         if number is not None:
             found.append((col, number))
     return found
@@ -159,7 +163,7 @@ def _machine_section(rows: list[list[Any]]) -> ExpenseSection | None:
         if any(stop in joined for stop in _STOP_WORDS) or _SECTION_RE.search(joined):
             # capture only a pure جمع/مجموع line — "جمع کل هزینه‌ها …" grand totals belong to the sheet, not this block
             if "جمع ریال" in joined or "مجموع" in joined:
-                total = parse_quantity(_cell(row, cols["cost"])) if "cost" in cols else None
+                total = parse_amount(_cell(row, cols["cost"])) if "cost" in cols else None
                 if total is None:
                     numbers = _row_numbers(row, after=last_col)
                     total = numbers[0][1] if numbers else None
@@ -176,11 +180,18 @@ def _machine_section(rows: list[list[Any]]) -> ExpenseSection | None:
         if "hours" in cols:
             machine.hours = parse_quantity(_cell(row, cols["hours"]))
         if "rate" in cols:
-            machine.unit_rate = parse_quantity(_cell(row, cols["rate"]))
+            machine.unit_rate = parse_amount(_cell(row, cols["rate"]))
         if "cost" in cols:
-            machine.cost = parse_quantity(_cell(row, cols["cost"]))
+            machine.cost = parse_amount(_cell(row, cols["cost"]))
         if "desc" in cols:
             machine.description = _text(_cell(row, cols["desc"])) or None
+        if machine.hours is None and machine.unit_rate is None and machine.cost is None and not any(
+            v is not None for v in machine.statuses.values()
+        ):
+            # Flattened PDF row (audit A4): a merged name/code with no number anywhere — drop it instead of
+            # storing a machine that looks read but says nothing.
+            section.unreadable_rows += 1
+            continue
         section.machines.append(machine)
     return section
 
@@ -224,8 +235,8 @@ def _item_sections(rows: list[list[Any]], start: int) -> list[ExpenseSection]:
                 section.items.append(ExpenseItemRow(
                     row_no=inner + 1, description=desc,
                     quantity=parse_quantity(_cell(inner_row, qty_col)) if qty_col is not None else None,
-                    unit_price=parse_quantity(_cell(inner_row, price_col)) if price_col is not None else None,
-                    cost=parse_quantity(_cell(inner_row, total_col)) if total_col is not None else None,
+                    unit_price=parse_amount(_cell(inner_row, price_col)) if price_col is not None else None,
+                    cost=parse_amount(_cell(inner_row, total_col)) if total_col is not None else None,
                 ))
             sections.append(section)
             index = inner
@@ -294,6 +305,8 @@ def parse_expense_sheet(sheet_name: str, rows: list[list[Any]]) -> ParsedExpense
             return parsed
         return None
     parsed.sections.append(machines)
+    if machines.unreadable_rows:
+        parsed.warnings.append({"code": "expense_machine_rows_unreadable", "count": machines.unreadable_rows})
     after_machines = machines.machines[-1].row_no if machines.machines else 0
     for section in _item_sections(rows, after_machines):
         parsed.sections.append(section)

@@ -24,9 +24,9 @@ from app.features.volume_report import compute, jalali, memory
 from app.features.volume_report.extraction.normalize import Lexicon, LexiconEntry as LexEntry, normalize_text
 from app.features.volume_report.extraction.period_range import find_period_range, resolve_period
 from app.features.volume_report.models import (
-    Classification, ClassificationSource, Company, Conversion, Decision, EvmRow, ExpenseRow, FileStatus, EvmExclusion, IncomeTotal, ItemRule, LinePrice, PvPlanRow, PvOverride, DecisionSource, Disposition, Effect,
+    Classification, ClassificationSource, Company, Conversion, Decision, EvmRow, ExpenseRow, FileStatus, EvmExclusion, IncomeTotal, ItemRule, LinePrice, PvPlanRow, PvOverride, RawSheet, DecisionSource, Disposition, Effect,
     Dimension, ExcludeReason, Item, Line, LexiconKind, LineResult, Question, QuestionStatus, Report, ReportFile, ReportStatus, Result,
-    ResultScope, Role, Site, SiteKind, Snapshot, LexiconEntry,
+    ResultScope, Role, Setting, Site, SiteKind, Snapshot, LexiconEntry,
 )
 from app.features.volume_report.schemas import ConfirmItem, FileSelection, ReportCreate
 from app.features.volume_report.seed import bump_catalog_version, current_catalog_version, ensure_seeded
@@ -1008,6 +1008,8 @@ async def store_analytics_extraction(
 
     await db.execute(delete(ExpenseRow).where(ExpenseRow.report_file_id == rfile.id))
     await db.execute(delete(LinePrice).where(LinePrice.report_file_id == rfile.id))
+    if getattr(extraction, "raw_sheets", None):
+        await db.execute(delete(RawSheet).where(RawSheet.report_file_id == rfile.id))
     sites: dict[str, uuid.UUID] = {}
     if extraction.expenses:
         for site in (await db.execute(select(Site).where(Site.company_id == rfile.company_id))).scalars():
@@ -1021,37 +1023,45 @@ async def store_analytics_extraction(
                     name=machine.name, code=machine.code,
                     statuses={k: float(v) for k, v in machine.statuses.items() if v is not None},
                     hours=machine.hours, unit_rate=machine.unit_rate, cost=machine.cost, description=machine.description,
-                    site_id=site_id,
+                    raw_site_name=expense.site_name, site_id=site_id,
                 ))
             if section.kind != "machine":
                 for item in section.items:
                     db.add(ExpenseRow(
                         report_file_id=rfile.id, sheet_name=expense.sheet_name, row_no=item.row_no, section=section.kind,
                         name=item.description, quantity=item.quantity, unit_rate=item.unit_price, cost=item.cost,
-                        site_id=site_id,
+                        raw_site_name=expense.site_name, site_id=site_id,
                     ))
             if section.total is not None:
                 db.add(ExpenseRow(
                     report_file_id=rfile.id, sheet_name=expense.sheet_name, row_no=0, section=section.kind,
-                    name=None, cost=section.total, site_id=site_id,
+                    name=None, cost=section.total, raw_site_name=expense.site_name, site_id=site_id,
                 ))
         if expense.labor_headcount is not None or expense.labor_cost is not None:
             db.add(ExpenseRow(
                 report_file_id=rfile.id, sheet_name=expense.sheet_name, row_no=0, section="labor",
-                name=None, cost=expense.labor_cost, headcount=expense.labor_headcount, site_id=site_id,
+                name=None, cost=expense.labor_cost, headcount=expense.labor_headcount,
+                raw_site_name=expense.site_name, site_id=site_id,
             ))
         for kind, value in expense.totals.items():
             if value is not None:
                 db.add(ExpenseRow(
                     report_file_id=rfile.id, sheet_name=expense.sheet_name, row_no=0, section="total",
-                    name=None, cost=value, cost_kind=kind, site_id=site_id,
+                    name=None, cost=value, cost_kind=kind, raw_site_name=expense.site_name, site_id=site_id,
                 ))
     for prices in getattr(extraction, "line_prices", []):
         for row in prices.rows:
             db.add(LinePrice(
                 report_file_id=rfile.id, sheet_name=prices.sheet_name, row_no=row.row_no, kind=row.kind,
+                description=row.description or None, unit=row.unit, quantity=row.quantity,
                 unit_price=row.unit_price, base_total=row.base_total, adjusted_total=row.adjusted_total,
             ))
+    for grid in getattr(extraction, "raw_sheets", []):
+        db.add(RawSheet(
+            report_file_id=rfile.id, sheet_name=grid.sheet_name, probe_kind=grid.probe_kind,
+            row_count=len(grid.rows), col_count=max((len(r) for r in grid.rows), default=0),
+            rows=grid.rows, truncated=grid.truncated,
+        ))
     if record_activity and extraction.expenses:
         from app.features.volume_report import activity
 
@@ -1595,6 +1605,44 @@ def _lexicon_read(e: LexiconEntry) -> dict:
     return {"id": e.id, "token": e.token, "kind": e.kind.value, "phrases": e.phrases, "is_active": e.is_active}
 
 
+# ---- management thresholds (فاز ۰: آستانه‌های چراغ‌راهنما و هشدار) ------------------------------------------------
+# Stored as one vr_settings row; defaults live here so a fresh install answers without seeding. Phase-2 alert
+# rules read the same values — thresholds are parameters, never hardcoded constants.
+
+THRESHOLDS_KEY = "thresholds"
+DEFAULT_THRESHOLDS: dict[str, float | int] = {
+    "spi_red_below": 0.9,
+    "spi_yellow_below": 1.1,
+    "cpi_red_below": 0.9,
+    "cpi_yellow_below": 1.1,
+    "bias_alert_pct": 15.0,
+    "bias_streak_weeks": 3,
+    "forecast_vs_realization_pct": 30.0,
+    "machine_broken_share_pct": 20.0,
+    "ev_weekly_drop_pct": 30.0,
+}
+
+
+async def get_thresholds(db: AsyncSession) -> dict:
+    setting = await db.get(Setting, THRESHOLDS_KEY)
+    stored = setting.value if setting is not None and isinstance(setting.value, dict) else {}
+    return {**DEFAULT_THRESHOLDS, **{k: v for k, v in stored.items() if k in DEFAULT_THRESHOLDS}}
+
+
+async def update_thresholds(db: AsyncSession, payload) -> dict:
+    values = {k: v for k, v in payload.model_dump(exclude_unset=True).items() if v is not None}
+    setting = await db.get(Setting, THRESHOLDS_KEY)
+    if setting is None:
+        setting = Setting(key=THRESHOLDS_KEY, value=values)
+        db.add(setting)
+    else:
+        stored = setting.value if isinstance(setting.value, dict) else {}
+        setting.value = {**{k: v for k, v in stored.items() if k in DEFAULT_THRESHOLDS}, **values}
+    await bump_catalog_version(db)
+    await db.commit()
+    return await get_thresholds(db)
+
+
 async def list_lexicon(db: AsyncSession) -> list[dict]:
     await ensure_seeded(db)
     return [_lexicon_read(e) for e in (await db.execute(select(LexiconEntry).order_by(LexiconEntry.token))).scalars()]
@@ -1752,31 +1800,49 @@ async def get_analytics(db: AsyncSession, report: Report) -> dict:
         for row, period_end, company_id, company_name in series_rows if row.project_name
     ]
 
-    # Trust per company for this report: unmatched share, parse warnings, unconfirmed site kinds.
+    # Trust per company for this report: unmatched share, parse warnings, unconfirmed site kinds. Warnings are
+    # counted in their own ReportFile-only query and unconfirmed sites are limited to the sites this report's
+    # lines actually touch (audit A1: joined to LineResult each file's warnings repeated once per line, and the
+    # site count leaked other reports' sites into this report's score).
     line_stats = (await db.execute(
         select(
-            ReportFile.company_id, Company.name,
+            ReportFile.company_id,
             func.count(LineResult.line_id),
             func.count(LineResult.line_id).filter(LineResult.effect == Effect.UNMATCHED),
-            func.sum(func.jsonb_array_length(ReportFile.warnings)),
         )
         .join(Line, Line.id == LineResult.line_id)
         .join(ReportFile, ReportFile.id == Line.report_file_id)
+        .where(ReportFile.report_id == report.id)
+        .group_by(ReportFile.company_id)
+    )).all()
+    warning_stats = (await db.execute(
+        select(ReportFile.company_id, Company.name, func.sum(func.jsonb_array_length(ReportFile.warnings)))
         .join(Company, Company.id == ReportFile.company_id)
         .where(ReportFile.report_id == report.id)
         .group_by(ReportFile.company_id, Company.name)
     )).all()
     site_stats = (await db.execute(
-        select(Site.company_id, func.count()).where(Site.kind_confirmed.is_(False)).group_by(Site.company_id)
+        select(Site.company_id, func.count(func.distinct(Site.id)))
+        .join(Line, Line.site_id == Site.id)
+        .join(ReportFile, ReportFile.id == Line.report_file_id)
+        .where(ReportFile.report_id == report.id, Site.kind_confirmed.is_(False))
+        .group_by(Site.company_id)
     )).all()
+    names_by_company = {company_id: name for company_id, name, _warn in warning_stats}
+    warnings_by_company = {company_id: int(warn or 0) for company_id, _name, warn in warning_stats}
     unconfirmed = {company_id: int(n) for company_id, n in site_stats}
+    lines_by_company = {
+        company_id: (int(total or 0), int(unmatched or 0)) for company_id, total, unmatched in line_stats
+    }
     stats = [
         {
-            "company_id": company_id, "company": company_name,
-            "lines_total": int(total or 0), "lines_unmatched": int(unmatched or 0),
-            "warnings": int(warn or 0), "unconfirmed_sites": unconfirmed.get(company_id, 0),
+            "company_id": company_id, "company": names_by_company[company_id],
+            "lines_total": lines_by_company.get(company_id, (0, 0))[0],
+            "lines_unmatched": lines_by_company.get(company_id, (0, 0))[1],
+            "warnings": warnings_by_company.get(company_id, 0),
+            "unconfirmed_sites": unconfirmed.get(company_id, 0),
         }
-        for company_id, company_name, total, unmatched, warn in line_stats
+        for company_id in names_by_company
     ]
 
     expense_rows = (await db.execute(
@@ -1833,6 +1899,7 @@ async def get_expenses(db: AsyncSession, report: Report) -> dict:
     for row, filename, company_name, site_name in rows:
         entry = files.setdefault((row.report_file_id, row.sheet_name), {
             "filename": filename, "company": company_name, "sheet_name": row.sheet_name, "site": site_name,
+            "raw_site_name": row.raw_site_name,
             "machines": [], "items": [], "labor": None, "totals": {},
         })
         if row.section == "machine":
@@ -1878,9 +1945,10 @@ async def get_expenses(db: AsyncSession, report: Report) -> dict:
         {
             "filename": filename, "company": company_name, "sheet_name": price.sheet_name,
             "row_no": price.row_no, "kind": price.kind,
-            "description": line.description_raw if line else None,
-            "unit": line.unit_raw if line else None,
-            "quantity": str(line.quantity) if line else None,
+            # The price row's own text first (audit A2); the joined quantity line fills only what the price lacks.
+            "description": price.description if price.description is not None else (line.description_raw if line else None),
+            "unit": price.unit if price.unit is not None else (line.unit_raw if line else None),
+            "quantity": str(price.quantity) if price.quantity is not None else (str(line.quantity) if line else None),
             "unit_price": str(price.unit_price) if price.unit_price is not None else None,
             "base_total": str(price.base_total) if price.base_total is not None else None,
             "adjusted_total": str(price.adjusted_total) if price.adjusted_total is not None else None,

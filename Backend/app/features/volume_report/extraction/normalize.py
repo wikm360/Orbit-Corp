@@ -76,6 +76,20 @@ def parse_quantity(value: object) -> Decimal | None:
     return number.quantize(QUANTITY_PLACES, rounding=ROUND_HALF_UP)
 
 
+_CURRENCY_WORD_RE = re.compile(r"ریال|تومان|rial|toman", re.IGNORECASE)
+
+
+def parse_amount(value: object) -> Decimal | None:
+    """Money cell: `parse_quantity` plus tolerance for a currency word glued to the number («ریال 49,200,000», how
+    flattened PDF cost cells print it). Headers like «هزینه کل (ریال)» and machine names keep yielding None, and a
+    genuine 0 stays Decimal("0") — never silently null."""
+    if isinstance(value, str) and value:
+        stripped = _CURRENCY_WORD_RE.sub(" ", light_clean(value))
+        if stripped != value:
+            return parse_quantity(stripped)
+    return parse_quantity(value)
+
+
 @dataclass(frozen=True)
 class LexiconEntry:
     token: str

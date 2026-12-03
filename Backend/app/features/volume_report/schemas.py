@@ -113,8 +113,24 @@ class SiteUpdate(BaseModel):
     kind: SiteKind | None = None
     kind_confirmed: bool | None = None
     name: str | None = Field(default=None, min_length=1, max_length=500)
+    # «کد پروژه واحد»: stable across files and weeks; "" (or whitespace) clears it. Unique per company (DB-enforced).
+    project_code: str | None = Field(default=None, max_length=50)
     aliases: list[str] | None = None
     is_active: bool | None = None
+
+
+class ThresholdsUpdate(BaseModel):
+    """Management thresholds of the traffic-light bands and the phase-2 alert rules (params, not constants)."""
+
+    spi_red_below: float | None = Field(default=None, gt=0, lt=2)
+    spi_yellow_below: float | None = Field(default=None, gt=0, lt=2)
+    cpi_red_below: float | None = Field(default=None, gt=0, lt=2)
+    cpi_yellow_below: float | None = Field(default=None, gt=0, lt=2)
+    bias_alert_pct: float | None = Field(default=None, gt=0, le=100)
+    bias_streak_weeks: int | None = Field(default=None, ge=1, le=12)
+    forecast_vs_realization_pct: float | None = Field(default=None, gt=0, le=200)
+    machine_broken_share_pct: float | None = Field(default=None, gt=0, le=100)
+    ev_weekly_drop_pct: float | None = Field(default=None, gt=0, le=100)
 
 
 class ConversionWrite(BaseModel):

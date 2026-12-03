@@ -92,7 +92,7 @@ test('real streamChat preserves structured stages, Persian text and final citati
   assert.deepEqual(statuses.map((value) => value.status), ['reading_documents', 'searching', 'generating']);
   assert.deepEqual(statuses[0].args, { page_start: 1 });
   assert.equal(text.join(''), 'پاسخ مستند');
-  assert.deepEqual(completions, [[[source], 'm1', []]]);  // third argument: artifacts (empty when the server sends none)
+  assert.deepEqual(completions, [[[source], 'm1', [], []]]);  // onDone arguments: sources, message id, artifacts and unverified numbers (empty when the server sends none)
   assert.deepEqual(errors, []);
 });
 

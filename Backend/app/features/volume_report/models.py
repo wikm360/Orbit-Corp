@@ -180,12 +180,17 @@ class Site(Base):
     """A workshop (کارگاه): one operational project of a company, found by name on the income sheets."""
 
     __tablename__ = "vr_sites"
-    __table_args__ = (UniqueConstraint("company_id", "name_norm", name="uq_vr_sites_company_name"),)
+    __table_args__ = (
+        UniqueConstraint("company_id", "name_norm", name="uq_vr_sites_company_name"),
+        UniqueConstraint("company_id", "project_code", name="uq_vr_sites_company_code"),
+    )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
     company_id: Mapped[uuid.UUID] = _fk("vr_companies", "CASCADE")
     name: Mapped[str] = mapped_column(String(500), nullable=False)
     name_norm: Mapped[str] = mapped_column(String(500), nullable=False)
+    # Stable cross-file code of the project («کد پروژه واحد»): the display name may drift, the code may not.
+    project_code: Mapped[str | None] = mapped_column(String(50), nullable=True, index=True)
     aliases: Mapped[list] = mapped_column(JSONB, default=list, nullable=False)
     kind: Mapped[SiteKind] = mapped_column(_enum(SiteKind, "vr_site_kind"), default=SiteKind.ROAD, nullable=False)
     # False until a human confirms `kind`; the publish gate (strict) refuses unconfirmed sites.
@@ -649,6 +654,8 @@ class ExpenseRow(Base):
     # "month" | "project_to_date" | "year_to_date" — set only on section == "total" rows.
     cost_kind: Mapped[str | None] = mapped_column(String(20), nullable=True)
     headcount: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+    # The sheet title's site text, kept verbatim even when no site matched (audit A5: review fodder, never a guess).
+    raw_site_name: Mapped[str | None] = mapped_column(Text, nullable=True)
     # The site its title names, matched against the company's existing sites (lookup only: never creates one).
     site_id: Mapped[uuid.UUID | None] = _fk("vr_sites", "SET NULL", nullable=True)
     created_at: Mapped[datetime] = _now()
@@ -668,7 +675,32 @@ class LinePrice(Base):
     row_no: Mapped[int] = mapped_column(Integer, nullable=False)
     # quantity | lump ("مقطوع": the price column holds the lump sum)
     kind: Mapped[str] = mapped_column(String(10), nullable=False, default="quantity", server_default="quantity")
+    # Self-contained row text/quantity (audit A2): a price whose quantity line is absent still shows what it prices,
+    # without depending on the join to `vr_lines`.
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    unit: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    quantity: Mapped[Decimal | None] = mapped_column(Numeric(20, 4), nullable=True)
     unit_price: Mapped[Decimal | None] = mapped_column(Numeric(24, 2), nullable=True)
     base_total: Mapped[Decimal | None] = mapped_column(Numeric(24, 2), nullable=True)
     adjusted_total: Mapped[Decimal | None] = mapped_column(Numeric(24, 2), nullable=True)
+    created_at: Mapped[datetime] = _now()
+
+
+class RawSheet(Base):
+    """Raw grid of every visible sheet of one file (opt-in analytics pass): the archive that lets a future parser
+    read old files again without re-uploading them. Grid values are JSON-safe (str | int | float | None), rows/cols
+    capped; this is data storage, not parsing — the LLM never sees it."""
+
+    __tablename__ = "vr_raw_sheets"
+    __table_args__ = (UniqueConstraint("report_file_id", "sheet_name", name="uq_vr_raw_sheets_sheet"),)
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    report_file_id: Mapped[uuid.UUID] = _fk("vr_report_files", "CASCADE", index=True)
+    sheet_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    # The probe's classification at capture time: income | planned | expense | evm | summary | other | hidden | pv_plan.
+    probe_kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    row_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    col_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    rows: Mapped[list] = mapped_column(JSONB, default=list, nullable=False)
+    truncated: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     created_at: Mapped[datetime] = _now()

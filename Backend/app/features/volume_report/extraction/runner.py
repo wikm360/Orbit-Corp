@@ -16,7 +16,13 @@ from app.features.volume_report.extraction.normalize import Lexicon
 from app.features.volume_report.extraction.pv_plan import ParsedPvPlan, parse_pv_plan
 from app.features.volume_report.extraction.period_range import PeriodRange, find_period_range
 from app.features.volume_report.extraction.probe import SheetProbe, probe_workbook, suggest_company
+from app.features.volume_report.extraction.validator import RawGrid, json_safe_cell, validate_evm_sheets, validate_grids
 from app.features.volume_report.extraction.workbook import open_workbook
+
+# Caps of the raw-sheet archive (`vr_raw_sheets`): the workbook reader already limits sheets to about this size;
+# anything beyond is flagged `truncated` instead of silently dropped.
+_RAW_MAX_ROWS = 400
+_RAW_MAX_COLS = 60
 
 
 @dataclass
@@ -32,6 +38,9 @@ class FileExtraction:
     # Opt-in analytics passes (settings.vr_analytics_enabled): never filled by the default quantity pipeline.
     expenses: list[ParsedExpense] = field(default_factory=list)
     line_prices: list[ParsedLinePrices] = field(default_factory=list)
+    # Raw grids of every sheet (with_analytics only): stored on vr_raw_sheets so future parsers can read this
+    # file again without re-uploading it. Only filled when `with_analytics` is set.
+    raw_sheets: list[RawGrid] = field(default_factory=list)
 
 
 def _log_entry(probe: SheetProbe, parsed: ParsedSheet | None) -> dict[str, Any]:
@@ -83,6 +92,19 @@ def extract_file(
     with open_workbook(path) as workbook:
         probes = probe_workbook(workbook)
         result.suggested_company = suggest_company(workbook, probes)
+        # Raw grids (cached rows, JSON-safe cells): input of the formula-error scan and, with analytics on,
+        # of the vr_raw_sheets archive.
+        grids = []
+        for sheet, probe in zip(workbook.sheets, probes):
+            rows = sheet.rows()
+            grids.append(RawGrid(
+                sheet_name=sheet.name,
+                probe_kind=probe.kind,
+                rows=[[json_safe_cell(cell) for cell in row[:_RAW_MAX_COLS]] for row in rows[:_RAW_MAX_ROWS]],
+                truncated=len(rows) > _RAW_MAX_ROWS or any(len(r) > _RAW_MAX_COLS for r in rows),
+            ))
+        if with_analytics:
+            result.raw_sheets = grids
         for sheet, probe in zip(workbook.sheets, probes):
             if not pv_only and not sheet.is_hidden:
                 named = find_period_range(" ".join(str(c) for row in sheet.rows()[:6] for c in row if isinstance(c, str)))
@@ -188,6 +210,9 @@ def extract_file(
             result.sheet_log.append(entry)
     if title_periods:
         result.title_period = title_periods.most_common(1)[0][0]
+    # Pre-acceptance findings (فاز ۰): formula errors and EVM totals/negatives — warnings only, never a failed run.
+    result.warnings.extend(validate_grids(grids))
+    result.warnings.extend(validate_evm_sheets(result.evm_sheets))
     return result
 
 

@@ -15,6 +15,7 @@ from app.features.volume_report.models import Company, Conversion, Item, ItemRul
 from app.features.volume_report.schemas import (
     CompanyWrite, ConfirmRequest, ConversionWrite, FilesAdd, FilesUpdate, GenerateNarrativeRequest, ItemRuleWrite, ItemWrite,
     EvmExclusionUpdate, LexiconWrite, NarrativesUpdate, PvUpdate, ReportCreate, ReportRead, SiteUpdate, SitesConfirm,
+    ThresholdsUpdate,
 )
 from app.features.volume_report.extraction.normalize import normalize_text
 from app.features.volume_report.seed import bump_catalog_version, ensure_seeded
@@ -108,7 +109,7 @@ async def update_company(company_id: uuid.UUID, payload: CompanyWrite, context: 
 
 def _site_read(s: Site) -> dict:
     return {"id": s.id, "company_id": s.company_id, "name": s.name, "kind": s.kind.value, "kind_confirmed": s.kind_confirmed,
-            "aliases": s.aliases, "is_active": s.is_active}
+            "project_code": s.project_code, "aliases": s.aliases, "is_active": s.is_active}
 
 
 @router.get("/settings/sites")
@@ -117,6 +118,19 @@ async def list_sites(company_id: uuid.UUID | None = None, context: UserContext =
     if company_id:
         query = query.where(Site.company_id == company_id)
     return [_site_read(s) for s in (await db.execute(query)).scalars()]
+
+
+@router.get("/settings/thresholds")
+async def read_thresholds(context: UserContext = Depends(get_current_user_context), db: AsyncSession = Depends(get_db)):
+    """Management thresholds (فاز ۰): readable by every logged-in user (dashboards colour by them); editing is
+    leader/admin only."""
+    return await service.get_thresholds(db)
+
+
+@router.put("/settings/thresholds")
+async def write_thresholds(payload: ThresholdsUpdate, context: UserContext = Depends(get_current_user_context), db: AsyncSession = Depends(get_db)):
+    service.require_settings_editor(context)
+    return await service.update_thresholds(db, payload)
 
 
 @router.put("/settings/sites/{site_id}")
@@ -129,6 +143,17 @@ async def update_site(site_id: uuid.UUID, payload: SiteUpdate, context: UserCont
     for field in ("name", "aliases", "is_active"):
         if data.get(field) is not None:
             setattr(site, field, data[field])
+    if "project_code" in data:
+        # «کد پروژه واحد» (فاز ۰): empty string clears it; uniqueness per company is checked here for a friendly
+        # error (the DB constraint remains the backstop).
+        code = (data["project_code"] or "").strip() or None
+        if code is not None:
+            taken = (await db.execute(
+                select(Site).where(Site.company_id == site.company_id, Site.project_code == code, Site.id != site.id)
+            )).scalar_one_or_none()
+            if taken is not None:
+                raise ConflictError(f"This project code is already used by the site «{taken.name}» of the same company")
+        site.project_code = code
     if payload.kind is not None:
         site.kind = payload.kind
         site.kind_confirmed = True  # choosing a kind is the confirmation; re-run reports for new group keys

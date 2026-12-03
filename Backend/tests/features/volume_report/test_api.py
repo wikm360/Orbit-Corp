@@ -5,12 +5,13 @@ from types import SimpleNamespace
 
 import pytest
 from openpyxl import Workbook
+from sqlalchemy import select
 
 from app.core.config import get_settings
 from app.core.database import async_session_factory
 from app.features.documents.models import Document, DocumentStatus
 from app.features.volume_report import pipeline, service
-from app.features.volume_report.models import Company, QuestionStatus
+from app.features.volume_report.models import Company, QuestionStatus, RawSheet, ReportFile, Site
 from app.features.volume_report.router import router as vr_router
 from app.main import app
 from tests.features.volume_report.extraction.builders import add_income_sheet, save
@@ -44,12 +45,13 @@ async def test_expense_details_keep_file_scoped_sheets_and_line_price_sources():
     expense_rows = [
         (SimpleNamespace(report_file_id=file_a, sheet_name="هزینه", section="machine", row_no=7,
                          name="لودر", code="A1", statuses={}, hours=None, unit_rate=None, cost=None, description=None,
-                         cost_kind=None, headcount=None), "a.xlsx", "شرکت الف", "کارگاه الف"),
+                         cost_kind=None, headcount=None, raw_site_name="کارگاه الف"), "a.xlsx", "شرکت الف", "کارگاه الف"),
         (SimpleNamespace(report_file_id=file_b, sheet_name="هزینه", section="machine", row_no=8,
                          name="گریدر", code="B1", statuses={}, hours=None, unit_rate=None, cost=None, description=None,
-                         cost_kind=None, headcount=None), "b.xlsx", "شرکت ب", "کارگاه ب"),
+                         cost_kind=None, headcount=None, raw_site_name="عنوان بی‌تطبیق"), "b.xlsx", "شرکت ب", None),
     ]
-    price = SimpleNamespace(sheet_name="درآمد", row_no=12, kind="quantity", unit_price=Decimal("1250.50"),
+    price = SimpleNamespace(sheet_name="درآمد", row_no=12, kind="quantity", description="خاکبرداری (از ردیف قیمت)",
+                             unit=None, quantity=None, unit_price=Decimal("1250.50"),
                              base_total=Decimal("2501.00"), adjusted_total=Decimal("3001.20"))
     line = SimpleNamespace(description_raw="خاکبرداری", unit_raw="متر مکعب", quantity=Decimal("2.0000"))
 
@@ -69,11 +71,89 @@ async def test_expense_details_keep_file_scoped_sheets_and_line_price_sources():
     assert len(result["sheets"]) == 2
     assert [sheet["filename"] for sheet in result["sheets"]] == ["a.xlsx", "b.xlsx"]
     assert result["sheets"][0]["machines"][0]["row_no"] == 7
+    # audit A5: the sheet title's raw site text is exposed even when no site matched
+    assert result["sheets"][1]["raw_site_name"] == "عنوان بی‌تطبیق"
+    # audit A2: the price row's own text wins; the joined quantity line only fills what the price lacks
     assert result["line_prices"][0] == {
         "filename": "income.xlsx", "company": "شرکت الف", "sheet_name": "درآمد", "row_no": 12,
-        "kind": "quantity", "description": "خاکبرداری", "unit": "متر مکعب", "quantity": "2.0000",
+        "kind": "quantity", "description": "خاکبرداری (از ردیف قیمت)", "unit": "متر مکعب", "quantity": "2.0000",
         "unit_price": "1250.50", "base_total": "2501.00", "adjusted_total": "3001.20",
     }
+
+
+class _DownProvider:
+    async def complete(self, *a, **kw):
+        raise RuntimeError("LLM unavailable")
+
+
+async def test_thresholds_defaults_edit_and_permissions(client):
+    admin, leader, leader_id, project_id, team_id = await _world(client, "th")
+    outsider, _ = await _register(client, "th-outsider@example.com")
+    body = (await client.get(f"{API}/settings/thresholds", headers=outsider)).json()
+    assert body["spi_red_below"] == 0.9 and body["spi_yellow_below"] == 1.1
+    assert body["cpi_red_below"] == 0.9 and body["cpi_yellow_below"] == 1.1
+    assert body["bias_alert_pct"] == 15.0 and body["bias_streak_weeks"] == 3
+    assert body["machine_broken_share_pct"] == 20.0 and body["ev_weekly_drop_pct"] == 30.0
+    assert (await client.put(f"{API}/settings/thresholds", json={"spi_red_below": 0.8}, headers=outsider)).status_code == 403
+    r = await client.put(f"{API}/settings/thresholds", json={"spi_red_below": 0.8}, headers=leader)
+    assert r.status_code == 200 and r.json()["spi_red_below"] == 0.8
+    assert r.json()["cpi_red_below"] == 0.9  # untouched defaults survive the merge
+    assert (await client.put(f"{API}/settings/thresholds", json={"spi_red_below": 5}, headers=leader)).status_code == 422
+    assert (await client.put(f"{API}/settings/thresholds", json={"unknown_key": 1}, headers=leader)).status_code == 422 or \
+        "unknown_key" not in (await client.get(f"{API}/settings/thresholds", headers=leader)).json()
+
+
+async def test_site_project_code_is_unique_per_company_and_clearable(client):
+    admin, leader, leader_id, project_id, team_id = await _world(client, "code")
+    outsider, _ = await _register(client, "code-outsider@example.com")
+    async with async_session_factory() as db:
+        company = Company(name="شرکت کد")
+        db.add(company)
+        await db.flush()
+        site_a = Site(company_id=company.id, name="کارگاه الف", name_norm="کارگاه الف")
+        site_b = Site(company_id=company.id, name="کارگاه ب", name_norm="کارگاه ب")
+        db.add_all([site_a, site_b])
+        await db.commit()
+        a_id, b_id = str(site_a.id), str(site_b.id)
+    assert (await client.put(f"{API}/settings/sites/{a_id}", json={"project_code": "P-100"}, headers=outsider)).status_code == 403
+    r = await client.put(f"{API}/settings/sites/{a_id}", json={"project_code": " P-100 "}, headers=leader)
+    assert r.status_code == 200 and r.json()["project_code"] == "P-100"
+    assert (await client.put(f"{API}/settings/sites/{b_id}", json={"project_code": "P-100"}, headers=leader)).status_code == 409
+    assert (await client.put(f"{API}/settings/sites/{a_id}", json={"project_code": ""}, headers=leader)).json()["project_code"] is None
+    sites = {s["name"]: s for s in (await client.get(f"{API}/settings/sites", headers=leader)).json()}
+    assert sites["کارگاه الف"]["project_code"] is None
+
+
+async def test_analytics_trust_counts_each_file_warning_once(client, tmp_path, monkeypatch):
+    monkeypatch.setattr(get_settings(), "vr_analytics_enabled", True)
+    admin, leader, leader_id, project_id, team_id = await _world(client, "trust")
+    company = await _company(client, leader)
+    doc = await _document(tmp_path, project_id, leader_id)
+    rid = await _new_report(client, leader, project_id, doc, company)
+    async with async_session_factory() as db:
+        files = (await db.execute(select(ReportFile).where(ReportFile.report_id == uuid.UUID(rid)))).scalars().all()
+        assert files
+        for f in files:
+            f.warnings = ["expense_month_total_missing"]  # exactly one warning per file, regardless of line count
+        await db.commit()
+    trust = (await client.get(f"{API}/{rid}/analytics", headers=leader)).json()["trust"]
+    assert trust and trust[0]["warnings"] == 1  # audit A1: joined to LineResult this was repeated once per line
+
+
+async def test_raw_sheets_are_archived_for_future_parsers(client, tmp_path, monkeypatch):
+    monkeypatch.setattr(get_settings(), "vr_analytics_enabled", True)
+    admin, leader, leader_id, project_id, team_id = await _world(client, "raw")
+    company = await _company(client, leader)
+    doc = await _document(tmp_path, project_id, leader_id)
+    rid = await _new_report(client, leader, project_id, doc, company)
+    async with async_session_factory() as db:
+        rows = (await db.execute(
+            select(RawSheet).join(ReportFile, ReportFile.id == RawSheet.report_file_id)
+            .where(ReportFile.report_id == uuid.UUID(rid))
+        )).scalars().all()
+    assert rows and all(r.rows for r in rows)
+    assert "income" in {r.probe_kind for r in rows}
+    assert all(r.col_count > 0 and not r.truncated for r in rows)
 
 
 class _DownProvider:
