@@ -112,12 +112,14 @@ function RatioMap({ company }: { company: EvmCompany }) {
   const MAX = 2;
   const x = (v: number) => L + (Math.min(Math.max(v, 0), MAX) / MAX) * (W - L - R);
   const y = (v: number) => H - B - (Math.min(Math.max(v, 0), MAX) / MAX) * (H - T - B);
-  const dots = company.projects.map((p) => ({ spi: num(p.spi), cpi: num(p.cpi) })).filter((d): d is { spi: number; cpi: number } => d.spi !== null && d.cpi !== null);
+  const dots = company.projects
+    .map((project) => ({ project: project.project ?? "پروژه بدون نام", spi: num(project.spi), cpi: num(project.cpi) }))
+    .filter((dot): dot is { project: string; spi: number; cpi: number } => dot.spi !== null && dot.cpi !== null);
   const spi = num(company.total.spi), cpi = num(company.total.cpi);
   const mx = x(1), my = y(1);
   const quad = (qx: number, qy: number, qw: number, qh: number, fill: string) => <rect x={qx} y={qy} width={qw} height={qh} fill={fill} />;
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="min-h-0 w-full flex-1" style={{ direction: "ltr" }} role="img" aria-label="SPI CPI">
+    <svg viewBox={`0 0 ${W} ${H}`} className="min-h-0 w-full flex-1" style={{ direction: "ltr" }} role="img" aria-label="SPI CPI" data-project-map>
       {quad(mx, T, W - R - mx, my - T, "rgba(47,125,91,0.12)")}
       {quad(L, T, mx - L, my - T, "rgba(183,121,31,0.10)")}
       {quad(mx, my, W - R - mx, H - B - my, "rgba(183,121,31,0.10)")}
@@ -137,7 +139,24 @@ function RatioMap({ company }: { company: EvmCompany }) {
       ))}
       <text x={(L + W - R) / 2} y={H - 8} textAnchor="middle" fontSize={15} fontWeight={800} fill={NAVY}>SPI · برنامه زمانی ←</text>
       <text transform={`translate(14 ${(T + H - B) / 2}) rotate(-90)`} textAnchor="middle" fontSize={15} fontWeight={800} fill={NAVY}>CPI · هزینه ←</text>
-      {dots.map((d, i) => <circle key={i} cx={x(d.spi)} cy={y(d.cpi)} r={9} fill={GOLD} fillOpacity={0.85} stroke={GOLD_DARK} strokeWidth={1.5} />)}
+      {dots.map((dot, index) => (
+        <circle
+          key={`${dot.project}-${index}`}
+          cx={x(dot.spi)}
+          cy={y(dot.cpi)}
+          r={9}
+          fill={GOLD}
+          fillOpacity={0.85}
+          stroke={GOLD_DARK}
+          strokeWidth={1.5}
+          data-project-dot
+          data-project-name={dot.project}
+          data-project-spi={dot.spi}
+          data-project-cpi={dot.cpi}
+        >
+          <title>{`${dot.project} · SPI ${dot.spi.toFixed(2)} · CPI ${dot.cpi.toFixed(2)}`}</title>
+        </circle>
+      ))}
       {spi !== null && cpi !== null && (
         <g>
           <circle cx={x(spi)} cy={y(cpi)} r={17} fill={NAVY} stroke="#fff" strokeWidth={3} />

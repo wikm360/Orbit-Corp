@@ -28,7 +28,7 @@ import {
   splitSharePages,
 } from "../lib/presentation";
 import { balancedChunks, chunks, groupByCompany, groupByProject } from "../lib/presentationGroups";
-import { downloadPdf, useSlideScale } from "../lib/presentationExport";
+import { downloadInteractivePresentation, downloadPdf, useSlideScale } from "../lib/presentationExport";
 import type { CatalogItem, Company, EvmResponse, ReportDetail, ResultRow, ResultsResponse } from "@/features/volume-reports/types";
 
 const NAVY = "#252850";
@@ -47,6 +47,7 @@ export function PresentationScreen({ reportId }: { reportId: string }) {
   const [evm, setEvm] = useState<EvmResponse | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [exporting, setExporting] = useState<{ done: number; total: number } | null>(null);
+  const [interactiveExporting, setInteractiveExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
   const { scale, ref: pageRef } = useSlideScale();
 
@@ -294,13 +295,16 @@ export function PresentationScreen({ reportId }: { reportId: string }) {
       key: "company-comparison",
       render: (page) => (
         <Slide
-          title="مقایسه شرکت‌ها و هلدینگ"
+          title=""
           subtitle={period}
           page={page}
           period={period}
         >
           <CompanyComparisonSlide
-            companies={evm?.actual.companies ?? []}
+            companies={(evm?.actual.companies ?? []).map((company) => ({
+              ...company,
+              company: getCanonicalCompanyName(company.company, settingsCompanies),
+            }))}
             holding={evm?.actual.holding ?? null}
           />
         </Slide>
@@ -584,6 +588,22 @@ export function PresentationScreen({ reportId }: { reportId: string }) {
     }
   }
 
+  async function exportInteractivePresentation() {
+    if (!report || interactiveExporting) return;
+    setExportError(null);
+    setInteractiveExporting(true);
+    try {
+      await downloadInteractivePresentation(
+        report.title.replace(/[\\/:*?"<>|]+/g, " ").trim() || "volume-report",
+        () => undefined,
+      );
+    } catch (reason) {
+      setExportError(reason instanceof Error ? reason.message : "ساخت فایل تعاملی ناموفق بود.");
+    } finally {
+      setInteractiveExporting(false);
+    }
+  }
+
   if (error) return <div className="p-6"><ErrorBox error={error} onRetry={() => void load()} /></div>;
   if (!report || !holding) return <LoadingBlock />;
 
@@ -608,6 +628,9 @@ export function PresentationScreen({ reportId }: { reportId: string }) {
           </div>
           <div className="flex items-center gap-3">
             {exportError && <span className="text-xs text-red-600">{exportError}</span>}
+            <button type="button" disabled={interactiveExporting} onClick={() => void exportInteractivePresentation()} className="rounded-xl border border-[#252850]/20 bg-white px-5 py-2.5 text-sm font-semibold text-[#252850] transition hover:bg-slate-50 disabled:opacity-60">
+              {interactiveExporting ? "در حال ساخت فایل تعاملی…" : "دریافت فایل تعاملی"}
+            </button>
             <button type="button" disabled={Boolean(exporting)} onClick={() => void exportPdf()} className="rounded-xl bg-[#252850] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#1e2246] disabled:opacity-60">
               {exporting ? `در حال ساخت PDF… ${toFa(exporting.done)} از ${toFa(exporting.total)}` : "دانلود PDF"}
             </button>

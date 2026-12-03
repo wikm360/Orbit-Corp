@@ -10,7 +10,7 @@ export function Slide({
   page,
   children,
 }: {
-  title: string;
+  title?: string;
   subtitle?: string;
   titleAside?: ReactNode;
   headerRight?: ReactNode;
@@ -29,7 +29,7 @@ export function Slide({
           <div className="min-w-0 flex-1">
             {subtitle && <p className="mb-1 text-[14px] font-semibold text-[#9b7a05]">{subtitle}</p>}
             <div className="flex flex-nowrap items-center gap-3.5">
-              <h2 className="shrink-0 text-[32px] font-black leading-tight text-[#252850]">{title}</h2>
+              {title && <h2 className="shrink-0 text-[32px] font-black leading-tight text-[#252850]">{title}</h2>}
               {titleAside}
             </div>
           </div>
