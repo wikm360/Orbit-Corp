@@ -1,11 +1,13 @@
 import { Markdown } from "@/shared/components/ui/Markdown";
 import { toFaDigits } from "@/shared/lib/utils";
+import { Button } from "@/shared/components/ui/Button";
 
 import { VolumeTableCard } from "@/features/volume-reports/components/VolumeTableCard";
 import { AgentStep, ChatMessage, SqlResultArtifact, VolumeTableArtifact } from "../types";
 import { AgentActivityBanner } from "./AgentActivityBanner";
 import { SourceCitationList } from "./SourceCitation";
 import { SqlResultCard } from "./SqlResultCard";
+import { downloadAnswerDocx } from "../lib/exportAnswerDocx";
 
 export function MessageBubble({
   message,
@@ -77,6 +79,14 @@ export function MessageBubble({
             </span>
           ) : (
             <p className="py-1 text-sm text-gray-400">پاسخی دریافت نشد.</p>
+          )}
+          {!isPending && !withheldFinancial && message.content && (
+            <div className="mt-3 border-t border-slate-100 pt-2">
+              <Button type="button" variant="ghost" size="sm" onClick={() => downloadAnswerDocx(message.content)} aria-label="دانلود پاسخ به صورت فایل ورد">
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4 w-4"><path strokeLinecap="round" strokeLinejoin="round" d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v3h14v-3" /></svg>
+                دانلود فایل Word
+              </Button>
+            </div>
           )}
           {legacyArtifacts.map((artifact) => <SqlResultCard key={artifact.query_id} artifact={artifact} />)}
           {finalArtifacts.map((artifact) => <SqlResultCard key={artifact.query_id} artifact={artifact} />)}
