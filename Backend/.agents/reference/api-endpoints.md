@@ -112,6 +112,12 @@
 | `POST /hints/ingest` · `GET /freshness` | admin |
 `DbQueryStats{total_queries,successful_queries,rejected_queries,error_queries,positive_feedback,negative_feedback,avg_duration_ms}`؛ `IngestResponse{total,unchanged,embedded,stored_without_embedding,deleted}`.
 
+## Budget Dashboard (`/budget-dashboard`) ← [flows/budget-dashboard.md](../flows/budget-dashboard.md)
+| endpoint | دسترسی |
+|---|---|
+| `GET /budget-dashboard?fiscal_year=&to_month=1..12` | دسترسی مالی (`can_use_accounting`)؛ کل داشبورد (KPI/پای/نسبت/مانده) ماه‌های مالی ۱..to_month، مقایسه با سال مالی −۱ |
+| `GET /budget-dashboard/fiscal-years` | دسترسی مالی؛ سال‌های مالی + `is_current` (پیش‌فرض سلکتور) |
+
 ## Admin (`require_admin`)
 `GET /admin/users` · `POST /admin/users` · `PATCH /admin/users/{id}/role` `{role}` (super_admin) · `POST /admin/impersonate/{user_id}` (super_admin؛ ورود بدون پسورد به حساب هر کاربر با ثبت impersonator در JWT) · `POST /admin/stop-impersonation` (بازگشت به حساب مدیریت اصلی و صدور توکن‌های مجدد super_admin) · `PUT /admin/users/{id}/accounting-access` `{enabled}` (super_admin؛ super_admin هدف → 400؛ پاسخ `UserRead` با `accounting_access` مؤثر) · `POST /admin/users` فیلد اختیاری `accounting_access` (فقط super_admin) · `PUT /admin/users/{id}/workspace-access` `{enabled}` (super_admin؛ هدف admin/super_admin → 400؛ دسترسی مدیریت تیم/پروژه، ← 03-access-control) · `GET /teams/directory/users` (admin یا دارنده‌ی workspace_access) · `PUT /admin/users/{id}/user-management-access` `{enabled}` (super_admin؛ هدف super_admin → 400) · `GET /admin/documents` (همه‌ی اسناد).
 

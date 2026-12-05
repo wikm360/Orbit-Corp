@@ -37,6 +37,7 @@
 | چت گروهی (WebSocket، `@bot`) | [flows/chat-group-ws.md](flows/chat-group-ws.md) |
 | حافظه‌ی پروژه | [flows/project-memory.md](flows/project-memory.md) |
 | پرسش مالی از دیتابیس راهکاران | [flows/accounting-query.md](flows/accounting-query.md) |
+| داشبورد بودجه (مقایسه بودجه/عملکرد راهکاران) | [flows/budget-dashboard.md](flows/budget-dashboard.md) |
 | آپدیت داده‌ی راهکاران، ساخت view/hint | [flows/accounting-data-refresh.md](flows/accounting-data-refresh.md) + [guides/extend-accounting-layer.md](guides/extend-accounting-layer.md) |
 | ارزیابی Text-to-SQL مالی با سؤال‌های حسابدار (golden set)، نتایج قبل/بعد | [ops/accounting-golden-evaluation.md](ops/accounting-golden-evaluation.md) |
 | کیفیت بازیابی اسناد، نتایج ارزیابی، اجرای دوباره‌ی ارزیابی | [ops/retrieval-evaluation.md](ops/retrieval-evaluation.md) + `../tools/retrieval_eval/` |

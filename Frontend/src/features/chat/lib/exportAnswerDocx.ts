@@ -24,7 +24,7 @@ function documentXml(markdown: string) {
     if (inCode) { body.push(paragraph(line || " ", "Code")); continue; }
     if (!line.trim()) { body.push(paragraph("")); continue; }
     const heading = /^(#{1,3})\s+(.+)$/.exec(line);
-    if (heading) { body.push(paragraph(heading[2], `Heading${heading[1].length}`)); continue; }
+    if (heading?.[2]) { body.push(paragraph(heading[2], `Heading${heading[1]?.length ?? 1}`)); continue; }
     if (/^\s*([-*_])\s*\1\s*\1\s*$/.test(line)) { body.push(paragraph("────────────────────────")); continue; }
     const bullet = /^\s*[-*+]\s+(.+)$/.exec(line);
     if (bullet) { body.push(paragraph(`•  ${bullet[1]}`, "ListParagraph")); continue; }

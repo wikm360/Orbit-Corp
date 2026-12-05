@@ -72,6 +72,14 @@
 | `ws.py` | `ConnectionManager` (Redis pub/sub) + `publish_event` |
 ### agent
 `engine.py` (`AgentEngine`, `SYSTEM_PROMPT`, `MAX_STEPS`=8) · `tools/folder_tools.py` (`BrowseFolderTool`, `project_tree_summary`) · `schemas.py` (`SourceCitation`, `AgentActivityEvent`, `ToolExecutionResult`, `AgentTurnResult`) · `scope.py` (`resolve_retrieval_scope`) · `tools/{base,registry,document_tools,project_tools,memory_tools,accounting_tools}.py`.
+### budget_dashboard
+| فایل | کار |
+|---|---|
+| `schemas.py` | BudgetDashboardResponse، PnlMetrics، Ratios، Balances، ExpenseNature، SalesMixSlice، FiscalYearOption |
+| `service.py` | SQL های ثابت روی `ai.*` (`_pnls_sql`/`_natures_sql`/`_balances_sql`)، `_fiscal_month_to_jalali`، `_build_ratios`، `_map_natures` (کلید یکتا)، `build_dashboard`، `list_fiscal_years` |
+| `router.py` | `/budget-dashboard` و `/budget-dashboard/fiscal-years`؛ gate دسترسی مالی |
+
+← جریان کامل و فرمول‌ها: [flows/budget-dashboard.md](../flows/budget-dashboard.md)
 ### db_connector
 | فایل | کار |
 |---|---|

@@ -72,6 +72,7 @@ const NAV_ITEMS = [
   { href: "/workspace", label: "فضای کاری", icon: "workspace" as const, requiresWorkspaceAccess: true },
   { href: "/volume-reports", label: "گزارش حجم عملیات", icon: "chart" as const, requiresVolumeModule: true },
   { href: "/volume-reports/insights", label: "داشبورد پایش", icon: "chart" as const, requiresVolumeModule: true },
+  { href: "/budget-dashboard", label: "داشبورد بودجه", icon: "chart" as const, requiresAccountingAccess: true },
   { href: "/admin", label: "مدیریت", icon: "admin" as const, adminOnly: true },
   { href: "/user-management", label: "مدیریت کاربران", icon: "users" as const, requiresUserManagement: true },
 ];
@@ -279,7 +280,7 @@ export function AppSidebar({
       </button>
 
       <nav aria-label="ناوبری اصلی" className="space-y-1">
-        {NAV_ITEMS.filter((item) => (!item.adminOnly || user?.role === "admin" || user?.role === "super_admin") && (!("requiresVolumeModule" in item) || volumeModuleEnabled === true) && (!("requiresWorkspaceAccess" in item) || user?.workspace_access === true) && (!("requiresUserManagement" in item) || user?.user_management_access === true)).map((item) => {
+        {NAV_ITEMS.filter((item) => (!item.adminOnly || user?.role === "admin" || user?.role === "super_admin") && (!("requiresVolumeModule" in item) || volumeModuleEnabled === true) && (!("requiresWorkspaceAccess" in item) || user?.workspace_access === true) && (!("requiresUserManagement" in item) || user?.user_management_access === true) && (!("requiresAccountingAccess" in item) || user?.accounting_access === true)).map((item) => {
           const isActive = pathname.startsWith(item.href);
           return (
             <Link
