@@ -6,6 +6,7 @@ import json
 import logging
 import re
 import uuid
+from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
@@ -1883,6 +1884,145 @@ async def get_analytics(db: AsyncSession, report: Report) -> dict:
         "achievement": achievement,
         "evm_series": analytics.evm_series(evm, period_incomes),
         "expenses": expenses,
+    }
+
+
+async def get_insights(db: AsyncSession, context: UserContext, project_id: uuid.UUID, weeks: int = 8) -> dict:
+    """The three-level monitoring dashboard (فاز ۱: شفافیت و پایش) over this project's stable reports.
+
+    - Latest stable report (ready|published) read through `get_evm` (exclusions / PV sources / overrides included)
+      and decorated with traffic lights by the central metrics engine and the configured thresholds.
+    - Weekly actual SPI/CPI/PV/EV trends per company across reports, last `weeks` periods.
+    - Forecast accuracy per company: the company's own forecast EV paired with the realized actual (±2 days)
+      → bias / MAE / the consecutive-week streak, thresholds from settings.
+    - Cause board per company: deterministic keyword classification of the report's manager notes.
+
+    Every number comes from the same code path the report screens use; missing data stays None, never zero."""
+    from app.features.volume_report import analytics, causes, metrics
+
+    await check_project_access(db, context, project_id)
+    thresholds = await get_thresholds(db)
+    report = (await db.execute(
+        select(Report).where(
+            Report.project_id == project_id,
+            Report.status.in_((ReportStatus.READY, ReportStatus.PUBLISHED)),
+        ).order_by(Report.period_start.desc(), Report.version.desc(), Report.created_at.desc())
+    )).scalars().first()
+    if report is None:
+        raise NotFoundError("No stable weekly report for this project yet")
+
+    evm = metrics.decorate_evm(await get_evm(db, report), thresholds)
+
+    history = (await db.execute(
+        select(EvmRow, Report.period_end, ReportFile.company_id, Company.name)
+        .join(ReportFile, ReportFile.id == EvmRow.report_file_id)
+        .join(Report, Report.id == ReportFile.report_id)
+        .join(Company, Company.id == ReportFile.company_id)
+        .where(
+            Report.project_id == project_id,
+            Report.status.in_((ReportStatus.READY, ReportStatus.PUBLISHED)),
+            EvmRow.is_total.is_(False),
+            EvmRow.project_name.is_not(None),
+        )
+    )).all()
+
+    def figures(entry: dict) -> int:
+        return sum(v is not None for v in (entry["pv"], entry["ev"], entry["ev_net"], entry["ac"]))  # noqa: F841
+
+    actuals: list[dict] = []
+    forecasts: list[dict] = []
+    for row, period_end, company_id, company_name in history:
+        # a forecast row's period is the week its title names (usually the week after its report); an actual row names its own week
+        own_end = row.period_end or period_end
+        entry = {"company_id": company_id, "company": company_name, "project": row.project_name,
+                 "period_end_date": own_end, "pv": row.pv, "ev": row.ev, "ev_net": row.ev_net,
+                 "ac": row.ac, "spi": row.spi, "cpi": row.cpi}
+        (forecasts if row.basis == "planned" else actuals).append(entry)
+    # one project can appear in several files of a period (a shared EVM sheet lists siblings): keep the fullest row
+    best: dict[tuple, dict] = {}
+    for entry in actuals:
+        key = (entry["company_id"], normalize_text(entry["project"]), entry["period_end_date"])
+        if key not in best or figures(entry) > figures(best[key]):
+            best[key] = entry
+    actuals = list(best.values())
+
+    window = metrics.window_periods([e["period_end_date"] for e in actuals if e["period_end_date"] is not None], weeks)
+    series = analytics.evm_series([
+        {"period_end": e["period_end_date"], "company_id": e["company_id"], "company": e["company"],
+         "project": e["project"], "pv": e["pv"], "ev": e["ev"], "ev_net": e["ev_net"], "ac": e["ac"],
+         "cpi": e["cpi"], "spi": e["spi"]}
+        for e in actuals
+    ])
+    for serie in series:
+        serie["points"] = [p for p in serie["points"] if p["period_end"] in window]
+    series = [serie for serie in series if serie["points"]]
+
+    # forecast vs actual: one forecast per (company, project, realized week), the nearest one inside ±2 days wins
+    forecasts_by_key: dict[tuple, list[dict]] = defaultdict(list)
+    for entry in forecasts:
+        if entry["period_end_date"] is not None:
+            forecasts_by_key[(entry["company_id"], normalize_text(entry["project"]))].append(entry)
+    pairs: list[dict] = []
+    for entry in actuals:
+        if entry["ev"] is None or entry["period_end_date"] is None:
+            continue
+        candidates = forecasts_by_key.get((entry["company_id"], normalize_text(entry["project"])), ())
+        best_forecast = None
+        for forecast in candidates:
+            if forecast["ev"] is None:
+                continue
+            distance = abs((forecast["period_end_date"] - entry["period_end_date"]).days)
+            if distance <= 2 and (best_forecast is None or distance < best_forecast[0]):
+                best_forecast = (distance, forecast)
+        if best_forecast is not None:
+            pairs.append({
+                "company_id": entry["company_id"], "company": entry["company"], "project": entry["project"],
+                "period_end": str(entry["period_end_date"]),
+                "forecast": best_forecast[1]["ev"], "actual": entry["ev"],
+            })
+    alert_pct = float(thresholds.get("bias_alert_pct", 15.0))
+    streak_weeks = int(thresholds.get("bias_streak_weeks", 3))
+    accuracy_by_company: dict[str, dict] = {}
+    for company_id in {p["company_id"] for p in pairs}:
+        company_pairs = [p for p in pairs if p["company_id"] == company_id]
+        accuracy_by_company[str(company_id)] = metrics.forecast_accuracy(
+            metrics.forecast_errors(company_pairs), alert_pct, streak_weeks,
+        )
+
+    # cause board: the manager notes of the latest report, classified by the deterministic lexicon
+    causes_by_company: dict[str, dict] = {}
+    for _key, entry in (report.narratives or {}).items():
+        if not isinstance(entry, dict):
+            continue
+        company_id = str(entry.get("company_id") or _key)
+        text = entry.get("raw_text")
+        if not text:
+            continue
+        causes_by_company.setdefault(company_id, causes.cause_board([]))
+        causes_by_company[company_id] = causes.cause_board(
+            causes_by_company[company_id]["notes"] + [{"company": entry.get("company_name") or _key, "text": text}],
+        )
+
+    companies_out = []
+    for company in evm["actual"]["companies"]:
+        company_id = str(company["company_id"])
+        companies_out.append({
+            "company_id": company["company_id"],
+            "company": company["company"],
+            "total": company["total"],
+            "projects": company["projects"],
+            "forecast_accuracy": accuracy_by_company.get(company_id) or metrics.forecast_accuracy([]),
+            "causes": causes_by_company.get(company_id) or causes.cause_board([]),
+        })
+
+    return {
+        "report": {"id": report.id, "title": report.title, "period_label": report.period_label,
+                   "period_start": str(report.period_start), "period_end": str(report.period_end),
+                   "status": report.status.value},
+        "thresholds": thresholds,
+        "holding": evm["actual"]["holding"],
+        "companies": companies_out,
+        "trends": {"weeks": weeks, "series": series},
     }
 
 

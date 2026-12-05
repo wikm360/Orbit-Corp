@@ -808,3 +808,62 @@ test('manual PV input: billions typed in Persian or Latin digits become exact ri
   assert.equal(fmt.rialToBillionInput('1104392021869.88'), '1104.39');
   assert.equal(fmt.rialToBillionInput(null), '');
 });
+
+// ---- پایش سه‌سطحی (فاز ۱) ---------------------------------------------------------------------------------------
+
+const { InsightsDashboard, worseStatus } = load('features/volume-reports/screens/InsightsDashboardScreen.tsx', componentMocks);
+
+function insightsFixture() {
+  return {
+    report: { id: 'r2', title: 'e', period_label: 'هفته ۴۸', period_start: '2026-11-15', period_end: '2026-11-21', status: 'published' },
+    thresholds: { spi_red_below: 0.9, spi_yellow_below: 1.1, cpi_red_below: 0.9, cpi_yellow_below: 1.1, bias_alert_pct: 15, bias_streak_weeks: 3, forecast_vs_realization_pct: 30, machine_broken_share_pct: 20, ev_weekly_drop_pct: 30 },
+    holding: { pv: '150', ev: '160', ev_net: '140', ac: '200', cpi: '0.70', spi: '1.07', projects: 1, margin: '-40000000000.00', spi_status: 'yellow', cpi_status: 'red', margin_state: 'red' },
+    companies: [{
+      company_id: 'c1', company: 'شرکت الف',
+      total: { pv: '150', ev: '160', ev_net: '140', ac: '200', cpi: '0.70', spi: '1.07', projects: 1, spi_status: 'yellow', cpi_status: 'red', margin: '-40000000000.00', margin_state: 'red' },
+      projects: [{ project: 'چنگوله', pv: '150', ev: '160', ev_net: '140', ac: '200', cpi: '0.70', spi: '1.07', contract_amount: null, bcws: null, filename: 'w2.xlsx', notes: [], spi_status: 'yellow', cpi_status: 'red', margin: '-40000000000.00', margin_state: 'red', pv_source: 'previous_report', pv_source_label: 'پیش‌بینی گزارش قبل' }],
+      forecast_accuracy: { weeks: 1, weeks_measured: 1, bias_pct: -6.3, mae_pct: 6.3, alert_streak_weeks: null, alert_streak_kind: null, points: [] },
+      causes: { total: 1, categories: { 'تأمین منابع': 1, 'کارفرما و معارض': 0, 'نگهداری و خرابی': 0, 'نقدینگی': 0, 'نیروی انسانی': 0, 'دیگر': 0 }, pareto: [{ category: 'تأمین منابع', count: 1 }], notes: [{ company: 'شرکت الف', text: 'عدم تأمین لوله', category: 'تأمین منابع' }] },
+    }],
+    trends: { weeks: 8, series: [{ company: 'شرکت الف', project: 'چنگوله', points: [
+      { period_end: '2026-11-14', pv: null, ev: '80', ev_net: null, ac: null, cpi: 0.7, spi: 0.8, ev_is_period_income: null },
+      { period_end: '2026-11-21', pv: null, ev: '160', ev_net: null, ac: null, cpi: 0.7, spi: 1.07, ev_is_period_income: null },
+    ] }] },
+  };
+}
+
+test('insights heatmap cells take the worse of SPI/CPI and missing data stays neutral', () => {
+  assert.equal(worseStatus('red', 'green'), 'red');
+  assert.equal(worseStatus('yellow', 'green'), 'yellow');
+  assert.equal(worseStatus(null, 'green'), 'green'); // missing never drags a project down
+  assert.equal(worseStatus(null, null), 'none');
+});
+
+test('insights dashboard renders holding KPIs, heatmap, scorecard, forecast bias and the cause board', () => {
+  const html = render(React.createElement(InsightsDashboard, { data: insightsFixture(), weeks: 8, onWeeksChange: noop }));
+  assert.match(html, /داشبورد پایش هلدینگ/);
+  assert.match(html, /هفته ۴۸/);
+  assert.match(html, /SPI هلدینگ/);
+  // heatmap cell carries the project and its two ratios
+  assert.match(html, /چنگوله/);
+  assert.match(html, /SPI 1\.07 · CPI 0\.70/);
+  // scorecard shows the signed margin (billion rial, negative) and the traffic-light chips
+  assert.match(html, /حاشیه \(EV−AC\)/);
+  assert.match(html, /پیش‌بینی گزارش قبل/);
+  assert.match(html, /aria-label="هزینه: قرمز"/);
+  assert.match(html, /aria-label="پیشرفت: زرد"/);
+  // forecast accuracy panel reads the bias direction
+  assert.match(html, /بایاس پیش‌بینی/);
+  assert.match(html, /بدبین/);
+  assert.match(html, /۶٫۳٪/);
+  // cause board shows the deterministic category and the note
+  assert.match(html, /تابلوی علل/);
+  assert.match(html, /تأمین منابع/);
+  assert.match(html, /عدم تأمین لوله/);
+  // red-project KPI counts the one red project
+  assert.match(html, /پروژه‌های قرمز/);
+  assert.match(html, /۱ از ۱/);
+  // trends section with the weeks selector
+  assert.match(html, /روند هفتگی SPI و CPI/);
+  assert.match(html, /۸ هفته/);
+});

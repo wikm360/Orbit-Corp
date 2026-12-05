@@ -7,3 +7,6 @@
 
 # Database exports contain the complete organisation database.
 /data/database-backups/
+
+# vr data promotion bundles are output artifacts with confidential company data
+/vr_promotion_bundle_*/

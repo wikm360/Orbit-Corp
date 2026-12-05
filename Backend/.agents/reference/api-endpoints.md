@@ -158,6 +158,7 @@
 | `GET /{id}/results?group_by=holding\|company\|site&include=other,problems,nonphysical` · `GET /{id}/lines` · `GET /{id}/trace` | نتایج و drill-down |
 | `POST /{id}/publish` · `POST /{id}/reopen` · `GET /{id}/export?format=xlsx\|csv` | انتشار (قفل strict/warn)، نسخه‌ی جدید، export |
 | `GET /catalog` | آیتم‌های فعال (هر کاربر) |
+| `GET /insights?project_id=&weeks=8\|12\|26` | داشبورد پایش سه‌سطحی (فاز ۱): چراغ‌راهنمای آخرین گزارش پایدار + روند هفتگی + بایاس پیش‌بینی + تابلوی علل؛ فقط عضو پروژه (403)؛ بدون گزارش پایدار 404 |
 | `GET/POST/PUT /settings/{items,lexicon,companies,sites,conversions}` · `GET/POST /settings/item-rules` · `PUT/DELETE /settings/item-rules/{id}` · `GET /settings/decisions[/similar]` · `POST /settings/decisions/{id}/revoke` | تنظیمات (GET برای همه؛ نوشتن و تصمیم‌ها admin/leader) |
 | `GET /settings/thresholds` · `PUT /settings/thresholds` | آستانه‌های مدیریتی چراغ‌راهنما/هشدار (فاز ۰): GET هر کاربر لاگین‌شده؛ PUT فقط admin/leader؛ merge روی پیش‌فرض‌ها (`service.DEFAULT_THRESHOLDS`) |
 

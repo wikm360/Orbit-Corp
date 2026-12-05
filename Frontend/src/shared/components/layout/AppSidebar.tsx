@@ -71,6 +71,7 @@ const NAV_ITEMS = [
   { href: "/memories", label: "حافظه پروژه", icon: "memory" as const },
   { href: "/workspace", label: "فضای کاری", icon: "workspace" as const, requiresWorkspaceAccess: true },
   { href: "/volume-reports", label: "گزارش حجم عملیات", icon: "chart" as const, requiresVolumeModule: true },
+  { href: "/volume-reports/insights", label: "داشبورد پایش", icon: "chart" as const, requiresVolumeModule: true },
   { href: "/admin", label: "مدیریت", icon: "admin" as const, adminOnly: true },
   { href: "/user-management", label: "مدیریت کاربران", icon: "users" as const, requiresUserManagement: true },
 ];

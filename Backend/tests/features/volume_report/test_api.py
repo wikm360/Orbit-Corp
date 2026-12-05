@@ -629,6 +629,75 @@ def _project(data, company, name):
 B = 10**9
 
 
+async def test_insights_dashboard_scorecards_trends_forecast_bias_and_causes(client, tmp_path):
+    """فاز ۱: چراغ‌راهنمای آخرین گزارش پایدار + روند دوهفته‌ای + بایاس پیش‌بینی + تابلوی علل — و قواعد دسترسی."""
+    _, leader, leader_id, project_id, _ = await _world(client, "insights")
+    alef = await _company(client, leader, "شرکت الف")
+    outsider, _ = await _register(client, "insights-outsider@example.com")
+
+    # fresh project: no stable report yet → 404
+    assert (await client.get(f"{API}/insights?project_id={project_id}", headers=leader)).status_code == 404
+    assert (await client.get(f"{API}/insights?project_id={project_id}", headers=outsider)).status_code == 403
+
+    # week 1: actual EVM (چنگوله pv=100 ev=80 ac=100) + a forecast file whose title names week 2 (ev=150)
+    week1 = await _evm_report(client, leader, project_id, [
+        {"document_id": await _evm_document(tmp_path, project_id, leader_id, [
+            [1, "چنگوله", 1_000 * B, 100e9, 100e9, 80e9, 70e9, 100e9, 0.7, 0.8],
+            ["جمع", None, None, 100e9, 100e9, 80e9, 70e9, 100e9, 0.7, 0.8]]),
+         "company_id": alef},
+        {"document_id": await _evm_document(tmp_path, project_id, leader_id, [
+            [1, "چنگوله", 1_000 * B, 150e9, 150e9, 150e9, 140e9, 160e9, 0.88, 1.0]],
+            title="پیش بینی گزارش مدیریت ارزش کسب شده (EVM) (24 - 30 آبان ماه)"),
+         "company_id": alef},
+    ], "2026-11-08", "2026-11-14")
+    # week 2: the realized actual (pv=200 ev=160 ac=200) — the forecast said 150
+    week2 = await _evm_report(client, leader, project_id, [
+        {"document_id": await _evm_document(tmp_path, project_id, leader_id, [
+            [1, "چنگوله", 1_000 * B, 200e9, 200e9, 160e9, 140e9, 200e9, 0.7, 0.8],
+            ["جمع", None, None, 200e9, 200e9, 160e9, 140e9, 200e9, 0.7, 0.8]]),
+         "company_id": alef},
+    ], "2026-11-15", "2026-11-21")
+    assert (await client.put(f"{API}/{week2}/narratives", json={"narratives": {
+        alef: {"company_id": alef, "company_name": "شرکت الف", "raw_text": "عدم تأمین لوله و شیرآلات پروژه", "items": []},
+    }}, headers=leader)).status_code == 200
+
+    data = (await client.get(f"{API}/insights?project_id={project_id}&weeks=8", headers=leader)).json()
+    assert data["report"]["id"] == week2
+    assert data["thresholds"]["spi_red_below"] == 0.9
+
+    # holding level: PV comes from week 1's forecast (150) per the report convention, so ΣEV/ΣPV = 160/150 = 1.07
+    # (yellow, برنامه‌ای); Σev/ΣAC = 140/200 → red; margin = 160 − 200 < 0 → red
+    holding = data["holding"]
+    assert holding["spi_status"] == "yellow" and holding["cpi_status"] == "red"
+    assert holding["margin_state"] == "red"
+    assert holding["projects"] == 1
+
+    # company + project scorecard: same lights on both levels
+    company = data["companies"][0]
+    assert company["company"] == "شرکت الف"
+    assert company["total"]["spi_status"] == "yellow" and company["total"]["cpi_status"] == "red"
+    project = company["projects"][0]
+    assert project["project"] == "چنگوله"
+    assert project["spi_status"] == "yellow" and project["cpi_status"] == "red"
+    assert Decimal(project["margin"]) == Decimal("160000000000.00") - Decimal("200000000000.00")  # EV − AC (rial)
+
+    # weekly trend across the two stable reports
+    series = data["trends"]["series"]
+    assert len(series) == 1 and len(series[0]["points"]) == 2
+    assert [p["ev"] for p in series[0]["points"]] == ["80000000000.00", "160000000000.00"]  # 80e9 → 160e9 rial
+
+    # forecast accuracy: forecast 150 vs actual 160 → −6.3% (بدبین این هفته), one measured week, no 3-week streak yet
+    accuracy = company["forecast_accuracy"]
+    assert accuracy["weeks"] == 1
+    assert accuracy["bias_pct"] == -6.3
+    assert accuracy["mae_pct"] == 6.3
+    assert accuracy["alert_streak_weeks"] is None
+
+    # cause board: the note classifies deterministically as تأمین منابع
+    assert company["causes"]["categories"]["تأمین منابع"] == 1
+    assert company["causes"]["total"] == 1
+
+
 async def test_evm_is_read_per_project_company_and_holding_without_any_forecast_section(client, tmp_path):
     _, leader, leader_id, project_id, _ = await _world(client, "evm")
     alef, be = await _company(client, leader, "شرکت الف"), await _company(client, leader, "شرکت ب")

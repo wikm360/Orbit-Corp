@@ -45,6 +45,18 @@ async def catalog(context: UserContext = Depends(get_current_user_context), db: 
              "mining_only": i.mining_only} for i in rows]
 
 
+@router.get("/insights")
+async def insights(
+    project_id: uuid.UUID,
+    weeks: int = Query(default=8, ge=2, le=52),
+    context: UserContext = Depends(get_current_user_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """سه‌سطحی monitoring dashboard (فاز ۱): چراغ‌راهنمای آخرین گزارش پایدار + روند هفتگی + دقت پیش‌بینی + تابلوی علل.
+    Member of the project only (403 otherwise); no stable report yet → 404."""
+    return await service.get_insights(db, context, project_id, weeks)
+
+
 @router.get("/settings/items")
 async def settings_items(context: UserContext = Depends(get_current_user_context), db: AsyncSession = Depends(get_db)):
     return await service.list_items(db)

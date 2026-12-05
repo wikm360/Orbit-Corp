@@ -281,3 +281,39 @@ export interface PvEntry { company_id: string; project: string; pv: string | nul
 /** A project the user removed from this report's EVM (it is in no total; it can be put back). */
 export interface EvmExcluded { company_id: string; company: string; project: string }
 export interface EvmResponse { report_id: string; pv_mode: PvMode; excluded?: EvmExcluded[]; pv_manual_unmatched?: PvEntry[]; actual: EvmBasis }
+
+// ---- پایش سه‌سطحی (فاز ۱: GET /volume-reports/insights) -------------------------------------------------------
+
+export type TrafficLight = "red" | "yellow" | "green" | null;
+
+export interface InsightThresholds {
+  spi_red_below: number; spi_yellow_below: number; cpi_red_below: number; cpi_yellow_below: number;
+  bias_alert_pct: number; bias_streak_weeks: number; forecast_vs_realization_pct: number;
+  machine_broken_share_pct: number; ev_weekly_drop_pct: number;
+}
+
+/** EvmTotal/EvmProject + چراغ‌راهنما و حاشیه سود علامت‌دار (EV − AC، ریاِل). */
+export interface InsightsLevel extends EvmTotal { margin?: string | null; spi_status: TrafficLight; cpi_status: TrafficLight; margin_state: TrafficLight }
+export interface InsightsProject extends EvmProject { margin?: string | null; spi_status: TrafficLight; cpi_status: TrafficLight; margin_state: TrafficLight }
+
+export interface ForecastAccuracyPoint { company_id: string; company: string; project: string; period_end: string; forecast: string; actual: string; error_pct: number | null }
+/** بایاس/MAE هفتگی پیش‌بینی شرکت در برابر واقعیت + فلگ «بایاس N هفته پیاپی». */
+export interface ForecastAccuracy {
+  weeks: number; weeks_measured: number; bias_pct: number | null; mae_pct: number | null;
+  alert_streak_weeks: number | null; alert_streak_kind: "optimistic" | "pessimistic" | null; points: ForecastAccuracyPoint[];
+}
+export interface CauseNote { company?: string; text: string; category: string }
+export interface CauseBoard { total: number; categories: Record<string, number>; pareto: { category: string; count: number }[]; notes: CauseNote[] }
+export interface InsightsCompany {
+  company_id: string; company: string; total: InsightsLevel; projects: InsightsProject[];
+  forecast_accuracy: ForecastAccuracy; causes: CauseBoard;
+}
+export interface InsightsTrendPoint { period_end: string; pv: string | null; ev: string | null; ev_net: string | null; ac: string | null; cpi: number | null; spi: number | null; ev_is_period_income: boolean | null }
+export interface InsightsTrendSeries { company: string; project: string; points: InsightsTrendPoint[] }
+export interface InsightsResponse {
+  report: { id: string; title: string; period_label: string; period_start: string; period_end: string; status: string };
+  thresholds: InsightThresholds;
+  holding: InsightsLevel | null;
+  companies: InsightsCompany[];
+  trends: { weeks: number; series: InsightsTrendSeries[] };
+}
