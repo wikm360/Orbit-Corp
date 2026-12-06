@@ -33,7 +33,10 @@
    - گیت drift: اگر بعد از cutoff روی سرور گزارش ساخته شده باشد abort (مگر `--force`).
    - مراحل `--apply`: بکاپ کامل `vr_*` + اسناد مرجع در `backup/vr_import_<ts>/` ← import
      documents/folders (افزودنی) ← `TRUNCATE` همه‌ی `vr_*` + لود `vr_data.sql` در یک تراکنش ←
-     استخراج فایل‌ها داخل کانتینر backend با `cp -n` ← verify شمارش‌ها با manifest + چک orphan-FK.
+     فایل‌ها: چون کانتینر backend در prod دارد `read_only: true` (و `docker compose cp` با
+     rootfs فقط-خواندنی کار نمی‌کند)، `files.tgz` با یک کانتینر کمکی از ایمیجِ خود backend
+     مستقیم داخل volume ی `uploads_data` با `cp -n` استخراج می‌شود ← verify شمارش‌ها با
+     manifest + چک orphan-FK.
    - rollback: همان فایل‌های بکاپ با همان تکنیک (folders ← documents ← `vr_tables.sql`).
 
 ## نکات

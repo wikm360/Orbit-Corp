@@ -98,9 +98,18 @@ if [ -n "$BUNDLE_ALEMBIC" ] && [ "$(minor "$BUNDLE_ALEMBIC")" -gt "$(minor "${AL
   exit 1
 fi
 
-DRIFT="$(pgq -c "SELECT count(*) FROM vr_reports WHERE created_at > '$CUTOFF'")"
+# Reports created here after the cutoff are only a real loss if the bundle does not
+# contain them (re-runs after a partial apply see the already-imported reports).
+DRIFT_SQL="SELECT count(*) FROM vr_reports WHERE created_at > '$CUTOFF'"
+DRIFT_LIST_SQL="SELECT '  server report: ' || title || ' (' || status || ', ' || created_at::date || ')' FROM vr_reports WHERE created_at > '$CUTOFF'"
+if [ -s "$BUNDLE/report_ids.txt" ]; then
+  IDS_SQL="$(sed "s/.*/'&'/" "$BUNDLE/report_ids.txt" | paste -sd, -)"
+  DRIFT_SQL="$DRIFT_SQL AND id NOT IN ($IDS_SQL)"
+  DRIFT_LIST_SQL="$DRIFT_LIST_SQL AND id NOT IN ($IDS_SQL)"
+fi
+DRIFT="$(pgq -c "$DRIFT_SQL")"
 if [ "${DRIFT:-0}" != "0" ]; then
-  pgq -c "SELECT '  server report: ' || title || ' (' || status || ', ' || created_at::date || ')' FROM vr_reports WHERE created_at > '$CUTOFF'"
+  pgq -c "$DRIFT_LIST_SQL"
   if [ "$FORCE" != "1" ]; then
     echo "ABORT: $DRIFT report(s) were created on THIS server after the bundle cutoff and would be destroyed by the replace." >&2
     echo "       If that is intended, re-run with --force (a backup is taken either way)." >&2
@@ -171,22 +180,36 @@ echo "==> 3/5 replace vr_* data"
 } | "${COMPOSE[@]}" exec -T postgres psql -U "$PU" -d "$DB" -v ON_ERROR_STOP=1 -q
 pgq -c "SELECT setval(pg_get_serial_sequence('vr_activity','id'), GREATEST((SELECT COALESCE(max(id),1) FROM vr_activity), 1))" > /dev/null
 
+BUNDLE_ABS="$(cd "$BUNDLE" && pwd)"
 if [ "$SKIP_FILES" = "1" ]; then
   echo "==> 4/5 files: SKIPPED (--skip-files). Extract $BUNDLE/files.tgz into the backend UPLOAD_DIR manually:"
   echo "    members are relative to the app root (data/uploads/...); use cp -n so nothing is overwritten."
 else
-  echo "==> 4/5 files into UPLOAD_DIR"
-  "${COMPOSE[@]}" cp "$BUNDLE/files.tgz" backend:/tmp/vr_files.tgz
-  "${COMPOSE[@]}" exec -T backend sh -c '
+  # The prod backend container has read_only: true, so `docker compose cp` into it
+  # always fails. Write straight into the uploads volume through a throwaway
+  # container that uses the backend's own image (and user, when one is set).
+  echo "==> 4/5 files into the uploads volume"
+  CID="$("${COMPOSE[@]}" ps -q backend)"
+  [ -n "$CID" ] || { echo "ABORT: backend service is not running" >&2; exit 1; }
+  IMG="$(docker inspect "$CID" --format '{{.Config.Image}}')"
+  BUSER="$(docker inspect "$CID" --format '{{.Config.User}}')"
+  SRC="$(docker inspect "$CID" --format '{{range .Mounts}}{{if eq .Destination "/app/data/uploads"}}{{.Name}}{{end}}{{end}}')"
+  [ -n "$SRC" ] || { echo "ABORT: backend container has no mount at /app/data/uploads" >&2; exit 1; }
+  echo "volume: $SRC  image: $IMG  user: ${BUSER:-<default>}"
+  USER_ARGS=()
+  [ -n "$BUSER" ] && USER_ARGS=(--user "$BUSER")
+  docker run --rm ${USER_ARGS[@]+"${USER_ARGS[@]}"} \
+    -v "$SRC":/vol -v "$BUNDLE_ABS/files.tgz":/files.tgz:ro "$IMG" sh -c '
     set -e
-    mkdir -p /tmp/vr_files
-    tar xzf /tmp/vr_files.tgz -C /tmp/vr_files
-    mkdir -p /app/data/uploads
-    TOTAL=$(find /tmp/vr_files -type f | wc -l)
-    NEW=$(find /tmp/vr_files -type f | sed "s|^/tmp/vr_files/||" | while IFS= read -r rel; do [ -e "/app/$rel" ] || echo x; done | wc -l)
-    cp -rn /tmp/vr_files/. /app/
+    mkdir -p /tmp/vf
+    tar xzf /files.tgz -C /tmp/vf
+    TOTAL=$(find /tmp/vf -type f | wc -l)
+    NEW=$(find /tmp/vf -type f | sed "s|^/tmp/vf/||" | while IFS= read -r rel; do
+      p="${rel#data/uploads/}"; [ -e "/vol/$p" ] || echo x
+    done | wc -l)
+    cp -rn /tmp/vf/data/uploads/. /vol/
     echo "files in bundle: $TOTAL, new: $NEW (existing files were not overwritten)"
-    rm -rf /tmp/vr_files /tmp/vr_files.tgz
+    rm -rf /tmp/vf
   '
 fi
 

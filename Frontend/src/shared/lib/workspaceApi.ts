@@ -45,6 +45,7 @@ export const workspaceApi = {
   users: () => apiRequest<User[]>("/admin/users"),
   updateUserRole: (userId: string, role: UserRole) => apiRequest<User>(`/admin/users/${userId}/role`, { method: "PATCH", body: { role } }),
   setAccountingAccess: (userId: string, enabled: boolean) => apiRequest<User>(`/admin/users/${userId}/accounting-access`, { method: "PUT", body: { enabled } }),
+  setTechnicalOfficeAccess: (userId: string, enabled: boolean) => apiRequest<User>(`/admin/users/${userId}/technical-office-access`, { method: "PUT", body: { enabled } }),
   impersonateUser: (userId: string) => apiRequest<TokenResponse>(`/admin/impersonate/${userId}`, { method: "POST" }),
   stopImpersonation: () => apiRequest<TokenResponse>("/admin/stop-impersonation", { method: "POST" }),
 };

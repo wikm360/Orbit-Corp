@@ -106,6 +106,7 @@ SQL
 } > "$OUT/tmp_folder_ids.txt"
 { pgq -c "SELECT document_id FROM vr_report_files WHERE document_id IS NOT NULL" \
      | sort -u; } > "$OUT/document_ids.txt"
+pgq -c "SELECT id FROM vr_reports ORDER BY created_at" > "$OUT/report_ids.txt"
 
 pg <<'SQL' > "$OUT/tmp_folders.copy"
 COPY (

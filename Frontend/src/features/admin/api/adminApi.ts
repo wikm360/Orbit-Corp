@@ -12,6 +12,7 @@ export const adminApi = {
   removeUserFromTeam: workspaceApi.removeTeamMember,
   setUserRole: workspaceApi.updateUserRole,
   setAccountingAccess: workspaceApi.setAccountingAccess,
+  setTechnicalOfficeAccess: workspaceApi.setTechnicalOfficeAccess,
   setWorkspaceAccess: workspaceApi.setWorkspaceAccess,
   setUserManagementAccess: workspaceApi.setUserManagementAccess,
   setTokenLimit: workspaceApi.setTokenLimit,
