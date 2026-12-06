@@ -91,6 +91,9 @@ class Message(Base):
     contains_financial: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=false()
     )
+    # Soft number-guard result persisted with the reply (numbers >= 4 digits absent from every tool output):
+    # keeps the amber warning alive after a page reload, not only during the live SSE turn. Empty/NULL = clean.
+    unverified_numbers: Mapped[list | None] = mapped_column(JSONB, nullable=True)
     # Set on an AI reply to point back at the @-trigger message it answers,
     # so a group chat can show the reply threaded under the right message.
     reply_to_message_id: Mapped[uuid.UUID | None] = mapped_column(

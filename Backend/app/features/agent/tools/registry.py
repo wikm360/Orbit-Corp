@@ -7,7 +7,12 @@ from app.core.config import get_settings
 from app.core.dependencies import UserContext
 from app.core.exceptions import BadRequestError, ForbiddenError, NotFoundError
 from app.features.agent.schemas import ToolExecutionResult
-from app.features.agent.tools.accounting_tools import AskAccountingDbTool, InspectAccountingResultTool, PresentAccountingResultTool
+from app.features.agent.tools.accounting_tools import (
+    AskAccountingDbTool,
+    ComputeAccountingResultTool,
+    InspectAccountingResultTool,
+    PresentAccountingResultTool,
+)
 from app.features.agent.tools.base import BaseTool
 from app.features.agent.tools.document_tools import (
     GetDocumentInfoTool,
@@ -110,6 +115,7 @@ def build_default_registry() -> ToolRegistry:
         tools.append(AskAccountingDbTool())
         tools.append(InspectAccountingResultTool())
         tools.append(PresentAccountingResultTool())
+        tools.append(ComputeAccountingResultTool())
     if get_settings().volume_report_enabled:
         from app.features.volume_report.chat_tool import GetVolumeReportTool
 

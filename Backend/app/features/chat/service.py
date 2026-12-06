@@ -300,6 +300,7 @@ async def _stream_chat_events(
         sources=[s.model_dump() for s in result.citations],
         artifacts=result.artifacts,
         contains_financial=has_financial_artifacts(result.artifacts),
+        unverified_numbers=result.unverified_numbers or None,  # persisted so the guard warning survives reloads
     )
     db.add(assistant_message)
     await db.commit()
@@ -432,6 +433,7 @@ async def _generate_group_ai_reply(
             sources=[s.model_dump() for s in result.citations],
             artifacts=result.artifacts,
             contains_financial=has_financial_artifacts(result.artifacts),
+            unverified_numbers=result.unverified_numbers or None,  # persisted so the guard warning survives reloads
             reply_to_message_id=trigger_message_id,
         )
         db.add(assistant_message)

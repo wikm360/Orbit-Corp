@@ -62,7 +62,7 @@ erDiagram
 ایندکس: `created_by`, `project_id`. (هیچ CHECK بین type و project_id در DB نیست؛ در schema pydantic `ConversationCreate` اعمال می‌شود.)
 
 ### `messages`
-`id` · `conversation_id` FK CASCADE · `sender_type` enum `sender_type` (`user|assistant`) · `sender_id` FK SET NULL (null برای assistant) · `content` Text · **`sources` JSONB** (list از `SourceCitation`) · **`artifacts` JSONB** (list از artifact؛ پیش‌فرض `[]`) · **`contains_financial`** bool (پاسخ حاوی داده‌ی مالی؛ برای خواننده‌ی بدون دسترسی پنهان می‌شود) · `reply_to_message_id` FK→messages SET NULL (پاسخ AI به پیام trigger) · `created_at`.
+`id` · `conversation_id` FK CASCADE · `sender_type` enum `sender_type` (`user|assistant`) · `sender_id` FK SET NULL (null برای assistant) · `content` Text · **`sources` JSONB** (list از `SourceCitation`) · **`artifacts` JSONB** (list از artifact؛ پیش‌فرض `[]`) · **`contains_financial`** bool (پاسخ حاوی داده‌ی مالی؛ برای خواننده‌ی بدون دسترسی پنهان می‌شود) · **`unverified_numbers`** JSONB nullable (migration `0045`؛ خروجی soft number-guard روی پاسخ assistant - عددهای ≥۴ رقمی که در خروجی هیچ ابزانی نیستند؛ NULL/خالی = تمیز؛ برای خوانندهٔ بدون دسترسی مالی مثل خود متن پنهان می‌شود) · `reply_to_message_id` FK→messages SET NULL (پاسخ AI به پیام trigger) · `created_at`.
 ترتیب پیام‌ها: `(created_at, id)`. توجه: `created_at` زمان شروع transaction است، نه commit.
 ⚠️ پیام‌های `tool` و `tool_calls` (دورهای میانی agent) **ذخیره نمی‌شوند**؛ فقط متن نهایی + sources + artifacts.
 
@@ -125,6 +125,10 @@ erDiagram
 | `0043_to_first_period_contract` | داده‌ای: ردیف‌های «اولین دورهٔ نوع» که از تاریخ Null دارند، تاریخ قرارداد را در `period_from` می‌گیرند (وقتی تاریخ قرارداد معتبر باشد) |
 | `0041_to_date_columns_len` | عریض‌کردن `to_contracts.contract_date`، `to_statements.period_from/to` و `to_income_registrations.letter_date` از varchar(10) به varchar(20) (مقادیر verbatim فایل‌های واقعی) |
 | `0040_technical_office_seed` | seed داده‌ای `to_company_profiles` برای شش شرکت شناخته‌شده (idempotent با `ON CONFLICT DO NOTHING`؛ downgrade حذف همان ردیف‌ها) |
+| `0037_db_query_result_rows` | جدول `db_query_results` - ردیف‌های واکشی‌شدهٔ هر کوئری مالی موفق (سقف `RAHKARAN_DB_MAX_ROWS`، TTL `RAHKARAN_RESULT_TTL_HOURS`) برای `inspect`/`compute`/صفحه‌بندی فرانت بدون اجرای مجدد SQL؛ FK CASCADE به `db_query_logs` |
+| `0044_to_backfill_letter_numbers` | داده‌ای: backfill شماره نامهٔ خودکار «{سال}-د-{ترتیب}» برای درآمدهای ثبت‌شده قبل از feature شماره‌گذاری خودکار (downgrade داده برنمی‌گرداند) |
+| `0042_to_period_from_previous` + `0043_to_first_period_contract` | داده‌ای: `period_from` صورت‌وضعیت = تا‌تاریخ دورهٔ قبلی همان نوع؛ ردیف‌های «اولین دوره» بدون تاریخ از تاریخ قرارداد |
+| `0045_message_unverified_numbers` | ستون `messages.unverified_numbers` JSONB nullable - persist شدن خروجی soft number-guard (هشدار کهربایی بعد از reload هم می‌ماند) |
 
 قواعد: ← [guides/add-migration.md](guides/add-migration.md). تست `tests/test_migrations.py` تضمین می‌کند `upgrade head` دقیقاً همان جدول/ستون‌های `Base.metadata` را می‌سازد (فقط نام ستون‌ها مقایسه می‌شود، نه نوع/ایندکس).
 

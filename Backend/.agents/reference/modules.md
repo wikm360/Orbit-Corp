@@ -71,7 +71,7 @@
 | `service.py` | مدیریت گفتگو، SSE (`stream_chat_response`), گروه (`post_group_message`, `_generate_group_ai_reply`), `_agent_engine` سراسری، عنوان خودکار، `_failed_turn_result` |
 | `ws.py` | `ConnectionManager` (Redis pub/sub) + `publish_event` |
 ### agent
-`engine.py` (`AgentEngine`, `SYSTEM_PROMPT`, `MAX_STEPS`=8) · `tools/folder_tools.py` (`BrowseFolderTool`, `project_tree_summary`) · `schemas.py` (`SourceCitation`, `AgentActivityEvent`, `ToolExecutionResult`, `AgentTurnResult`) · `scope.py` (`resolve_retrieval_scope`) · `tools/{base,registry,document_tools,project_tools,memory_tools,accounting_tools}.py`.
+`engine.py` (`AgentEngine`, `SYSTEM_PROMPT`, `MAX_STEPS`=10) · `tools/folder_tools.py` (`BrowseFolderTool`, `project_tree_summary`) · `schemas.py` (`SourceCitation`, `AgentActivityEvent`, `ToolExecutionResult`, `AgentTurnResult`) · `scope.py` (`resolve_retrieval_scope`) · `tools/{base,registry,document_tools,project_tools,memory_tools,accounting_tools}.py`.
 ### budget_dashboard
 | فایل | کار |
 |---|---|

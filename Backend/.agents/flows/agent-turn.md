@@ -23,11 +23,11 @@
 5. تاریخچه: **۳۰ پیام آخر** (`_load_history`)؛ نقش `assistant` برای پاسخ‌های AI، `user` برای بقیه. در گروه، پیام کاربر با `"<نام یا ایمیل>: "` شروع می‌شود (نام‌ها با یک query).
 ⚠️ فقط `content` پیام‌ها بازپخش می‌شود؛ `sources`/`artifacts` و نتایج ابزارهای turnهای قبلی نه. پس مدل در turn بعد جدول SQL قبلی را «نمی‌بیند» جز آنچه در متن پاسخ قبلی‌اش آمده.
 
-## حلقه (`MAX_STEPS = 8`)
+## حلقه (`MAX_STEPS = 10`)
 ```
-for step in 0..7:
+for step in 0..9:
     tools = registry.to_openai_tools()
-    stream = llm.stream_chat(messages, tools, tool_choice="none" if step == 7 else "auto")   # آخرین گام: همان ابزارها ولی ممنوع → مجبور به پاسخ، بدون خراب‌کردن prefix cache
+    stream = llm.stream_chat(messages, tools, tool_choice="none" if step == 9 else "auto")   # آخرین گام: همان ابزارها ولی ممنوع → مجبور به پاسخ، بدون خراب‌کردن prefix cache
       - content delta → callback("agent_activity",{generating}) (یک‌بار) + callback("delta")
       - tool_calls    → ذخیره
     اگر tool_calls نبود: full_response = متن گام؛ break

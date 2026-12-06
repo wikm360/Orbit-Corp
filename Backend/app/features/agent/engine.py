@@ -28,7 +28,9 @@ settings = get_settings()
 # Hard cap on tool-call round-trips per turn: on the final step the model may not call tools (`tool_choice="none"`), so
 # it must answer with whatever it has learned so far rather than looping forever.
 # browse folders -> search -> (reworded search | read the exact pages) -> answer needs room; the last step caps the cost.
-MAX_STEPS = 8
+# Accounting turns are the deepest: ask_accounting_db -> inspect_accounting_result -> present_accounting_result -> answer
+# already spends 3 steps, so an exploration query + refinement no longer fits in 8 (raised to 10, phase 4).
+MAX_STEPS = 10
 _QUOTA_TEXT = "سقف مصرف توکن شما به پایان رسید و پاسخ کامل نشد. برای ادامه با مدیر سیستم تماس بگیرید."
 
 # Shown to the user when the model still has no answer after the tool budget and the answer-only retry.
@@ -375,7 +377,7 @@ class AgentEngine:
                     continue
                 if call["name"] in _DOCUMENT_READ_TOOLS:
                     status = "reading_documents"
-                elif call["name"] in ("ask_accounting_db", "present_accounting_result"):
+                elif call["name"] in ("ask_accounting_db", "present_accounting_result", "compute_accounting_result"):
                     status = "querying_database"
                 else:
                     status = "searching"

@@ -45,7 +45,8 @@ MODEL_NOTE = (
     "اگر این نتیجه فقط کاوش میانی بود، علامت نزن. "
     "هر نتیجه این نوبت با alias هم می‌آید (r1 = اولین نتیجه، r2 = دومین ...). برای نوشتن «تعداد کل ردیف‌ها» یا «جمع مبالغ» خودت عدد تایپ نکن؛ "
     "از placeholder استفاده کن: {{r1.row_count}} یا {{r1.sum.نام‌ستون‌اصلی}} (ستون‌های جمع‌پذیر در column_sums نتیجه‌اند). "
-    "قبل از نتیجه‌گیری دربارهٔ الگوها یا عددی که جمعش جور درنمی‌آید، می‌توانی با inspect_accounting_result (action=profile یا values) کل نتیجه را بدون کوئری جدید بررسی کنی."
+    "قبل از نتیجه‌گیری دربارهٔ الگوها یا عددی که جمعش جور درنمی‌آید، می‌توانی با inspect_accounting_result (action=profile یا values) کل نتیجه را بدون کوئری جدید بررسی کنی. "
+    "برای جمع/گروه‌بندی/فیلتر/نسبت روی همین نتیجه هم می‌توانی به‌جای کوئری جدید از compute_accounting_result استفاده کنی."
 )
 
 
@@ -291,6 +292,38 @@ async def _store_result_rows(
     except Exception:
         logger.warning("Storing result rows for query %s failed (inspection/paging unavailable for it)", query_log_id, exc_info=True)
         await db.rollback()
+
+
+async def store_derived_result(
+    db: AsyncSession,
+    *,
+    user_id: uuid.UUID | None,
+    conversation_id: uuid.UUID | None,
+    spec: str,
+    columns: list[str],
+    rows: list[list[Any]],
+    total_rows: int | None,
+    truncated: bool,
+) -> str:
+    """Persists a compute_accounting_result outcome as its own log + result rows (same TTL and caps as query
+    results) so the derived table is inspectable/pageable and can be marked final like any other result.
+    Returns the new query_id. `sql_text` stays empty: nothing ran on SQL Server - the spec lives in `question`."""
+    log = DbQueryLog(
+        user_id=user_id,
+        conversation_id=conversation_id,
+        question=f"compute_accounting_result: {spec}",
+        hint_keys=[],
+        sql_text=None,
+        attempts=1,
+        status=QueryStatus.OK,
+        row_count=total_rows,
+        truncated=truncated,
+    )
+    db.add(log)
+    await db.commit()
+    await db.refresh(log)
+    await _store_result_rows(db, query_log_id=log.id, columns=columns, rows=rows, total_rows=total_rows)
+    return str(log.id)
 
 
 async def get_stored_result(

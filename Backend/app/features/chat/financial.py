@@ -17,6 +17,7 @@ def messages_for_reader(messages, can_use_accounting: bool) -> list[MessageRead]
     for message in messages:
         read = MessageRead.model_validate(message)
         if read.contains_financial and not can_use_accounting:
-            read = read.model_copy(update={"content": FINANCIAL_PLACEHOLDER, "sources": [], "artifacts": []})
+            # unverified_numbers are digits lifted from the (hidden) answer text: withhold them with the rest.
+            read = read.model_copy(update={"content": FINANCIAL_PLACEHOLDER, "sources": [], "artifacts": [], "unverified_numbers": None})
         result.append(read)
     return result

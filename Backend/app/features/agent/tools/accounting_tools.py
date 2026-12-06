@@ -1,12 +1,15 @@
 import re
+import time
 from typing import Any
 
+from app.core.config import get_settings
 from app.core.dependencies import UserContext
 from app.core.exceptions import ForbiddenError
 from app.features.agent.schemas import ToolExecutionResult
 from app.features.agent.tools.base import BaseTool
 from app.features.chat.models import Conversation, ConversationType
-from app.features.db_connector import inspector, service as db_connector_service
+from app.features.db_connector import computer, inspector, service as db_connector_service
+from app.features.db_connector.artifacts import build_sql_result_artifact, column_kind
 
 # Engine reads this marker artifact type out of a tool result and applies the role to the matching
 # sql_result artifact (it never reaches the client).
@@ -204,3 +207,186 @@ class InspectAccountingResultTool(BaseTool):
         else:
             text = inspector.profile_text(columns, rows, total_rows)
         return ToolExecutionResult(text=text + "\n\n(این اعداد عیناً از ردیف‌های ذخیره‌شده‌ی همان کوئری محاسبه شده - می‌توانی بدون تحقیق بیشتر به آن‌ها استناد کنی.)")
+
+
+def _column_sums(columns: list[str], rows: list[list]) -> dict[str, Any]:
+    """Exact sums of the money-kind columns over ALL given rows (Decimal arithmetic, ints for Rial)."""
+    from decimal import Decimal
+
+    sums: dict[str, Any] = {}
+    for i, name in enumerate(columns):
+        if len(sums) >= 6 or column_kind(name, [r[i] for r in rows if i < len(r)]) != "money":
+            continue
+        total = Decimal(0)
+        seen = False
+        for r in rows:
+            value = r[i] if i < len(r) else None
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                total += Decimal(str(value))
+                seen = True
+        if seen:
+            sums[name] = int(total) if total == total.to_integral_value() else float(total)
+    return sums
+
+
+class ComputeAccountingResultTool(BaseTool):
+    name = "compute_accounting_result"
+    description = (
+        "Compute over the FULL stored result of an ask_accounting_db call (result_id = its query_id) WITHOUT a new "
+        "SQL query: filter rows, add derived columns, group + aggregate (exact sums), join or diff two results. "
+        "Deterministic, exact Rial arithmetic; the outcome appears as a NEW result card the user can open, and it can "
+        "be marked with present_accounting_result like any other result. Expressions are small T-SQL snippets "
+        "(parsed and whitelisted - columns of the result, + - * /, comparisons, AND/OR/NOT, LIKE, IS NOT NULL, "
+        "ABS/ROUND/COALESCE/ISNULL/NULLIF; aggregates only in `aggregates`). Examples: group_by=[project_name], "
+        "aggregates=[\"sum(amount) AS total\", \"count(*) AS n\"]; derive=[\"net = debit - credit\"]; "
+        "ratio: aggregates=[\"sum(cost) / nullif(sum(revenue), 0) AS ratio\"]. One operation per call."
+    )
+    parameters = {
+        "type": "object",
+        "properties": {
+            "result_id": {
+                "type": "string",
+                "description": "The query_id of the ask_accounting_db result to compute over.",
+            },
+            "filter": {
+                "type": "string",
+                "description": "Boolean expression over the result's columns, e.g. net_debit > 0 AND counterparty_name LIKE N'%ملت%'.",
+            },
+            "derive": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Row-level columns to add, each 'name = expression' (no aggregates), e.g. net = debit - credit.",
+            },
+            "group_by": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Column names to group by (without aggregates: distinct rows).",
+            },
+            "aggregates": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Per-group expressions containing sum/count/avg/min/max, e.g. 'sum(amount) AS total', 'sum(cost) / nullif(sum(revenue), 0) AS ratio'.",
+            },
+            "mode": {
+                "type": "string",
+                "enum": ["compute", "join", "diff"],
+                "description": "compute (default) = filter/derive/group+aggregate on result_id; join = bring columns of second_result_id over; diff = numeric comparison of two results on key columns.",
+            },
+            "second_result_id": {
+                "type": "string",
+                "description": "join/diff: the query_id of the second ask_accounting_db result.",
+            },
+            "on": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "join/diff: key column name(s) matching rows between the two results.",
+            },
+            "join_type": {"type": "string", "enum": ["inner", "left"], "description": "join: default left."},
+            "take": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "join: columns to bring from the second result (default: all except the keys).",
+            },
+            "columns": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "diff: column names of the FIRST result to compare (default: names common to both).",
+            },
+            "columns_second": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "diff: aligned column names of the SECOND result when they differ from the first (same order as columns).",
+            },
+        },
+        "required": ["result_id"],
+    }
+
+    def is_available_for(self, context: UserContext | None = None, conversation: Conversation | None = None) -> bool:
+        return _accounting_allowed(context, conversation)
+
+    async def execute(
+        self,
+        *,
+        db,
+        context: UserContext,
+        conversation: Conversation,
+        result_id: str,
+        mode: str = "compute",
+        second_result_id: str | None = None,
+        filter: str | None = None,  # noqa: A002 - the model-facing parameter name is `filter`
+        derive: list[str] | None = None,
+        group_by: list[str] | None = None,
+        aggregates: list[str] | None = None,
+        on: list[str] | None = None,
+        join_type: str = "left",
+        take: list[str] | None = None,
+        columns: list[str] | None = None,
+        columns_second: list[str] | None = None,
+        **_: Any,
+    ) -> ToolExecutionResult:
+        if not context.can_use_accounting:
+            raise ForbiddenError("Accounting access is required.")
+        if conversation.type == ConversationType.PROJECT_GROUP:
+            raise ForbiddenError("The accounting database cannot be queried in a group chat.")
+        settings = get_settings()
+        started = time.monotonic()
+
+        try:
+            columns_a, rows_a, _total_a = await inspector.load_inspectable_result(db, context=context, result_id=result_id)
+            source_ids = [result_id]
+            if mode in ("join", "diff"):
+                if not second_result_id:
+                    return ToolExecutionResult(text="برای join/diff باید second_result_id هم بدهی (query_id نتیجهٔ دوم).")
+                columns_b, rows_b, _total_b = await inspector.load_inspectable_result(
+                    db, context=context, result_id=second_result_id
+                )
+                source_ids.append(second_result_id)
+                if mode == "join":
+                    out_columns, out_rows, spec = computer.join(
+                        columns_a=columns_a, rows_a=rows_a, columns_b=columns_b, rows_b=rows_b,
+                        on=on or [], take=take, how=join_type,
+                    )
+                else:
+                    out_columns, out_rows, spec = computer.diff(
+                        columns_a=columns_a, rows_a=rows_a, columns_b=columns_b, rows_b=rows_b,
+                        on=on or [], columns=columns, columns_second=columns_second,
+                    )
+            else:
+                if not (filter or derive or group_by or aggregates):
+                    return ToolExecutionResult(
+                        text="حداقل یکی از filter، derive، group_by یا aggregates لازم است؛ برای همین نتیجه کوئری جدید ننویس."
+                    )
+                out_columns, out_rows, spec = computer.compute(
+                    columns=columns_a, rows=rows_a,
+                    filter_expr=filter, derive=derive, group_by=group_by, aggregates=aggregates,
+                )
+        except computer.ComputeError as exc:
+            return ToolExecutionResult(text=f"{exc}\n(ستون‌ها را با inspect_accounting_result (action=profile) چک کن و دوباره تلاش کن.)")
+
+        # Same cap as a query result: everything above it is not stored; the count stays exact.
+        total_rows = len(out_rows)
+        truncated = total_rows > settings.rahkaran_db_max_rows
+        stored_rows = out_rows[: settings.rahkaran_db_max_rows]
+        sums = _column_sums(out_columns, out_rows)
+        query_id = await db_connector_service.store_derived_result(
+            db, user_id=context.id, conversation_id=conversation.id, spec=spec,
+            columns=out_columns, rows=stored_rows, total_rows=total_rows, truncated=truncated,
+        )
+        artifact = build_sql_result_artifact(
+            query_id=query_id,
+            question=f"compute_accounting_result: {spec}",
+            sql=spec,  # the compute spec takes the SQL slot of the card, so the user sees WHAT was derived
+            columns=out_columns,
+            rows=stored_rows,
+            truncated=truncated,
+            duration_ms=int((time.monotonic() - started) * 1000),
+            data_as_of={},  # freshness of the SOURCE result applies; nothing was re-executed
+            max_rows=settings.rahkaran_artifact_max_rows,
+            total_rows=total_rows,
+            column_sums=sums,
+        )
+        artifact["derived_from"] = source_ids  # lineage: this card is derived from stored results, not re-run SQL
+        text = computer.result_text(
+            spec, out_columns, out_rows, rows_to_model=settings.rahkaran_db_rows_to_model, source_ids=source_ids
+        )
+        return ToolExecutionResult(text=text, artifacts=[artifact])

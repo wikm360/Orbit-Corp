@@ -17,6 +17,8 @@ class MessageRead(BaseModel):
     sources: list[SourceCitation]
     artifacts: list[dict] = []
     contains_financial: bool = False
+    # Numbers >=4 digits the answer contains but no tool output does (soft number guard); None = clean.
+    unverified_numbers: list[str] | None = None
     reply_to_message_id: uuid.UUID | None
     created_at: datetime
 
