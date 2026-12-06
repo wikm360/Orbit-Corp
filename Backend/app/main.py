@@ -25,6 +25,7 @@ from app.features.documents.router import router as documents_router
 from app.features.memory.router import router as memory_router
 from app.features.projects.router import router as projects_router
 from app.features.user_management.router import router as user_management_router
+from app.features.technical_office.router import router as technical_office_router
 
 # Configure root/app logging so agent loop steps, RAG queries, and tool calls appear in docker compose logs
 logging.basicConfig(
@@ -132,6 +133,8 @@ if settings.volume_report_enabled:
     from app.features.volume_report.router import router as volume_report_router
 
     app.include_router(volume_report_router, prefix=settings.api_prefix)
+if settings.technical_office_enabled:
+    app.include_router(technical_office_router, prefix=settings.api_prefix)
 
 setup_admin_panel(app)
 

@@ -157,6 +157,11 @@ async def require_accounting_access(user: User = Depends(get_current_user)) -> U
         raise ForbiddenError("Accounting access is required for this action")
     return user
 
+async def require_technical_office_access(user: User = Depends(get_current_user)) -> User:
+    if not user.has_technical_office_access:
+        raise ForbiddenError("Technical office access is required for this action")
+    return user
+
 
 async def require_user_management_access(user: User = Depends(get_current_user)) -> User:
     """Holders of the delegated user-management permission (and super admins)."""

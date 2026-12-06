@@ -141,3 +141,11 @@ OCR و SQL از همان `LLM_API_BASE_URL`/`LLM_API_KEY` استفاده می‌
 | `VR_AGENT_BATCH_SIZE` | 40 | سقف گروه در هر `get_groups`/`classify` |
 | `VR_LLM_AUTO_ACCEPT_CONFIDENCE` | 1.0 | 1.0 = هرگز؛ کمتر → پیشنهاد با اطمینان ≥ آستانه وارد حافظه می‌شود (تا چند هفته فعال نکنید) |
 | `VR_ANALYTICS_ENABLED` | false | گذر آنالیتیکس فاز ۱: پارس شیت «گزارش هزینه» + قیمت واحد صورت‌وضعیت (`vr_expense_rows`/`vr_line_prices`) و endpointهای `GET /volume-reports/{id}/analytics|expenses`. خاموش = دقیقاً رفتار قبل (هیچ پارس/نوشته‌ی اضافه، endpointها 404) |
+
+## Technical office (`technical_office`)
+| متغیر | پیش‌فرض | کار |
+|---|---|---|
+| `TECHNICAL_OFFICE_ENABLED` | false | سوییچ اصلی: با false هیچ endpointی از `/technical-office` ثبت نمی‌شود (فرانت با probe 404 منو را پنهان می‌کند) |
+| `TECHNICAL_OFFICE_CHROMIUM_PATH` | خالی | مسیر صریح Chrome/Chromium برای رندر PDF «کاربرگ ثبت درآمد»؛ خالی = ترتیب خودکار (google-chrome/chromium سیستم، سپس Chromium خود Playwright) |
+
+قالب و فونت: `app/features/technical_office/letter_template/letter.html` + `letter_template/fonts/Vazirmatn-{Regular,Bold}.ttf` (داخل مخزن؛ به‌صورت data-URI تزریق می‌شوند). لوگوی شرکت‌ها از ستون `to_company_profiles.logo_path` (مسیر فایل؛ نبود → سربرگ فقط‌متن). ← [../flows/technical-office.md](../flows/technical-office.md)

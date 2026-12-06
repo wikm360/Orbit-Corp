@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>{{ title }}</title>
+<style>
+  /* Fonts are inlined as data URIs by letter.py so the letter renders identically everywhere. */
+  @font-face {
+    font-family: "Vazirmatn";
+    src: url("{{ font_regular }}") format("truetype");
+    font-weight: 400;
+  }
+  @font-face {
+    font-family: "Vazirmatn";
+    src: url("{{ font_bold }}") format("truetype");
+    font-weight: 700;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: "Vazirmatn", sans-serif;
+    direction: rtl;
+    color: #1e293b;
+    font-size: 11.5px;
+    padding: 12px 24px 16px;
+  }
+  .topbar { height: 7px; border-radius: 6px; margin-bottom: 10px;
+    background: linear-gradient(90deg, #1e3a8a 0%, #0ea5e9 35%, #22c55e 70%, #facc15 100%); }
+  .header { display: flex; justify-content: space-between; align-items: flex-start; }
+  .header .company { display: flex; gap: 12px; align-items: center; }
+  .header .company img.logo { height: 62px; }
+  .header .company .name { font-size: 17px; font-weight: 700; color: #16324f; }
+  .header .company .meta { margin-top: 4px; font-size: 10.5px; color: #64748b; }
+  .header .meta-num { font-family: "Vazirmatn", sans-serif; direction: ltr; unicode-bidi: embed; }
+  .pagetitle { text-align: center; margin-bottom: 10px; }
+  .pagetitle .chip { font-size: 13px; font-weight: 700; color: #16324f; border: 1px solid #cbd5e1;
+    border-radius: 10px; padding: 4px 18px; display: inline-block; }
+  .titleblock { text-align: left; }
+  .titleblock .field { margin-top: 7px; font-size: 11.5px; color: #334155; }
+  .stampbox { margin-top: 10px; font-size: 10px; color: #94a3b8; display: inline-flex; flex-direction: column; align-items: center; gap: 4px; }
+  .qr { width: 52px; height: 52px; border: 1px solid #e2e8f0; border-radius: 6px;
+    background-image:
+      repeating-linear-gradient(0deg, #cbd5e1 0 3px, transparent 3px 6px),
+      repeating-linear-gradient(90deg, #cbd5e1 0 3px, transparent 3px 6px);
+    background-blend-mode: multiply; }
+  h2.salutation { font-size: 14px; font-weight: 700; color: #16324f; margin: 12px 0 5px; text-align: right; }
+  p.greeting { font-size: 12px; margin-bottom: 8px; }
+  p.body { font-size: 12px; line-height: 1.8; text-align: justify; }
+  .num { direction: ltr; unicode-bidi: embed; }
+  .cards { display: flex; gap: 14px; margin-top: 10px; }
+  .cards .card { flex: 1; border: 1px solid #dbe4ee; background: #f8fafc; border-radius: 10px; padding: 9px 16px; }
+  .cards .card .label { font-size: 11px; color: #475569; }
+  .cards .card .value { margin-top: 8px; font-size: 14px; font-weight: 700; color: #16324f; }
+  .calc { border: 1px solid #cbd5e1; border-radius: 12px; margin-top: 10px; padding: 4px 18px; position: relative; overflow: hidden; }
+  .calc .watermark { position: absolute; inset: 0; opacity: 0.05; display: flex; align-items: center; justify-content: center;
+    font-size: 150px; font-weight: 700; color: #16324f; pointer-events: none; }
+  .calc .watermark img { max-width: 60%; max-height: 90%; object-fit: contain; }
+  .calc .row { display: flex; justify-content: space-between; align-items: baseline; padding: 6.5px 0; border-bottom: 1px solid #eef2f7; }
+  .calc .row:last-child { border-bottom: none; }
+  .calc .row .label { font-size: 12px; font-weight: 700; color: #16324f; }
+  .calc .row .label .sub { display: block; font-size: 10px; font-weight: 400; color: #94a3b8; margin-top: 3px; }
+  .calc .row.red .label, .calc .row.red .amount { color: #b91c1c; }
+  .calc .row .amount { font-size: 13px; font-weight: 700; color: #16324f; }
+  .final { margin-top: 10px; border: 1px solid #86efac; background: #f0fdf4; border-radius: 12px;
+    padding: 10px 18px; display: flex; justify-content: space-between; align-items: center; }
+  .final .label { font-size: 13.5px; font-weight: 700; color: #166534; }
+  .final .value { font-size: 17px; font-weight: 700; color: #166534; }
+  .badge { display: inline-block; background: #166534; color: #ffffff; border-radius: 8px;
+    padding: 3px 12px; font-size: 11px; font-weight: 700; margin-right: 10px; }
+  .signatures { display: flex; justify-content: space-between; margin-top: 16px; }
+  .signatures .sign { width: 30%; border: 1px solid #e2e8f0; border-radius: 10px; padding: 9px 10px 12px; text-align: center; }
+  .signatures .sign .role { font-size: 12px; font-weight: 700; color: #16324f; }
+  .signatures .sign .company { font-size: 10.5px; color: #64748b; margin-top: 6px; }
+  .signatures .sign .pen { margin-top: 10px; font-size: 11px; color: #cbd5e1; }
+  .signatures .spacer { width: 30%; }
+  .footer-note { margin-top: 18px; font-size: 10px; color: #94a3b8; text-align: center; }
+</style>
+</head>
+<body>
+  <div class="topbar"></div>
+
+  <div class="pagetitle"><span class="chip">( {{ title }} )</span></div>
+  <div class="header">
+    <div class="company">
+      {% if logo_data_uri %}<img class="logo" src="{{ logo_data_uri }}" alt="">{% endif %}
+      <div>
+        <div class="name">{{ company_display_name }}</div>
+        {% if company_meta %}<div class="meta">{{ company_meta }}</div>{% endif %}
+      </div>
+    </div>
+    <div class="titleblock">
+      <div class="field">شماره: <span class="num">{{ letter_no }}</span></div>
+      <div class="field">تاریخ: <span class="num">{{ letter_date }}</span></div>
+      <div class="field">پیوست: ................</div>
+      <div class="stampbox">
+        <div class="qr" aria-hidden="true"></div>
+        <span>تایید شد</span>
+      </div>
+    </div>
+  </div>
+
+  <h2 class="salutation">مدیریت محترم {{ company_display_name }}</h2>
+  <p class="greeting">با سلام</p>
+  <p class="body">{{ body }}</p>
+
+  <div class="cards">
+    <div class="card">
+      <div class="label">جمع تجمعی صورت {{ statement_type_word }} این قرارداد تا قبل این دوره</div>
+      <div class="value">{{ cumulative_before }}</div>
+    </div>
+    <div class="card">
+      <div class="label">جمع تجمعی صورت {{ statement_type_word }} این قرارداد تا این دوره</div>
+      <div class="value">{{ cumulative_to_date }}</div>
+    </div>
+  </div>
+
+  <div class="calc">
+    <!-- {% if final_badge %}<div style="text-align:left; padding: 8px 0;"><span class="badge">تأیید نهایی ✓</span></div>{% endif %} -->
+    <div class="watermark">{% if watermark_logo %}<img src="{{ watermark_logo }}" alt="">{% else %}{{ watermark }}{% endif %}</div>
+    <div class="row">
+      <div class="label">مبلغ ناخالص {{ statement_type_word }}<span class="sub">مبلغ صورت‌وضعیت</span></div>
+      <div class="amount">{{ gross }}</div>
+    </div>
+    <div class="row red">
+      <div class="label">مبلغ کل بیمه پیمانکار<span class="sub">{{ insurance_rate }}٪ × ناخالص</span></div>
+      <div class="amount">{{ insurance }}</div>
+    </div>
+    <div class="row red">
+      <div class="label">سپرده حسن انجام کار<span class="sub">{{ goodwork_rate }}٪ × ناخالص</span></div>
+      <div class="amount">{{ goodwork }}</div>
+    </div>
+    <div class="row red">
+      <div class="label">سپرده حسن انجام تعهدات<span class="sub">{{ commitment_rate }}٪ × ناخالص</span></div>
+      <div class="amount">{{ commitment }}</div>
+    </div>
+    <div class="row red">
+      <div class="label">کسر پیش‌دریافت<span class="sub">مبلغ ثابت</span></div>
+      <div class="amount">{{ advance }}</div>
+    </div>
+    <div class="row">
+      <div class="label">مبلغ خالص درآمد قبل از ارزش افزوده<span class="sub">{{ net_paid_formula }}</span></div>
+      <div class="amount">{{ net_paid }}</div>
+    </div>
+    <div class="row">
+      <div class="label">مبلغ مالیات بر ارزش افزوده<span class="sub">{{ vat_rate }}٪ × ناخالص</span></div>
+      <div class="amount">{{ vat }}</div>
+    </div>
+  </div>
+
+  <div class="final">
+    <div class="label">مبلغ خالص بستانکاری (ح - دریافتنی)</div>
+    <div class="value">{{ net_receivable }}</div>
+  </div>
+
+  <div class="signatures">
+    <div class="sign">
+      <div class="role">مدیرعامل</div>
+      <div class="company">{{ company_display_name }}</div>
+      <div class="pen">&#9998;</div>
+    </div>
+    <div class="sign">
+      <div class="role">مدیر مالی</div>
+      <div class="company">{{ company_display_name }}</div>
+      <div class="pen">&#9998;</div>
+    </div>
+    <div class="spacer"></div>
+    <div class="sign">
+      <div class="role">دفتر فنی</div>
+      <div class="company">{{ company_display_name }}</div>
+      <div class="pen">&#9998;</div>
+    </div>
+  </div>
+
+  {% if footer_note %}<div class="footer-note">{{ footer_note }}</div>{% endif %}
+</body>
+</html>

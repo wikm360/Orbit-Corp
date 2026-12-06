@@ -15,5 +15,6 @@ from app.features.memory import models as _memory_models  # noqa: F401
 from app.features.projects import models as _projects_models  # noqa: F401
 from app.features.usage import models as _usage_models  # noqa: F401
 from app.features.volume_report import models as _volume_report_models  # noqa: F401
+from app.features.technical_office import models as _technical_office_models  # noqa: F401
 
 __all__: list[str] = []

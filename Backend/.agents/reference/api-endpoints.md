@@ -168,6 +168,29 @@
 | `GET/POST/PUT /settings/{items,lexicon,companies,sites,conversions}` · `GET/POST /settings/item-rules` · `PUT/DELETE /settings/item-rules/{id}` · `GET /settings/decisions[/similar]` · `POST /settings/decisions/{id}/revoke` | تنظیمات (GET برای همه؛ نوشتن و تصمیم‌ها admin/leader) |
 | `GET /settings/thresholds` · `PUT /settings/thresholds` | آستانه‌های مدیریتی چراغ‌راهنما/هشدار (فاز ۰): GET هر کاربر لاگین‌شده؛ PUT فقط admin/leader؛ merge روی پیش‌فرض‌ها (`service.DEFAULT_THRESHOLDS`) |
 
+## technical-office (فقط با `TECHNICAL_OFFICE_ENABLED=true`)
+پیشوند `/api/v1/technical-office`؛ **همه** مسیرها `Depends(require_technical_office_access)` دارند (فلگ `technical_office_access`؛ super_admin همیشه) و با فلگ خاموش کل router ثبت نمی‌شود (404). لیست‌ها `limit/offset` با پاسخ `{items,total}`؛ اعداد رشته‌ی دسیمال. جزئیات: [../flows/technical-office.md](../flows/technical-office.md).
+
+| مسیر | شرح |
+|---|---|
+| `GET /contracts?project_id=&province=&employer=&contractor_company=&status=&q=` | لیست قراردادها (`q` روی contract_no/project_name/name با ilike) |
+| `POST /contracts` · `GET/PATCH/DELETE /contracts/{id}` | CRUD؛ GET جزئیات شامل `statement_count` و جمع ناخالص/خالص قطعی‌ها؛ تکراری `(contract_no, contractor_company)` 409؛ حذف cascade |
+| `GET /contracts/{id}/income-summary` | جمع‌های تجمعی درآمد (ناخالص، بستانکاری، تعداد؛ تفکیک draft/final) |
+| `GET /statements?contract_id=&type=&is_final=&q=` | لیست سراسری صورت‌وضعیت‌ها + اطلاعات والد (برای صفحه‌ی مستقل فرانت) |
+| `GET /contracts/{id}/statements` · `POST /contracts/{id}/statements` | لیست/ساخت ذیل قرارداد؛ تکراری `(contract_id, type, statement_no)` 409؛ تایید بدون تاریخ → تاریخ همان لحظه |
+| `PATCH/DELETE /statements/{id}` | ویرایش/حذف صورت‌وضعیت |
+| `GET /incomes?statement_id=&contract_id=&workflow_status=&q=` | لیست سراسری ثبت درآمد + اطلاعات والد |
+| `GET /statements/{id}/incomes` · `POST /statements/{id}/incomes` | لیست/ساخت نامه؛ مبلغ کسرها محاسبه/override می‌شوند؛ `cumulative_gross_before` اسنپ‌شات ساخت |
+| `PATCH/DELETE /incomes/{id}` | ویرایش (کسرهای overrideنشده با تغییر gross/نرخ بازمحاسبه) / حذف |
+| `POST /incomes/{id}/finalize` · `POST /incomes/{id}/unfinalize` | تأیید نهایی ✓ / بازگرداندن به پیش‌نویس |
+| `GET /incomes/{id}/letter.pdf` | کاربرگ ثبت درآمد (Playwright/Chromium، RTL) با نام فایل `income-letter-{letter_no|id}.pdf` |
+| `GET /contracts/export?format=csv\|xlsx&…` · `GET /statements/export?…` · `GET /incomes/export?…` | خروجی با همان فیلترهای لیست؛ CSV با BOM و سرستون‌های فارسی هم‌قالب ایمپورت |
+| `POST /import/contracts?dry_run=` · `POST /import/statements?dry_run=` · `POST /import/incomes?dry_run=` | multipart؛ `dry_run=true` پیش‌فرض → گزارش جدید/تکراری/خطادار + تطبیق پروژه. ورودی درآمد (HTML-as-.xls اکسل شرکت، XLSX/CSV) هر ردیف را با هویت «پروژه + نوع + شماره» به صورت‌وضعیتِ موجود وصل می‌کند (شباهت ≥۰٫۹) و هرگز صورت‌وضعیت/قرارداد نمی‌سازد؛ کسرها با نرخ‌های پیش‌فرض محاسبه می‌شوند |
+| `GET /import/template/{contracts\|statements\|incomes}?format=csv\|xlsx` | قالب نمونه با سرستون‌های فارسی + ردیف راهنما |
+
+### واگذاری دسترسی (در router ادمین)
+`PUT /admin/users/{user_id}/technical-office-access` با بدنه `{enabled}` — فقط super_admin (الگوی `accounting-access`): هدف super_admin → 400؛ `granted_by/at` ست/پاک می‌شود؛ پاسخ `UserRead` شامل `technical_office_access` و `technical_office_access_granted_at`. فلگ در `/auth/me` هم برمی‌گردد.
+
 ### artifact چت: `volume_table` (ابزار `get_volume_report`)
 ```json
 {"type":"volume_table","version":1,"report_id":"<uuid>","title":"…","period":"شهریور 1405",

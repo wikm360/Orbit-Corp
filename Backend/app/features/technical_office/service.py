@@ -1,0 +1,1105 @@
+"""Business logic of the technical-office module (routers stay thin; this module commits).
+
+- Money math lives in `calculation.compute_income_amounts`; this service decides when a
+  deduction amount is computed from its rate and when an explicit amount is a manual
+  override that survives later gross/rate changes.
+- `cumulative_gross_before` is snapshotted at creation (sum of previous FINAL rows of the
+  same contract) and is never rewritten afterwards.
+- Fuzzy project matching for imports is text-only (`difflib`); it links an existing Orbit
+  project when confident (≥0.90) and never creates one.
+"""
+
+import uuid
+from datetime import datetime, timezone
+from decimal import Decimal
+from difflib import SequenceMatcher
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.exceptions import BadRequestError, ConflictError, NotFoundError
+from app.features.projects.models import Project
+
+from . import export as export_module
+from .calculation import compute_income_amounts
+from .extraction import parse_contracts_csv, parse_incomes_csv, parse_statements_csv
+from .models import ContractStatus, IncomeWorkflow, StatementType, ToContract, ToIncomeRegistration, ToStatement
+
+# (rate field, amount field) pairs that derive from gross; VAT is treated the same way.
+_RATE_AMOUNT_PAIRS = [
+    ("insurance_rate", "insurance_amount"),
+    ("goodwork_rate", "goodwork_amount"),
+    ("commitment_rate", "commitment_amount"),
+    ("vat_rate", "vat_amount"),
+]
+_PAGE_SIZE = 500
+_IMPORT_MATCH_CONFIDENT = 0.90
+_IMPORT_MATCH_SUSPICIOUS = 0.75
+# The statements CSV carries no contractor column; implicit contracts get this placeholder company.
+_UNKNOWN_COMPANY = "نامشخص"
+
+
+def _parse_enum(cls, value: str, field_name: str):
+    try:
+        return cls(value)
+    except ValueError as exc:
+        raise BadRequestError(f"invalid {field_name}: {value}") from exc
+
+
+# ----------------------------------------------------------------- serializers
+def _contract_row(contract: ToContract) -> dict:
+    return {
+        "id": contract.id,
+        "contract_no": contract.contract_no,
+        "contractor_company": contract.contractor_company,
+        "display_name": contract.display_name,
+        "project_id": contract.project_id,
+        "project_name": contract.project_name,
+        "name": contract.name,
+        "province": contract.province,
+        "discipline": contract.discipline,
+        "executive_field": contract.executive_field,
+        "contract_date": contract.contract_date,
+        "amount": contract.amount,
+        "employer": contract.employer,
+        "duration_months": contract.duration_months,
+        "supervisor": contract.supervisor,
+        "plan_code": contract.plan_code,
+        "status": contract.status,
+        "created_at": contract.created_at,
+        "updated_at": contract.updated_at,
+    }
+
+
+def _statement_row(statement: ToStatement, contract: ToContract | None = None) -> dict:
+    data = {
+        "id": statement.id,
+        "contract_id": statement.contract_id,
+        "type": statement.type,
+        "statement_no": statement.statement_no,
+        "period_from": statement.period_from,
+        "period_to": statement.period_to,
+        "amount": statement.amount,
+        "is_final": statement.is_final,
+        "contractor_approved": statement.contractor_approved,
+        "contractor_approved_at": statement.contractor_approved_at,
+        "consultant_approved": statement.consultant_approved,
+        "consultant_approved_at": statement.consultant_approved_at,
+        "employer_approved": statement.employer_approved,
+        "employer_approved_at": statement.employer_approved_at,
+        "created_at": statement.created_at,
+        "updated_at": statement.updated_at,
+        "contract_no": None,
+        "contract_display_name": None,
+        "contractor_company": None,
+        "project_name": None,
+    }
+    if contract is not None:
+        data.update(
+            contract_no=contract.contract_no,
+            contract_display_name=contract.display_name,
+            contractor_company=contract.contractor_company,
+            project_name=contract.project_name,
+        )
+    return data
+
+
+def _income_row(income: ToIncomeRegistration, statement: ToStatement | None = None, contract: ToContract | None = None) -> dict:
+    data = {
+        "id": income.id,
+        "statement_id": income.statement_id,
+        "letter_no": income.letter_no,
+        "letter_date": income.letter_date,
+        "gross_amount": income.gross_amount,
+        "insurance_rate": income.insurance_rate,
+        "insurance_amount": income.insurance_amount,
+        "goodwork_rate": income.goodwork_rate,
+        "goodwork_amount": income.goodwork_amount,
+        "commitment_rate": income.commitment_rate,
+        "commitment_amount": income.commitment_amount,
+        "advance_amount": income.advance_amount,
+        "net_paid_amount": income.net_paid_amount,
+        "vat_rate": income.vat_rate,
+        "vat_amount": income.vat_amount,
+        "net_receivable_amount": income.net_receivable_amount,
+        "cumulative_gross_before": income.cumulative_gross_before,
+        "workflow_status": income.workflow_status,
+        "created_at": income.created_at,
+        "updated_at": income.updated_at,
+        "statement_type": None,
+        "statement_no": None,
+        "statement_period_from": None,
+        "statement_period_to": None,
+        "contract_id": None,
+        "contract_no": None,
+        "contract_display_name": None,
+        "contractor_company": None,
+        "project_name": None,
+    }
+    if statement is not None:
+        data.update(statement_type=statement.type, statement_no=statement.statement_no, statement_period_from=statement.period_from, statement_period_to=statement.period_to)
+    if contract is not None:
+        data.update(
+            contract_id=contract.id,
+            contract_no=contract.contract_no,
+            contract_display_name=contract.display_name,
+            contractor_company=contract.contractor_company,
+            project_name=contract.project_name,
+        )
+    return data
+
+
+async def _resolve_project_id(db: AsyncSession, project_id: uuid.UUID | None) -> uuid.UUID | None:
+    """A provided project_id must exist (missing project → 404); None stays None (contract-only project)."""
+    if project_id is None:
+        return None
+    if await db.get(Project, project_id) is None:
+        raise NotFoundError("Project not found")
+    return project_id
+
+
+# ------------------------------------------------------------------- contracts
+async def list_contracts(
+    db: AsyncSession,
+    *,
+    q: str | None = None,
+    project_id: uuid.UUID | None = None,
+    province: str | None = None,
+    employer: str | None = None,
+    contractor_company: str | None = None,
+    status: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> dict:
+    query = select(ToContract).order_by(ToContract.created_at.desc())
+    if q:
+        pattern = f"%{q}%"
+        query = query.where(
+            (ToContract.contract_no.ilike(pattern))
+            | (ToContract.project_name.ilike(pattern))
+            | (ToContract.name.ilike(pattern))
+        )
+    if project_id is not None:
+        query = query.where(ToContract.project_id == project_id)
+    if province:
+        query = query.where(ToContract.province == province)
+    if employer:
+        query = query.where(ToContract.employer.ilike(f"%{employer}%"))
+    if contractor_company:
+        query = query.where(ToContract.contractor_company.ilike(f"%{contractor_company}%"))
+    if status:
+        query = query.where(ToContract.status == _parse_enum(ContractStatus, status, "status"))
+    return await _page(db, query, limit, offset, lambda row: _contract_row(row[0]))
+
+
+async def _page(db: AsyncSession, query, limit: int, offset: int, serializer) -> dict:
+    limit = max(1, min(limit, _PAGE_SIZE))
+    offset = max(0, offset)
+    rows = (await db.execute(query.limit(limit).offset(offset))).all()
+    total = await db.scalar(select(func.count()).select_from(query.subquery()))
+    return {"items": [serializer(r) for r in rows], "total": total or 0}
+
+
+async def get_contract(db: AsyncSession, contract_id: uuid.UUID) -> dict:
+    contract = await db.get(ToContract, contract_id)
+    if contract is None:
+        raise NotFoundError("Contract not found")
+    data = _contract_row(contract)
+    data["statement_count"] = await db.scalar(
+        select(func.count()).select_from(ToStatement).where(ToStatement.contract_id == contract_id)
+    ) or 0
+    totals = (
+        await db.execute(
+            select(func.sum(ToIncomeRegistration.gross_amount), func.sum(ToIncomeRegistration.net_receivable_amount))
+            .join(ToStatement, ToStatement.id == ToIncomeRegistration.statement_id)
+            .where(ToStatement.contract_id == contract_id, ToIncomeRegistration.workflow_status == IncomeWorkflow.FINAL)
+        )
+    ).one()
+    data["final_gross_total"] = totals[0] or Decimal("0")
+    data["final_net_total"] = totals[1] or Decimal("0")
+    return data
+
+
+async def create_contract(db: AsyncSession, payload, user_id: uuid.UUID) -> dict:
+    await _ensure_contract_unique(db, payload.contract_no, payload.contractor_company)
+    await _resolve_project_id(db, payload.project_id)
+    contract = ToContract(**payload.model_dump(), created_by=user_id)
+    db.add(contract)
+    await db.commit()
+    await db.refresh(contract)
+    return _contract_row(contract)
+
+
+async def _ensure_contract_unique(db: AsyncSession, contract_no: str, contractor_company: str, exclude: uuid.UUID | None = None) -> None:
+    query = select(ToContract.id).where(
+        ToContract.contract_no == contract_no, ToContract.contractor_company == contractor_company
+    )
+    if exclude is not None:
+        query = query.where(ToContract.id != exclude)
+    if await db.scalar(query) is not None:
+        raise ConflictError("Contract already exists")
+
+
+async def update_contract(db: AsyncSession, contract_id: uuid.UUID, payload) -> dict:
+    contract = await db.get(ToContract, contract_id)
+    if contract is None:
+        raise NotFoundError("Contract not found")
+    changes = payload.model_dump(exclude_unset=True)
+    if "project_id" in changes:
+        await _resolve_project_id(db, changes["project_id"])
+    new_no = changes.get("contract_no", contract.contract_no)
+    new_company = changes.get("contractor_company", contract.contractor_company)
+    if (new_no, new_company) != (contract.contract_no, contract.contractor_company):
+        await _ensure_contract_unique(db, new_no, new_company, exclude=contract_id)
+    for key, value in changes.items():
+        setattr(contract, key, value)
+    await db.commit()
+    await db.refresh(contract)
+    return _contract_row(contract)
+
+
+async def delete_contract(db: AsyncSession, contract_id: uuid.UUID) -> None:
+    contract = await db.get(ToContract, contract_id)
+    if contract is None:
+        raise NotFoundError("Contract not found")
+    await db.delete(contract)
+    await db.commit()
+
+
+# ------------------------------------------------------------------ statements
+async def list_statements(
+    db: AsyncSession,
+    *,
+    contract_id: uuid.UUID | None = None,
+    type: str | None = None,
+    is_final: bool | None = None,
+    q: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> dict:
+    """Global statement list with parent info (the standalone frontend page)."""
+    query = (
+        select(ToStatement, ToContract)
+        .join(ToContract, ToContract.id == ToStatement.contract_id)
+        .order_by(ToStatement.created_at.desc())
+    )
+    if contract_id is not None:
+        query = query.where(ToStatement.contract_id == contract_id)
+    if type:
+        query = query.where(ToStatement.type == _parse_enum(StatementType, type, "type"))
+    if is_final is not None:
+        query = query.where(ToStatement.is_final == is_final)
+    if q:
+        pattern = f"%{q}%"
+        query = query.where(
+            (ToStatement.statement_no.ilike(pattern))
+            | (ToContract.contract_no.ilike(pattern))
+            | (ToContract.project_name.ilike(pattern))
+            | (ToContract.name.ilike(pattern))
+        )
+
+    return await _page(db, query, limit, offset, lambda row: _statement_row(row[0], row[1]))
+
+
+async def list_contract_statements(db: AsyncSession, contract_id: uuid.UUID) -> list[dict]:
+    contract = await db.get(ToContract, contract_id)
+    if contract is None:
+        raise NotFoundError("Contract not found")
+    rows = (
+        await db.execute(select(ToStatement).where(ToStatement.contract_id == contract_id).order_by(ToStatement.created_at))
+    ).scalars().all()
+    return [_statement_row(s, contract) for s in rows]
+
+
+def _valid_jalali(value: str | None) -> bool:
+    """Quick shape check (YYYY/MM/DD, year 1300-1500) — enough to order period dates."""
+    import re
+
+    if not value:
+        return False
+    match = re.match(r"^(\d{4})/(\d{1,2})/(\d{1,2})$", value.strip())
+    return bool(match) and 1300 <= int(match.group(1)) <= 1500
+
+
+def _period_sort_key(value: str | None):
+    """Zero-padded sortable key for jalali strings; invalid/missing values sort last."""
+    if not _valid_jalali(value):
+        return (1, "")
+    year, month, day = value.strip().split("/")[0], value.strip().split("/")[1], value.strip().split("/")[2]
+    return (0, f"{year.zfill(4)}/{month.zfill(2)}/{day.zfill(2)}")
+
+
+async def _derive_period_from(db: AsyncSession, contract_id: uuid.UUID, type_, exclude_id: uuid.UUID | None = None) -> str | None:
+    """از تاریخ of a new statement = تا تاریخ of the previous same-type statement (latest valid date)."""
+    rows = (
+        await db.execute(
+            select(ToStatement.period_to)
+            .where(ToStatement.contract_id == contract_id, ToStatement.type == type_, ToStatement.id != (exclude_id or uuid.UUID(int=0)))
+        )
+    ).scalars().all()
+    dated = [value for value in rows if _valid_jalali(value)]
+    if not dated:
+        return None
+    return max(dated, key=_period_sort_key)
+
+
+def _stamp_approvals(data: dict) -> dict:
+    """A freshly ticked approval without an explicit date is stamped now (office workflow)."""
+    for party in ("contractor", "consultant", "employer"):
+        flag, at = f"{party}_approved", f"{party}_approved_at"
+        if data.get(flag):
+            data[at] = data.get(at) or datetime.now(timezone.utc)
+        else:
+            data[at] = None
+    return data
+
+
+async def create_statement(db: AsyncSession, contract_id: uuid.UUID, payload) -> dict:
+    contract = await db.get(ToContract, contract_id)
+    if contract is None:
+        raise NotFoundError("Contract not found")
+    await _ensure_statement_unique(db, contract_id, payload.type, payload.statement_no)
+    data = payload.model_dump()
+    if not data.get("period_from"):
+        # «از تاریخ» = تا تاریخ of the previous same-type statement; for the first statement of a
+        # type it is the contract date (office rule). The user enters only تا تاریخ.
+        data["period_from"] = await _derive_period_from(db, contract_id, payload.type) or contract.contract_date
+    statement = ToStatement(contract_id=contract_id, **_stamp_approvals(data))
+    db.add(statement)
+    await db.commit()
+    await db.refresh(statement)
+    return _statement_row(statement, contract)
+
+
+async def _ensure_statement_unique(db: AsyncSession, contract_id: uuid.UUID, type_, statement_no: str, exclude: uuid.UUID | None = None) -> None:
+    query = select(ToStatement.id).where(
+        ToStatement.contract_id == contract_id, ToStatement.type == type_, ToStatement.statement_no == statement_no
+    )
+    if exclude is not None:
+        query = query.where(ToStatement.id != exclude)
+    if await db.scalar(query) is not None:
+        raise ConflictError("Statement already exists")
+
+
+async def update_statement(db: AsyncSession, statement_id: uuid.UUID, payload) -> dict:
+    statement = await db.get(ToStatement, statement_id)
+    if statement is None:
+        raise NotFoundError("Statement not found")
+    changes = payload.model_dump(exclude_unset=True)
+    new_type = changes.get("type", statement.type)
+    new_no = changes.get("statement_no", statement.statement_no)
+    if (new_type, new_no) != (statement.type, statement.statement_no):
+        await _ensure_statement_unique(db, statement.contract_id, new_type, new_no, exclude=statement_id)
+    for party in ("contractor", "consultant", "employer"):
+        flag, at = f"{party}_approved", f"{party}_approved_at"
+        new_flag = changes.get(flag, getattr(statement, flag))
+        if new_flag and not getattr(statement, flag) and getattr(statement, at) is None and changes.get(at) is None:
+            changes[at] = datetime.now(timezone.utc)  # ticking the checkbox stamps the date
+        if new_flag is False and flag in changes:
+            changes[at] = None
+    for key, value in changes.items():
+        setattr(statement, key, value)
+    await db.commit()
+    await db.refresh(statement)
+    return _statement_row(statement, await db.get(ToContract, statement.contract_id))
+
+
+async def delete_statement(db: AsyncSession, statement_id: uuid.UUID) -> None:
+    statement = await db.get(ToStatement, statement_id)
+    if statement is None:
+        raise NotFoundError("Statement not found")
+    await db.delete(statement)
+    await db.commit()
+
+
+# --------------------------------------------------------------------- incomes
+def _norm_company(name: str | None) -> str:
+    """Company-name matcher: «شرکت محورگستر نصر» and «شرکت محور گستر نصر» are the same firm."""
+    import re as _re
+
+    return _re.sub(r"[\s\u200c]+", "", name or "")
+
+
+async def find_company_profile(db: AsyncSession, company: str | None):
+    """Match ignoring spaces/ZWNJ — the workbooks spell company names loosely and the seed
+    contains both twins («شرکت محورگستر نصر» / «شرکت محور گستر نصر»). Among the matches,
+    the variant that actually carries letterhead data (logo/registration) wins."""
+    from app.features.technical_office.models import ToCompanyProfile
+
+    if not company:
+        return None
+    profiles = (await db.execute(select(ToCompanyProfile))).scalars().all()
+    target = _norm_company(company)
+    matches = [p for p in profiles if _norm_company(p.name) == target]
+    if not matches:
+        return None
+    return max(matches, key=lambda p: (p.logo_path is not None, bool(p.registration_no), p.name == company))
+
+
+async def _assign_letter_identity(
+    db: AsyncSession,
+    statement: ToStatement,
+    contract: ToContract,
+    letter_no: str | None,
+    letter_date: str | None,
+    staged: dict | None = None,
+) -> tuple[str | None, str | None]:
+    """شماره نامه = «{سال دوره}-د-{شماره درآمد}» (per company+year), تاریخ = تاریخ صدور.
+
+    Blank fields are filled automatically; explicit values are kept as typed.
+    """
+    from datetime import datetime, timezone
+
+    from .jalali import jalali_datetime
+
+    today = jalali_datetime(datetime.now(timezone.utc))
+    if letter_no and letter_date:
+        return letter_no, letter_date
+    year = ""
+    if _valid_jalali(statement.period_to):
+        year = statement.period_to.strip()[:4]
+    elif _valid_jalali(letter_date or ""):
+        year = (letter_date or "").strip()[:4]
+    else:
+        year = today[:4]
+    if not letter_no:
+        prefix = f"{year}-د-"
+        rows = (
+            await db.execute(
+                select(ToIncomeRegistration.letter_no)
+                .join(ToStatement, ToStatement.id == ToIncomeRegistration.statement_id)
+                .join(ToContract, ToContract.id == ToStatement.contract_id)
+                .where(ToContract.contractor_company == contract.contractor_company, ToIncomeRegistration.letter_no.is_not(None))
+            )
+        ).scalars().all()
+        max_seq = 0
+        for existing in rows:
+            if existing.startswith(prefix):
+                tail = existing[len(prefix):]
+                if tail.isdigit():
+                    max_seq = max(max_seq, int(tail))
+        cache = staged or {}
+        cache_key = ("seq", contract.contractor_company, year)
+        max_seq = max(max_seq, cache.get(cache_key, 0))
+        next_seq = max_seq + 1
+        cache[cache_key] = next_seq
+        letter_no = f"{prefix}{next_seq:03d}"
+    return letter_no, letter_date or today
+async def list_statement_incomes(db: AsyncSession, statement_id: uuid.UUID) -> list[dict]:
+    statement = await db.get(ToStatement, statement_id)
+    if statement is None:
+        raise NotFoundError("Statement not found")
+    rows = (
+        await db.execute(
+            select(ToIncomeRegistration)
+            .where(ToIncomeRegistration.statement_id == statement_id)
+            .order_by(ToIncomeRegistration.created_at)
+        )
+    ).scalars().all()
+    contract = await db.get(ToContract, statement.contract_id)
+    return [_income_row(i, statement, contract) for i in rows]
+
+
+async def list_incomes(
+    db: AsyncSession,
+    *,
+    statement_id: uuid.UUID | None = None,
+    contract_id: uuid.UUID | None = None,
+    workflow_status: str | None = None,
+    q: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> dict:
+    query = (
+        select(ToIncomeRegistration, ToStatement, ToContract)
+        .join(ToStatement, ToStatement.id == ToIncomeRegistration.statement_id)
+        .join(ToContract, ToContract.id == ToStatement.contract_id)
+        .order_by(ToIncomeRegistration.created_at.desc())
+    )
+    if statement_id is not None:
+        query = query.where(ToIncomeRegistration.statement_id == statement_id)
+    if contract_id is not None:
+        query = query.where(ToStatement.contract_id == contract_id)
+    if workflow_status:
+        query = query.where(
+            ToIncomeRegistration.workflow_status == _parse_enum(IncomeWorkflow, workflow_status, "workflow_status")
+        )
+    if q:
+        query = query.where(ToIncomeRegistration.letter_no.ilike(f"%{q}%"))
+
+    return await _page(db, query, limit, offset, lambda row: _income_row(row[0], row[1], row[2]))
+
+
+def _income_amounts(gross: Decimal, rates: dict, explicit: dict) -> dict:
+    """Computed deduction amounts honouring explicit manual overrides, plus the derived totals."""
+    computed = compute_income_amounts(
+        gross,
+        rates["insurance_rate"],
+        rates["goodwork_rate"],
+        rates["commitment_rate"],
+        rates["advance_amount"],
+        rates["vat_rate"],
+    )
+    amounts = {field: explicit.get(field) if explicit.get(field) is not None else computed[field] for _, field in _RATE_AMOUNT_PAIRS}
+    advance = rates["advance_amount"]
+    amounts["net_paid_amount"] = (
+        gross - amounts["insurance_amount"] - amounts["goodwork_amount"] - amounts["commitment_amount"] - advance
+    )
+    amounts["net_receivable_amount"] = amounts["net_paid_amount"] + amounts["vat_amount"]
+    return amounts
+
+
+async def create_income(db: AsyncSession, statement_id: uuid.UUID, payload, user_id: uuid.UUID) -> dict:
+    statement = await db.get(ToStatement, statement_id)
+    if statement is None:
+        raise NotFoundError("Statement not found")
+    provided = payload.model_dump()
+    rates = {rate_field: provided[rate_field] for rate_field, _ in _RATE_AMOUNT_PAIRS} | {"advance_amount": provided["advance_amount"]}
+    explicit = {amount_field: provided.get(amount_field) for _, amount_field in _RATE_AMOUNT_PAIRS}
+    amounts = _income_amounts(provided["gross_amount"], rates, explicit)
+    cumulative = await db.scalar(
+        select(func.coalesce(func.sum(ToIncomeRegistration.gross_amount), Decimal("0")))
+        .join(ToStatement, ToStatement.id == ToIncomeRegistration.statement_id)
+        .where(ToStatement.contract_id == statement.contract_id, ToIncomeRegistration.workflow_status == IncomeWorkflow.FINAL)
+    )
+    letter_no, letter_date = await _assign_letter_identity(
+        db, statement, await db.get(ToContract, statement.contract_id), provided["letter_no"], provided["letter_date"]
+    )
+    income = ToIncomeRegistration(
+        statement_id=statement_id,
+        letter_no=letter_no,
+        letter_date=letter_date,
+        gross_amount=provided["gross_amount"],
+        cumulative_gross_before=cumulative or Decimal("0"),
+        created_by=user_id,
+        **rates,
+        **amounts,
+    )
+    db.add(income)
+    await db.commit()
+    await db.refresh(income)
+    return _income_row(income, statement, await db.get(ToContract, statement.contract_id))
+
+
+async def update_income(db: AsyncSession, income_id: uuid.UUID, payload) -> dict:
+    income = await db.get(ToIncomeRegistration, income_id)
+    if income is None:
+        raise NotFoundError("Income registration not found")
+    changes = payload.model_dump(exclude_unset=True)
+    # The form always posts these fields; an empty string means "unchanged" — otherwise an
+    # edit would wipe the auto-assigned شماره نامه.
+    for identity_field in ("letter_no", "letter_date"):
+        if changes.get(identity_field, None) == "":
+            del changes[identity_field]
+    # A stored amount equal to its computed value is "not overridden": it recomputes when gross/rates move.
+    old_computed = compute_income_amounts(
+        income.gross_amount, income.insurance_rate, income.goodwork_rate, income.commitment_rate, income.advance_amount, income.vat_rate
+    )
+    rates = {rate_field: changes.get(rate_field, getattr(income, rate_field)) for rate_field, _ in _RATE_AMOUNT_PAIRS}
+    rates["advance_amount"] = changes.get("advance_amount", income.advance_amount)
+    gross = changes.get("gross_amount", income.gross_amount)
+    explicit: dict = {}
+    for _, amount_field in _RATE_AMOUNT_PAIRS:
+        if amount_field in changes:
+            explicit[amount_field] = changes[amount_field]
+        elif Decimal(str(getattr(income, amount_field))) != Decimal(str(old_computed[amount_field])):
+            explicit[amount_field] = getattr(income, amount_field)  # manual override survives
+    amounts = _income_amounts(gross, rates, explicit)
+    for key, value in {**changes, **rates, **amounts}.items():
+        setattr(income, key, value)
+    await db.commit()
+    await db.refresh(income)
+    statement = await db.get(ToStatement, income.statement_id)
+    return _income_row(income, statement, await db.get(ToContract, statement.contract_id))
+
+
+async def delete_income(db: AsyncSession, income_id: uuid.UUID) -> None:
+    income = await db.get(ToIncomeRegistration, income_id)
+    if income is None:
+        raise NotFoundError("Income registration not found")
+    await db.delete(income)
+    await db.commit()
+
+
+async def set_workflow_status(db: AsyncSession, income_id: uuid.UUID, status: IncomeWorkflow) -> dict:
+    income = await db.get(ToIncomeRegistration, income_id)
+    if income is None:
+        raise NotFoundError("Income registration not found")
+    income.workflow_status = status
+    await db.commit()
+    await db.refresh(income)
+    statement = await db.get(ToStatement, income.statement_id)
+    return _income_row(income, statement, await db.get(ToContract, statement.contract_id))
+
+
+async def contract_income_summary(db: AsyncSession, contract_id: uuid.UUID) -> dict:
+    contract = await db.get(ToContract, contract_id)
+    if contract is None:
+        raise NotFoundError("Contract not found")
+    summary = {
+        "total_count": 0,
+        "draft_count": 0,
+        "final_count": 0,
+        "gross_total": Decimal("0"),
+        "net_receivable_total": Decimal("0"),
+        "final_net_receivable_total": Decimal("0"),
+    }
+    rows = (
+        await db.execute(
+            select(
+                ToIncomeRegistration.workflow_status,
+                func.count(),
+                func.sum(ToIncomeRegistration.gross_amount),
+                func.sum(ToIncomeRegistration.net_receivable_amount),
+            )
+            .join(ToStatement, ToStatement.id == ToIncomeRegistration.statement_id)
+            .where(ToStatement.contract_id == contract_id)
+            .group_by(ToIncomeRegistration.workflow_status)
+        )
+    ).all()
+    for workflow, count, gross, receivable in rows:
+        summary["total_count"] += count or 0
+        summary["gross_total"] += gross or Decimal("0")
+        summary["net_receivable_total"] += receivable or Decimal("0")
+        if workflow == IncomeWorkflow.FINAL:
+            summary["final_count"] = count or 0
+            summary["final_net_receivable_total"] = receivable or Decimal("0")
+        else:
+            summary["draft_count"] = count or 0
+    return summary
+
+
+# ---------------------------------------------------------------------- export
+async def _iter_all(db: AsyncSession, list_fn, filters: dict) -> list:
+    """Collect every matching record page by page (bounded pages, never one unbounded query)."""
+    items: list = []
+    offset = 0
+    while True:
+        page = await list_fn(db, limit=_PAGE_SIZE, offset=offset, **filters)
+        items.extend(page["items"])
+        if len(page["items"]) < _PAGE_SIZE or offset + _PAGE_SIZE >= page["total"]:
+            return items
+        offset += _PAGE_SIZE
+
+
+async def contracts_export_rows(db: AsyncSession, **filters) -> list[list]:
+    rows = []
+    for index, contract in enumerate(await _iter_all(db, list_contracts, filters), start=1):
+        rows.append([
+            index,
+            contract["project_name"] or "",
+            contract["province"] or "",
+            contract["discipline"] or "",
+            contract["executive_field"] or "",
+            contract["contract_no"],
+            contract["contract_date"] or "",
+            export_module.fmt_amount(contract["amount"]),
+            contract["employer"] or "",
+            contract["duration_months"] if contract["duration_months"] is not None else "",
+            contract["contractor_company"],
+            contract["supervisor"] or "",
+            contract["plan_code"] or "",
+        ])
+    return rows
+
+
+async def statements_export_rows(db: AsyncSession, **filters) -> list[list]:
+    rows = []
+    for item in await _iter_all(db, list_statements, filters):
+        period = item["period_to"] or item["period_from"] or ""
+        rows.append([
+            item["project_name"] or "",
+            item["contract_no"] or "",
+            item["type"].value if hasattr(item["type"], "value") else item["type"],
+            item["statement_no"],
+            period,
+            export_module.fmt_amount(item["amount"]),
+            "بله" if item["is_final"] else "خیر",
+            "بله" if item["contractor_approved"] else "خیر",
+            export_module.fmt_datetime(item["contractor_approved_at"]),
+            "بله" if item["consultant_approved"] else "خیر",
+            export_module.fmt_datetime(item["consultant_approved_at"]),
+            "بله" if item["employer_approved"] else "خیر",
+            export_module.fmt_datetime(item["employer_approved_at"]),
+        ])
+    return rows
+
+
+async def incomes_export_rows(db: AsyncSession, **filters) -> list[list]:
+    rows = []
+    for item in await _iter_all(db, list_incomes, filters):
+        rows.append([
+            item["project_name"] or "",
+            item["contract_no"] or "",
+            item["contractor_company"] or "",
+            item["statement_type"].value if item["statement_type"] and hasattr(item["statement_type"], "value") else (item["statement_type"] or ""),
+            item["statement_no"] or "",
+            item["statement_period_from"] or "",
+            item["statement_period_to"] or "",
+            item["letter_no"] or "",
+            item["letter_date"] or "",
+            export_module.fmt_amount(item["gross_amount"]),
+            export_module.fmt_amount(item["insurance_rate"]),
+            export_module.fmt_amount(item["insurance_amount"]),
+            export_module.fmt_amount(item["goodwork_rate"]),
+            export_module.fmt_amount(item["goodwork_amount"]),
+            export_module.fmt_amount(item["commitment_rate"]),
+            export_module.fmt_amount(item["commitment_amount"]),
+            export_module.fmt_amount(item["advance_amount"]),
+            export_module.fmt_amount(item["net_paid_amount"]),
+            export_module.fmt_amount(item["vat_rate"]),
+            export_module.fmt_amount(item["vat_amount"]),
+            export_module.fmt_amount(item["net_receivable_amount"]),
+            export_module.fmt_amount(item["cumulative_gross_before"]),
+            export_module.fmt_amount(item["cumulative_gross_before"] + item["gross_amount"]),
+            "تأیید نهایی" if item["workflow_status"] == IncomeWorkflow.FINAL else "پیش‌نویس",
+        ])
+    return rows
+
+
+async def income_letter_triples(db: AsyncSession, *, limit: int = 100, **filters) -> list[tuple]:
+    """(income, statement, contract) of the filtered incomes, oldest first, bounded — for the merged PDF."""
+    page = await list_incomes(db, limit=min(limit, 100), offset=0, **filters)
+    triples: list[tuple] = []
+    for item in page["items"]:
+        income = await db.get(ToIncomeRegistration, item["id"])
+        statement = await db.get(ToStatement, income.statement_id)
+        contract = await db.get(ToContract, statement.contract_id)
+        triples.append((income, statement, contract))
+    triples.reverse()  # letters render oldest → newest like the paper file
+    return triples
+
+
+def export_file(format: str, sheet_title: str, columns: list[str], rows: list[list]) -> bytes:
+    """Sync file build (the router calls it via asyncio.to_thread)."""
+    if format == "xlsx":
+        return export_module.build_xlsx(sheet_title, columns, rows)
+    return export_module.build_csv(columns, rows)
+
+
+# ---------------------------------------------------------------------- import
+def _similarity(a: str | None, b: str | None) -> float:
+    if not a or not b:
+        return 0.0
+    return SequenceMatcher(None, " ".join(a.split()), " ".join(b.split())).ratio()
+
+
+async def _match_project_text(db: AsyncSession, project_name: str | None) -> dict | None:
+    """Best fuzzy text match of «نام پروژه» against Orbit projects and existing contract names.
+
+    Text-only and informational: it links an existing project when confident (≥0.90);
+    0.75–0.90 is reported as suspicious for manual confirmation; below that there is no match.
+    """
+    if not project_name or not project_name.strip():
+        return None
+    candidates = [(name, pid) for name, pid in (await db.execute(select(Project.name, Project.id))).all()]
+    existing = (await db.execute(select(ToContract.project_name).where(ToContract.project_name.is_not(None)))).scalars()
+    candidates.extend((name, None) for name in existing)
+    best_text, best_id, best_ratio = None, None, 0.0
+    for text, pid in candidates:
+        ratio = _similarity(project_name, text)
+        if ratio > best_ratio:
+            best_text, best_id, best_ratio = text, pid, ratio
+    if best_ratio < _IMPORT_MATCH_SUSPICIOUS:
+        return {"matched_project_id": None, "matched_project_name": None, "similarity": round(best_ratio, 3), "confidence": "unsure"}
+    return {
+        "matched_project_id": best_id,  # suggestion; applied automatically only when confident
+        "matched_project_name": best_text,
+        "similarity": round(best_ratio, 3),
+        "confidence": "confident" if best_ratio >= _IMPORT_MATCH_CONFIDENT else "suspicious",
+    }
+
+
+async def import_contracts(db: AsyncSession, data: bytes, filename: str | None, *, dry_run: bool, user_id: uuid.UUID) -> dict:
+    parsed = parse_contracts_csv(data, filename)
+    errors = list(parsed.errors)
+    existing_keys = {
+        (no, company)
+        for no, company in (await db.execute(select(ToContract.contract_no, ToContract.contractor_company))).all()
+    }
+    project_matches, new_rows = [], []
+    seen_in_file: set[tuple[str, str]] = set()
+    duplicates = 0
+    for row in parsed.rows:
+        if not row.contract_no or not row.contractor_company:
+            errors.append({"row": row.row, "error": "missing contract number or contractor company"})
+            continue
+        key = (row.contract_no, row.contractor_company)
+        if key in existing_keys or key in seen_in_file:
+            duplicates += 1
+            continue
+        seen_in_file.add(key)
+        match = await _match_project_text(db, row.project_name)
+        if match is not None:
+            project_matches.append({"row": row.row, "project_name": row.project_name, **match})
+        new_rows.append((row, match))
+    if not dry_run:
+        for row, match in new_rows:
+            confident = match is not None and match["confidence"] == "confident"
+            db.add(
+                ToContract(
+                    project_id=match["matched_project_id"] if confident else None,
+                    project_name=row.project_name,
+                    province=row.province,
+                    discipline=row.discipline,
+                    executive_field=row.executive_field,
+                    contract_no=row.contract_no,
+                    contract_date=row.contract_date,
+                    amount=row.amount,
+                    employer=row.employer,
+                    duration_months=row.duration_months,
+                    contractor_company=row.contractor_company,
+                    supervisor=row.supervisor,
+                    plan_code=row.plan_code,
+                    created_by=user_id,
+                )
+            )
+        await db.commit()
+    return {
+        "dry_run": dry_run,
+        "new_count": len(new_rows),
+        "duplicate_count": duplicates,
+        "error_count": len(errors),
+        "errors": errors,
+        "project_matches": project_matches,
+    }
+
+
+async def import_statements(db: AsyncSession, data: bytes, filename: str | None, *, dry_run: bool, user_id: uuid.UUID) -> dict:
+    parsed = parse_statements_csv(data, filename)
+    errors = list(parsed.errors)
+    all_contracts = (await db.execute(select(ToContract))).scalars().all()
+    contracts_by_id = {contract.id: contract for contract in all_contracts}
+    contracts_by_no: dict[str, list[ToContract]] = {}
+    for contract in all_contracts:
+        contracts_by_no.setdefault(contract.contract_no, []).append(contract)
+    company_candidates = [(c.project_name or c.name or "", c.contractor_company) for c in all_contracts if c.project_name or c.name]
+    existing_statement_keys = {
+        (cid, str(t), no)
+        for cid, t, no in (await db.execute(select(ToStatement.contract_id, ToStatement.type, ToStatement.statement_no))).all()
+    }
+
+    project_matches, new_rows = [], []
+    seen_in_file: set[tuple[str, str, str]] = set()
+    duplicates = 0
+    for row in parsed.rows:
+        if not row.contract_no:
+            errors.append({"row": row.row, "error": "missing contract number"})
+            continue
+        candidates = contracts_by_no.get(row.contract_no, [])
+        if len(candidates) > 1:
+            # Same number at several companies: pick the contract whose project name matches best.
+            candidates = sorted(candidates, key=lambda c: _similarity(row.project_name, c.project_name or c.name), reverse=True)
+        contract = candidates[0] if candidates else None
+        created = None
+        if contract is None:
+            # Implicit contract: infer the company from the closest project name, else the placeholder.
+            company = _UNKNOWN_COMPANY
+            best_company, best_ratio = None, 0.0
+            for name, contractor in company_candidates:
+                ratio = _similarity(row.project_name, name)
+                if ratio > best_ratio:
+                    best_company, best_ratio = contractor, ratio
+            if best_company and best_ratio >= _IMPORT_MATCH_CONFIDENT:
+                company = best_company
+            created = {"contract_no": row.contract_no, "project_name": row.project_name, "contractor_company": company}
+            match = await _match_project_text(db, row.project_name)
+            if match is not None:
+                project_matches.append({"row": row.row, "project_name": row.project_name, **match})
+        statement_key = (row.contract_no, row.type, row.statement_no or "")
+        if statement_key in seen_in_file:
+            duplicates += 1
+            continue
+        if contract is not None and (contract.id, str(row.type), row.statement_no) in existing_statement_keys:
+            duplicates += 1
+            continue
+        seen_in_file.add(statement_key)
+        new_rows.append((row, contract, created))
+    if not dry_run:
+        created_cache: dict[tuple[str, str], ToContract] = {}
+        # «از تاریخ» chain per (contract, type): a row's from = the تا-تاریخ of the latest
+        # same-type statement before it (DB rows and rows staged earlier in this file alike).
+        chain: dict[tuple[uuid.UUID, str], tuple[tuple[int, str], str]] = {}
+        for row, contract, created in new_rows:
+            if contract is None:
+                cache_key = (created["contract_no"], created["contractor_company"])
+                contract = created_cache.get(cache_key)
+                if contract is None:
+                    confident = await _match_project_text(db, created["project_name"])
+                    contract = ToContract(
+                        project_id=confident["matched_project_id"] if confident and confident["confidence"] == "confident" else None,
+                        project_name=created["project_name"],
+                        contract_no=created["contract_no"],
+                        contractor_company=created["contractor_company"],
+                        created_by=user_id,
+                    )
+                    db.add(contract)
+                    await db.flush()
+                    created_cache[cache_key] = contract
+            period_from = row.period_from
+            if not period_from and _valid_jalali(row.period_to):
+                identity = (contract.id, str(row.type))
+                if identity not in chain:
+                    latest = await _derive_period_from(db, contract.id, StatementType(row.type))
+                    if not latest:
+                        # First statement of this type: the chain starts at the contract date.
+                        contract = contracts_by_id[contract.id]
+                        latest = contract.contract_date if _valid_jalali(contract.contract_date) else None
+                    chain[identity] = (_period_sort_key(latest), latest) if latest else (None, None)
+                previous_key, previous_to = chain[identity]
+                period_from = previous_to
+                row_key = _period_sort_key(row.period_to)
+                if previous_key is None or row_key > previous_key:
+                    chain[identity] = (row_key, row.period_to)
+            db.add(
+                ToStatement(
+                    contract_id=contract.id,
+                    type=StatementType(row.type),
+                    statement_no=row.statement_no or "",
+                    period_from=period_from,
+                    period_to=row.period_to,
+                    amount=row.amount,
+                    is_final=row.is_final,
+                    contractor_approved=row.contractor_approved,
+                    contractor_approved_at=row.contractor_approved_at,
+                    consultant_approved=row.consultant_approved,
+                    consultant_approved_at=row.consultant_approved_at,
+                    employer_approved=row.employer_approved,
+                    employer_approved_at=row.employer_approved_at,
+                )
+            )
+        await db.commit()
+    return {
+        "dry_run": dry_run,
+        "new_count": len(new_rows),
+        "duplicate_count": duplicates,
+        "error_count": len(errors),
+        "errors": errors,
+        "project_matches": project_matches,
+    }
+
+
+# ---------------------------------------------------------------- income import
+async def import_incomes(db: AsyncSession, data: bytes, filename: str | None, *, dry_run: bool, user_id: uuid.UUID) -> dict:
+    """Import income letters and attach each row to an existing statement.
+
+    Matching is by the statement identity «پروژه + نوع + شماره»: candidate statements with
+    the same type/statement_no are ranked by project-name similarity against their contract;
+    below the confident threshold the row errors instead of guessing. Rows never create
+    statements or contracts. `cumulative_gross_before` respects file order: a FINAL row sees
+    the finals committed before it plus the FINAL rows staged earlier in the same batch.
+    """
+    parsed = parse_incomes_csv(data, filename)
+    errors = list(parsed.errors)
+    contracts = (await db.execute(select(ToContract))).scalars().all()
+    statements = (await db.execute(select(ToStatement))).scalars().all()
+    contracts_by_id = {c.id: c for c in contracts}
+    candidates_by_identity: dict[tuple[str, str], list[ToStatement]] = {}
+    for statement in statements:
+        candidates_by_identity.setdefault((str(statement.type.value), statement.statement_no), []).append(statement)
+    # Duplicate = same statement + same gross + same letter date (letter numbers are auto-assigned,
+    # so they cannot participate in identity).
+    existing_keys = {
+        (str(sid), str(Decimal(str(gross)).normalize()), letter_date or "")
+        for sid, gross, letter_date, letter_no in (
+            await db.execute(
+                select(
+                    ToIncomeRegistration.statement_id,
+                    ToIncomeRegistration.gross_amount,
+                    ToIncomeRegistration.letter_date,
+                    ToIncomeRegistration.letter_no,
+                )
+            )
+        ).all()
+    }
+
+    project_matches, new_rows = [], []
+    seen_in_file: set[tuple[str, str, str, str]] = set()
+    duplicates = 0
+    for row in parsed.rows:
+        identity = (str(row.type), row.statement_no or "")
+        candidates = candidates_by_identity.get(identity, [])
+        if row.contract_no:
+            candidates = [s for s in candidates if contracts_by_id[s.contract_id].contract_no == row.contract_no] or candidates
+        best_statement, best_ratio = None, 0.0
+        for statement in candidates:
+            contract = contracts_by_id[statement.contract_id]
+            ratio = _similarity(row.project_name, contract.project_name or contract.name or contract.contract_no)
+            if ratio > best_ratio:
+                best_statement, best_ratio = statement, ratio
+        if row.project_name:
+            match = await _match_project_text(db, row.project_name)
+            if match is not None and match["confidence"] != "unsure":
+                project_matches.append({"row": row.row, "project_name": row.project_name, **match})
+        if best_statement is None or best_ratio < _IMPORT_MATCH_CONFIDENT:
+            errors.append({
+                "row": row.row,
+                "error": (
+                    "statement not found: no confident match for "
+                    f"«{row.project_name or '—'} / {row.type} / {row.statement_no}»"
+                    + (f" (closest similarity {best_ratio:.2f})" if best_statement is not None else "")
+                ),
+            })
+            continue
+        key = (str(best_statement.id), str(row.gross.normalize()), row.letter_date or "")
+        if key in seen_in_file or key in existing_keys:
+            duplicates += 1
+            continue
+        seen_in_file.add(key)
+        new_rows.append((row, best_statement))
+    if not dry_run and new_rows:
+        final_totals: dict[uuid.UUID, Decimal] = {}
+        for contract_id in {s.contract_id for _, s in new_rows}:
+            final_totals[contract_id] = await db.scalar(
+                select(func.coalesce(func.sum(ToIncomeRegistration.gross_amount), Decimal("0")))
+                .join(ToStatement, ToStatement.id == ToIncomeRegistration.statement_id)
+                .where(ToStatement.contract_id == contract_id, ToIncomeRegistration.workflow_status == IncomeWorkflow.FINAL)
+            ) or Decimal("0")
+        staged_seq: dict = {}
+        contracts_by_id_import = {
+            c.id: c
+            for c in (await db.execute(select(ToContract).where(ToContract.id.in_({s.contract_id for _, s in new_rows})))).scalars()
+        }
+        for row, statement in new_rows:
+            snapshot = final_totals[statement.contract_id]
+            if row.is_final:
+                final_totals[statement.contract_id] = snapshot + row.gross
+            letter_no, letter_date = await _assign_letter_identity(
+                db, statement, contracts_by_id_import[statement.contract_id], row.letter_no, row.letter_date, staged_seq
+            )
+            db.add(
+                ToIncomeRegistration(
+                    statement_id=statement.id,
+                    letter_no=letter_no,
+                    letter_date=letter_date,
+                    gross_amount=row.gross,
+                    cumulative_gross_before=snapshot,
+                    workflow_status=IncomeWorkflow.FINAL if row.is_final else IncomeWorkflow.DRAFT,
+                    created_by=user_id,
+                    insurance_rate=Decimal("1.6"),
+                    goodwork_rate=Decimal("10"),
+                    commitment_rate=Decimal("0"),
+                    advance_amount=Decimal("0"),
+                    vat_rate=Decimal("10"),
+                    **_income_amounts(
+                        row.gross,
+                        {
+                            "insurance_rate": Decimal("1.6"),
+                            "goodwork_rate": Decimal("10"),
+                            "commitment_rate": Decimal("0"),
+                            "advance_amount": Decimal("0"),
+                            "vat_rate": Decimal("10"),
+                        },
+                        {},
+                    ),
+                )
+            )
+        await db.commit()
+    return {
+        "dry_run": dry_run,
+        "new_count": len(new_rows),
+        "duplicate_count": duplicates,
+        "error_count": len(errors),
+        "errors": errors,
+        "project_matches": project_matches,
+    }

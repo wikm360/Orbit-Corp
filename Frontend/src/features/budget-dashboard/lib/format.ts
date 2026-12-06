@@ -34,4 +34,5 @@ export function formatRatio(value: number | null | undefined): string {
   return toFa(rounded.toLocaleString("en-US", { maximumFractionDigits: 2 })).replace(".", "٫");
 }
 
-export const JALALI_MONTHS = ["فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور", "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند"];
+/** Month names in FISCAL order (fiscal month 1 = مهر of the labeled year, 7 = فروردین of year+1). */
+export const FISCAL_MONTHS = ["مهر", "آبان", "آذر", "دی", "بهمن", "اسفند", "فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور"];

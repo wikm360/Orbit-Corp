@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { budgetDashboardApi } from "../api/budgetDashboardApi";
 import { runSoon } from "../lib/defer";
 import { PieChart, GroupedBarChart } from "../components/DashboardCharts";
-import { formatChangePct, formatMilliard, formatRatio, formatSharePct, JALALI_MONTHS } from "../lib/format";
+import { FISCAL_MONTHS, formatChangePct, formatMilliard, formatRatio, formatSharePct } from "../lib/format";
 import type { BudgetDashboardResponse, FiscalYearOption } from "../types";
 
 function KpiCard({
@@ -149,7 +149,7 @@ export function BudgetDashboardScreen() {
   const natures = useMemo(() => data?.expense_natures ?? [], [data]);
   const natureChange = (nature: { current: number; previous: number }) => formatChangePct(nature.current, nature.previous);
 
-  const topNatures = useMemo(() => natures.slice(0, 14), [natures]);
+  const topNatures = useMemo(() => natures.slice(0, 24), [natures]);
 
   return (
     <div className="mx-auto w-full max-w-[1400px] space-y-4 p-4 md:p-6" dir="rtl">
@@ -184,11 +184,16 @@ export function BudgetDashboardScreen() {
             onChange={(event) => setToMonth(Number(event.target.value))}
             className="h-9 rounded-lg border border-slate-200 bg-white px-2 text-sm text-slate-700"
           >
-            {JALALI_MONTHS.map((month, index) => (
-              <option key={month} value={index + 1}>
-                تا {month}
-              </option>
-            ))}
+            {FISCAL_MONTHS.map((month, index) => {
+              // Fiscal month k belongs to the labeled year for k<=6 (مهر..اسفند) and to year+1 after.
+              const year = index < 6 ? fiscalYear : fiscalYear !== null ? fiscalYear + 1 : null;
+              return (
+                <option key={month} value={index + 1}>
+                  تا {month}
+                  {year ? ` ${year}` : ""}
+                </option>
+              );
+            })}
           </select>
         </div>
       </header>

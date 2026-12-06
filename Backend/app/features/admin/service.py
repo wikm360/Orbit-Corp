@@ -79,6 +79,16 @@ async def set_accounting_access(
         logger.info("Accounting access %s for user %s by %s", "granted" if enabled else "revoked", user.id, granted_by)
     return user
 
+async def set_technical_office_access(db: AsyncSession, user_id: uuid.UUID, *, enabled: bool, granted_by: uuid.UUID) -> User:
+    user = await db.get(User, user_id)
+    if user is None: raise NotFoundError("User not found")
+    if user.role == UserRole.SUPER_ADMIN: raise BadRequestError("Super admins always have technical office access; it cannot be changed")
+    user.technical_office_access = enabled
+    user.technical_office_access_granted_by = granted_by if enabled else None
+    user.technical_office_access_granted_at = datetime.now(timezone.utc) if enabled else None
+    await db.commit(); await db.refresh(user)
+    return user
+
 
 async def set_workspace_access(
     db: AsyncSession, user_id: uuid.UUID, *, enabled: bool, granted_by: uuid.UUID

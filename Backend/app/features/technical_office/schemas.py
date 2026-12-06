@@ -1,0 +1,250 @@
+"""Pydantic schemas of the technical-office module.
+
+Write schemas carry only caller-provided fields; deduction amounts of an income
+registration are computed in `service.py` (explicit amounts are manual overrides).
+Read schemas serialize Decimals as strings (repo-wide convention for money).
+"""
+
+import uuid
+from datetime import date, datetime
+from decimal import Decimal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from .models import ContractStatus, IncomeWorkflow, StatementType
+
+
+# ---------------------------------------------------------------- contracts
+class ContractCreate(BaseModel):
+    contract_no: str
+    contractor_company: str
+    project_id: uuid.UUID | None = None
+    project_name: str | None = None
+    name: str | None = None
+    province: str | None = None
+    discipline: str | None = None
+    executive_field: str | None = None
+    contract_date: str | None = None
+    amount: Decimal | None = None
+    employer: str | None = None
+    duration_months: int | None = None
+    supervisor: str | None = None
+    plan_code: str | None = None
+    status: ContractStatus = ContractStatus.ACTIVE
+
+
+class ContractUpdate(BaseModel):
+    contract_no: str | None = None
+    contractor_company: str | None = None
+    project_id: uuid.UUID | None = None
+    project_name: str | None = None
+    name: str | None = None
+    province: str | None = None
+    discipline: str | None = None
+    executive_field: str | None = None
+    contract_date: str | None = None
+    amount: Decimal | None = None
+    employer: str | None = None
+    duration_months: int | None = None
+    supervisor: str | None = None
+    plan_code: str | None = None
+    status: ContractStatus | None = None
+
+
+class ContractRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    contract_no: str
+    contractor_company: str
+    display_name: str
+    project_id: uuid.UUID | None = None
+    project_name: str | None = None
+    name: str | None = None
+    province: str | None = None
+    discipline: str | None = None
+    executive_field: str | None = None
+    contract_date: str | None = None
+    amount: Decimal | None = None
+    employer: str | None = None
+    duration_months: int | None = None
+    supervisor: str | None = None
+    plan_code: str | None = None
+    status: ContractStatus
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+
+
+class ContractDetail(ContractRead):
+    """Single contract plus roll-up stats over its final statements/incomes."""
+    statement_count: int = 0
+    final_gross_total: Decimal = Decimal("0")
+    final_net_total: Decimal = Decimal("0")
+
+
+class ContractPage(BaseModel):
+    items: list[ContractRead]
+    total: int
+
+
+# --------------------------------------------------------------- statements
+class StatementCreate(BaseModel):
+    type: StatementType
+    statement_no: str
+    amount: Decimal
+    period_from: str | None = None
+    period_to: str | None = None
+    is_final: bool = False
+    contractor_approved: bool = False
+    contractor_approved_at: datetime | None = None
+    consultant_approved: bool = False
+    consultant_approved_at: datetime | None = None
+    employer_approved: bool = False
+    employer_approved_at: datetime | None = None
+
+
+class StatementUpdate(BaseModel):
+    type: StatementType | None = None
+    statement_no: str | None = None
+    amount: Decimal | None = None
+    period_from: str | None = None
+    period_to: str | None = None
+    is_final: bool | None = None
+    contractor_approved: bool | None = None
+    contractor_approved_at: datetime | None = None
+    consultant_approved: bool | None = None
+    consultant_approved_at: datetime | None = None
+    employer_approved: bool | None = None
+    employer_approved_at: datetime | None = None
+
+
+class StatementRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    contract_id: uuid.UUID
+    type: StatementType
+    statement_no: str
+    period_from: str | None = None
+    period_to: str | None = None
+    amount: Decimal
+    is_final: bool
+    contractor_approved: bool
+    contractor_approved_at: datetime | None = None
+    consultant_approved: bool
+    consultant_approved_at: datetime | None = None
+    employer_approved: bool
+    employer_approved_at: datetime | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+    # Parent info, filled only by the global list endpoint (drill-down navigation).
+    contract_no: str | None = None
+    contract_display_name: str | None = None
+    contractor_company: str | None = None
+    project_name: str | None = None
+
+
+class StatementPage(BaseModel):
+    items: list[StatementRead]
+    total: int
+
+
+# ------------------------------------------------------------------ incomes
+class IncomeCreate(BaseModel):
+    gross_amount: Decimal
+    letter_no: str | None = None
+    letter_date: str | None = None
+    insurance_rate: Decimal = Decimal("1.6")
+    insurance_amount: Decimal | None = None
+    goodwork_rate: Decimal = Decimal("10")
+    goodwork_amount: Decimal | None = None
+    commitment_rate: Decimal = Decimal("0")
+    commitment_amount: Decimal | None = None
+    advance_amount: Decimal = Decimal("0")
+    vat_rate: Decimal = Decimal("10")
+    vat_amount: Decimal | None = None
+
+
+class IncomeUpdate(BaseModel):
+    gross_amount: Decimal | None = None
+    letter_no: str | None = None
+    letter_date: str | None = None
+    insurance_rate: Decimal | None = None
+    insurance_amount: Decimal | None = None
+    goodwork_rate: Decimal | None = None
+    goodwork_amount: Decimal | None = None
+    commitment_rate: Decimal | None = None
+    commitment_amount: Decimal | None = None
+    advance_amount: Decimal | None = None
+    vat_rate: Decimal | None = None
+    vat_amount: Decimal | None = None
+
+
+class IncomeRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    statement_id: uuid.UUID
+    letter_no: str | None = None
+    letter_date: str | None = None
+    gross_amount: Decimal
+    insurance_rate: Decimal
+    insurance_amount: Decimal
+    goodwork_rate: Decimal
+    goodwork_amount: Decimal
+    commitment_rate: Decimal
+    commitment_amount: Decimal
+    advance_amount: Decimal
+    net_paid_amount: Decimal
+    vat_rate: Decimal
+    vat_amount: Decimal
+    net_receivable_amount: Decimal
+    cumulative_gross_before: Decimal
+    workflow_status: IncomeWorkflow
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+    # Parent info, filled only by the global list endpoint.
+    statement_type: StatementType | None = None
+    statement_no: str | None = None
+    statement_period_from: str | None = None
+    statement_period_to: str | None = None
+    contract_id: uuid.UUID | None = None
+    contract_no: str | None = None
+    contract_display_name: str | None = None
+    contractor_company: str | None = None
+    project_name: str | None = None
+
+
+class IncomePage(BaseModel):
+    items: list[IncomeRead]
+    total: int
+
+
+class IncomeSummary(BaseModel):
+    """Per-contract roll-up of income registrations, split by workflow status."""
+    total_count: int = 0
+    draft_count: int = 0
+    final_count: int = 0
+    gross_total: Decimal = Decimal("0")
+    net_receivable_total: Decimal = Decimal("0")
+    final_net_receivable_total: Decimal = Decimal("0")
+
+
+# ------------------------------------------------------------ import/export
+class ProjectMatch(BaseModel):
+    """Fuzzy text match of an imported «نام پروژه» against Orbit projects (informational only)."""
+    row: int
+    project_name: str
+    matched_project_id: uuid.UUID | None = None
+    matched_project_name: str | None = None
+    similarity: float
+    confidence: str  # confident | suspicious | unsure
+
+
+class ImportReport(BaseModel):
+    dry_run: bool
+    new_count: int = 0
+    duplicate_count: int = 0
+    error_count: int = 0
+    errors: list[dict] = Field(default_factory=list)
+    project_matches: list[ProjectMatch] = Field(default_factory=list)

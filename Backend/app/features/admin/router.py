@@ -255,6 +255,10 @@ async def set_accounting_access(
     access and cannot be changed here, so the organisation can never lock itself out."""
     return await service.set_accounting_access(db, user_id, enabled=payload.enabled, granted_by=context.id)
 
+@router.put("/users/{user_id}/technical-office-access", response_model=UserRead, dependencies=[Depends(require_super_admin)])
+async def set_technical_office_access(user_id: uuid.UUID, payload: AccountingAccessUpdate, context: UserContext = Depends(get_current_user_context), db: AsyncSession = Depends(get_db)):
+    return await service.set_technical_office_access(db, user_id, enabled=payload.enabled, granted_by=context.id)
+
 
 @router.put(
     "/users/{user_id}/user-management-access",

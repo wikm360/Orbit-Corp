@@ -17,11 +17,16 @@
   و بعد FKها با کوئری‌های صریح دوباره چک می‌شوند.
 
 ## جریان (دو اسکریپت)
-1. **لوکال — خروجی:** `scripts/export_vr_bundle.sh [DB_NAME]`
+1. **لوکال — خروجی:** `scripts/export_vr_bundle.sh [DB_NAME] [--with-chunks]`
    - خروجی در `vr_promotion_bundle_<ts>/`: `vr_data.sql` (COPY همه‌ی جدول‌های `vr_*` موجود،
      data-only)، `vr_documents_import.sql` (folders+documents با temp table و
      `ON CONFLICT DO NOTHING` — سطر موجود سرور می‌برد)، `files.tgz` (مسیرها نسبت به ریشه‌ی
      Backend)، `preflight.sql`، `document_ids.txt`، `manifest.tsv` (شمارش‌ها + sha256).
+   - `--with-chunks`: چانک‌ها/embeddingهای اسناد گزارش (`document_chunks`؛ فقط ستون‌های
+     غیر-generated — `search_tsv` هرگز در COPY/INSERT نمی‌آید) را هم می‌برد تا سمت سرور بدون
+     re-ingestion در جست‌وجوی RAG ایندکس‌شده باشند. تراکنشِ جدا از documents است تا خرابی
+     احتمالی (ناهم‌خوانی dimension مدل embedding سرور) اسناد را rollback نکند. شرط معنادار
+     بودن: سرور همان embedding model را استفاده کند (`chunks_embedding_model` در manifest).
    - گیت‌های ایمنی: اگر ردیفی به project/user بعد از cutoff اشاره کند یا فایلی روی دیسک نباشد، abort.
 2. **سرور — ورودی:** `scripts/import_vr_bundle.sh <bundle_dir>` (dry-run پیش‌فرض؛ `--apply` لازم است)
    - پیش‌نیاز: کدِ به‌روز deploy شده و `alembic ≥ 0036` (سرویس `migrate`) — dry-run چک می‌کند.

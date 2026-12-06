@@ -1,0 +1,168 @@
+/** Types of the technical-office module (contracts → statements → income registrations). */
+
+export type ContractStatus = "active" | "closed" | "cancelled";
+export type StatementType = "وضعیت" | "تعدیل" | "مابه‌التفاوت";
+export type IncomeWorkflow = "draft" | "final";
+
+export interface Contract {
+  id: string;
+  contract_no: string;
+  contractor_company: string;
+  display_name: string;
+  project_id?: string | null;
+  project_name?: string | null;
+  name?: string | null;
+  province?: string | null;
+  discipline?: string | null;
+  executive_field?: string | null;
+  contract_date?: string | null;
+  amount?: string | null;
+  employer?: string | null;
+  duration_months?: number | null;
+  supervisor?: string | null;
+  plan_code?: string | null;
+  status: ContractStatus;
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+export interface ContractDetail extends Contract {
+  statement_count: number;
+  final_gross_total: string;
+  final_net_total: string;
+}
+
+export interface Statement {
+  id: string;
+  contract_id: string;
+  type: StatementType;
+  statement_no: string;
+  period_from?: string | null;
+  period_to?: string | null;
+  amount: string;
+  is_final: boolean;
+  contractor_approved: boolean;
+  contractor_approved_at?: string | null;
+  consultant_approved: boolean;
+  consultant_approved_at?: string | null;
+  employer_approved: boolean;
+  employer_approved_at?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+  contract_no?: string | null;
+  contract_display_name?: string | null;
+  contractor_company?: string | null;
+  project_name?: string | null;
+}
+
+export interface Income {
+  id: string;
+  statement_id: string;
+  letter_no?: string | null;
+  letter_date?: string | null;
+  gross_amount: string;
+  insurance_rate: string;
+  insurance_amount: string;
+  goodwork_rate: string;
+  goodwork_amount: string;
+  commitment_rate: string;
+  commitment_amount: string;
+  advance_amount: string;
+  net_paid_amount: string;
+  vat_rate: string;
+  vat_amount: string;
+  net_receivable_amount: string;
+  cumulative_gross_before: string;
+  workflow_status: IncomeWorkflow;
+  created_at?: string | null;
+  updated_at?: string | null;
+  statement_type?: StatementType | null;
+  statement_no?: string | null;
+  statement_period_from?: string | null;
+  statement_period_to?: string | null;
+  contract_id?: string | null;
+  contract_no?: string | null;
+  contract_display_name?: string | null;
+  contractor_company?: string | null;
+  project_name?: string | null;
+}
+
+export interface Page<T> {
+  items: T[];
+  total: number;
+}
+
+export interface IncomeSummary {
+  total_count: number;
+  draft_count: number;
+  final_count: number;
+  gross_total: string;
+  net_receivable_total: string;
+  final_net_receivable_total: string;
+}
+
+export interface ProjectMatch {
+  row: number;
+  project_name: string;
+  matched_project_id?: string | null;
+  matched_project_name?: string | null;
+  similarity: number;
+  confidence: "confident" | "suspicious" | "unsure";
+}
+
+export interface ImportReport {
+  dry_run: boolean;
+  new_count: number;
+  duplicate_count: number;
+  error_count: number;
+  errors: { row: number; error: string }[];
+  project_matches: ProjectMatch[];
+}
+
+export interface ContractInput {
+  contract_no: string;
+  contractor_company: string;
+  project_id?: string | null;
+  project_name?: string | null;
+  name?: string | null;
+  province?: string | null;
+  discipline?: string | null;
+  executive_field?: string | null;
+  contract_date?: string | null;
+  amount?: string | null;
+  employer?: string | null;
+  duration_months?: number | null;
+  supervisor?: string | null;
+  plan_code?: string | null;
+  status?: ContractStatus;
+}
+
+export interface StatementInput {
+  type: StatementType;
+  statement_no: string;
+  amount: string;
+  period_from?: string | null;
+  period_to?: string | null;
+  is_final?: boolean;
+  contractor_approved?: boolean;
+  contractor_approved_at?: string | null;
+  consultant_approved?: boolean;
+  consultant_approved_at?: string | null;
+  employer_approved?: boolean;
+  employer_approved_at?: string | null;
+}
+
+export interface IncomeInput {
+  gross_amount: string;
+  letter_no?: string | null;
+  letter_date?: string | null;
+  insurance_rate?: string;
+  insurance_amount?: string | null;
+  goodwork_rate?: string;
+  goodwork_amount?: string | null;
+  commitment_rate?: string;
+  commitment_amount?: string | null;
+  advance_amount?: string;
+  vat_rate?: string;
+  vat_amount?: string | null;
+}

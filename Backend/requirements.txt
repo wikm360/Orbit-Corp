@@ -40,3 +40,6 @@ itsdangerous==2.2.0
 
 pytest==8.3.4
 pytest-asyncio==0.25.0
+
+# Technical office income-letter PDF renderer (uses system Chrome or bundled Chromium)
+playwright==1.65.3

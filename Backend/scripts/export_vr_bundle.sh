@@ -22,14 +22,28 @@
 # repo root.
 #
 # Usage:
-#   scripts/export_vr_bundle.sh [DB_NAME]      # DB_NAME defaults to orbit_dump_2026_11_21
+#   scripts/export_vr_bundle.sh [DB_NAME] [--with-chunks]
+#       # DB_NAME defaults to orbit_dump_2026_11_21
+#       # --with-chunks: also carry the document_chunks (embeddings) of the report
+#       #   documents, so the files are searchable in project RAG on the server
+#       #   WITHOUT re-ingestion. Only meaningful if the server uses the same
+#       #   embedding model (its dimension must match, or the insert fails loudly).
 #   CUTOFF=2026-11-21 OUT=... scripts/export_vr_bundle.sh
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-DB="${1:-orbit_dump_2026_11_21}"
+DB=""
+WITH_CHUNKS=0
+for arg in "$@"; do
+  case "$arg" in
+    --with-chunks) WITH_CHUNKS=1 ;;
+    -*) echo "unknown flag: $arg" >&2; exit 1 ;;
+    *) DB="$arg" ;;
+  esac
+done
+DB="${DB:-orbit_dump_2026_11_21}"
 CUTOFF="${CUTOFF:-2026-11-21}"
 OUT="${OUT:-vr_promotion_bundle_$(date +%Y%m%d_%H%M%S)}"
 
@@ -112,6 +126,24 @@ COPY (
 ) TO STDOUT;
 SQL
 
+CHUNKS_SECTION=""
+if [ "$WITH_CHUNKS" = "1" ]; then
+  # search_tsv is GENERATED ALWAYS: it must never appear in COPY or INSERT.
+  pg <<'SQL' > "$OUT/tmp_chunks.copy"
+COPY (
+  SELECT id, document_id, content, chunk_index, embedding, chunk_metadata, search_text
+  FROM document_chunks
+  WHERE document_id IN (SELECT document_id FROM vr_report_files WHERE document_id IS NOT NULL)
+) TO STDOUT;
+SQL
+  N_CHUNKS="$(wc -l < "$OUT/tmp_chunks.copy")"
+  CHUNKS_MODEL="$(pgq -c "SELECT coalesce(max(embedding_model), '<null>') FROM documents WHERE id IN (SELECT document_id FROM vr_report_files WHERE document_id IS NOT NULL)")"
+else
+  N_CHUNKS=0
+  CHUNKS_MODEL="-"
+  rm -f "$OUT/tmp_chunks.copy"
+fi
+
 N_FOLDERS="$(wc -l < "$OUT/tmp_folders.copy")"
 {
   echo "BEGIN;"
@@ -129,7 +161,23 @@ N_FOLDERS="$(wc -l < "$OUT/tmp_folders.copy")"
   echo "INSERT INTO documents SELECT * FROM tmp_vr_documents_import ON CONFLICT (id) DO NOTHING;"
   echo "COMMIT;"
 } > "$OUT/vr_documents_import.sql"
-rm -f "$OUT/tmp_folder_ids.txt" "$OUT/tmp_folders.copy" "$OUT/tmp_documents.copy"
+
+# Chunks go in their OWN transaction after the documents COMMIT: if the server's
+# embedding dimensions ever mismatch, the documents must survive the failure.
+if [ "$WITH_CHUNKS" = "1" ]; then
+  {
+    echo "BEGIN;"
+    echo "CREATE TEMP TABLE tmp_vr_chunks_import (LIKE document_chunks) ON COMMIT DROP;"
+    echo "\\copy tmp_vr_chunks_import (id, document_id, content, chunk_index, embedding, chunk_metadata, search_text) FROM STDIN"
+    cat "$OUT/tmp_chunks.copy"
+    echo "\\."
+    echo "INSERT INTO document_chunks (id, document_id, content, chunk_index, embedding, chunk_metadata, search_text)"
+    echo "  SELECT id, document_id, content, chunk_index, embedding, chunk_metadata, search_text"
+    echo "  FROM tmp_vr_chunks_import ON CONFLICT (id) DO NOTHING;"
+    echo "COMMIT;"
+  } >> "$OUT/vr_documents_import.sql"
+fi
+rm -f "$OUT/tmp_folder_ids.txt" "$OUT/tmp_folders.copy" "$OUT/tmp_documents.copy" "$OUT/tmp_chunks.copy"
 
 echo "==> 3/5 physical files"
 FILES_LIST="$OUT/tmp_files.txt"
@@ -163,10 +211,13 @@ SQL
 echo "==> 5/5 manifest"
 {
   echo -e "cutoff\t$CUTOFF"
+  echo -e "alembic\t$(pgq -c 'SELECT version_num FROM alembic_version')"
   # "< /dev/null" keeps docker compose exec from eating the loop's stdin (the remaining table names)
   while IFS= read -r t; do echo -e "$t\t$(pgq -c "SELECT count(*) FROM $t" < /dev/null)"; done <<< "$TABLES"
   echo -e "document_folders_export\t$N_FOLDERS"
   echo -e "documents_export\t$(wc -l < "$OUT/document_ids.txt")"
+  echo -e "chunks_export\t$N_CHUNKS"
+  echo -e "chunks_embedding_model\t$CHUNKS_MODEL"
   echo -e "files\t$N_FILES"
   (cd "$OUT" && sha256sum vr_data.sql vr_documents_import.sql files.tgz)
 } > "$OUT/manifest.tsv"

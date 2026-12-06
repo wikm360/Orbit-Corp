@@ -16,6 +16,10 @@ class Settings(BaseSettings):
     environment: str = "development"
     debug: bool = True
     api_prefix: str = "/api/v1"
+    technical_office_enabled: bool = False
+    # Optional explicit Chromium/Chrome binary for the income-letter PDF renderer;
+    # empty = auto-detect (system google-chrome/chromium, else Playwright's bundled Chromium).
+    technical_office_chromium_path: str = ""
 
     # Structured HTTP traffic logs written to the backend CLI. JSON bodies are
     # included up to the limit; credentials and token-like fields are redacted.

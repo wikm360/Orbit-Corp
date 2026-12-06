@@ -35,6 +35,7 @@ from app.features.db_connector.executor import data_freshness, execute_query
 JALALI_MONTHS = ["فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور", "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند"]
 
 # Cost-nature buckets of the bottom chart, in display order; anything else falls under «سایر هزینه‌ها».
+# Keys follow the accountant taxonomy file (docs/mehvargostar_code.xlsx, Detail_Income_Cost column).
 _NATURE_KEYS: dict[str, tuple[str, str]] = {
     "حقوق": ("payroll", "حقوق و دستمزد"),
     "پیمانکاران": ("subcontract", "پیمانکاران و حق‌الزحمه"),
@@ -53,7 +54,24 @@ _NATURE_KEYS: dict[str, tuple[str, str]] = {
     "اجاره محل": ("premises_rent", "اجاره محل"),
     "تعالی سازمانی": ("org_excellence", "تعالی سازمانی"),
     "ناریه": ("wages", "ناریه"),
+    "قطعات": ("parts", "قطعات"),
+    "لاستیک": ("tires", "لاستیک"),
+    "روغن": ("oil", "روغن"),
+    "فیلتر": ("filters", "فیلتر"),
 }
+
+# The accountant file lists قطعات/لاستیک/روغن/فیلتر as SLs 511006..511009, but those SLs are never
+# posted — the actual costs sit on 111780/111781 repairs with these DLLevel6 detail codes. Splitting
+# them out here reproduces the PDF bottom-chart breakdown while keeping the sum equal to the total.
+_LEVEL6_NATURE_CASE = """
+    CASE
+        WHEN expense_item_dl_code = '901050' THEN N'قطعات'
+        WHEN expense_item_dl_code = '901004' THEN N'لاستیک'
+        WHEN expense_item_dl_code = '901002' THEN N'روغن'
+        WHEN expense_item_dl_code = '901051' THEN N'فیلتر'
+        WHEN detail_category IS NULL OR detail_category = N'' THEN N'سایر'
+        ELSE detail_category
+    END"""
 
 REVENUE_CLASS = "pnl_class LIKE N'%revenue%'"
 _OPERATING_REVENUE = "(pnl_class = N'contract_revenue' OR (pnl_class = N'other_revenue' AND detail_category = N'درآمد های عملیاتی'))"
@@ -101,13 +119,13 @@ def _pnls_sql(fiscal_year: int, to_month: int) -> str:
 
 def _natures_sql(fiscal_year: int, to_month: int) -> str:
     return f"""
-    SELECT CASE WHEN detail_category IS NULL OR detail_category = N'' THEN N'سایر' ELSE detail_category END AS title,
+    SELECT {_LEVEL6_NATURE_CASE} AS title,
            SUM(CASE WHEN fiscal_year = {fiscal_year} THEN net_debit ELSE 0 END) AS cur_amount,
            SUM(CASE WHEN fiscal_year = {fiscal_year - 1} THEN net_debit ELSE 0 END) AS prev_amount
     FROM ai.ledger_lines
     WHERE is_valid_for_reports = 1 AND is_regular = 1 AND pnl_class IS NOT NULL AND NOT ({REVENUE_CLASS})
           AND {_period_filter(fiscal_year, to_month)}
-    GROUP BY CASE WHEN detail_category IS NULL OR detail_category = N'' THEN N'سایر' ELSE detail_category END
+    GROUP BY {_LEVEL6_NATURE_CASE}
     HAVING SUM(CASE WHEN fiscal_year = {fiscal_year} THEN net_debit ELSE 0 END) <> 0
         OR SUM(CASE WHEN fiscal_year = {fiscal_year - 1} THEN net_debit ELSE 0 END) <> 0
     ORDER BY cur_amount DESC
@@ -253,9 +271,10 @@ def _map_natures(rows: list[dict]) -> list[ExpenseNature]:
         seen_keys.add(unique_key)
         item.key = unique_key
         natures.append(item)
-    # Empty detail_category (بهای تمام‌شده transferred rows) surfaces as «سایر»; rename for clarity.
+    # Empty detail_category (511001 کالای فروش‌رفته + a few unclassified rows; absent from the
+    # accountant's xlsx) surfaces as «سایر»; label it honestly so it can be raised with the accountant.
     if other_row is not None:
-        other_row.title = "سایر هزینه‌ها"
+        other_row.title = "سایر (دسته‌بندی نشده)"
         unique_key = other_row.key
         suffix = 2
         while unique_key in seen_keys:

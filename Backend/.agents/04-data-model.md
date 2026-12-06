@@ -22,14 +22,24 @@ erDiagram
   projects ||--o{ project_memories : has
   users ||--o{ db_query_logs : asked
   conversations ||--o{ db_query_logs : in
+  projects ||--o{ to_contracts : "project_id (اختیاری)"
+  users ||--o{ to_contracts : created_by
+  to_contracts ||--o{ to_statements : has
+  to_statements ||--o{ to_income_registrations : has
 ```
 (`schema_hints` مستقل است؛ به هیچ جدول دیگر FK ندارد.)
 
 ## جدول‌ها
 
 ### `users` (`auth/models.py`)
-`id` UUID PK · `email` unique+index · `hashed_password` (bcrypt) · `full_name` nullable · `role` enum `user_role` (`super_admin|admin|user`، پیش‌فرض user) · **`accounting_access`** bool (پیش‌فرض false؛ واگذاری مالی توسط super_admin، مستقل از role) · `accounting_access_granted_by` FK→users SET NULL · `accounting_access_granted_at` · **`user_management_access`** bool (پیش‌فرض false؛ migration `0030`) + `user_management_access_granted_by/at` · `created_at`. **`workspace_access`** bool (migration `0031`) + `_granted_by/at` · property `has_workspace_access` (admin+ یا فلگ) · property `has_user_management_access` (super_admin یا فلگ) · property `has_accounting_access` = super_admin یا فلگ.
+`id` UUID PK · `email` unique+index · `hashed_password` (bcrypt) · `full_name` nullable · `role` enum `user_role` (`super_admin|admin|user`، پیش‌فرض user) · **`accounting_access`** bool (پیش‌فرض false؛ واگذاری مالی توسط super_admin، مستقل از role) · `accounting_access_granted_by` FK→users SET NULL · `accounting_access_granted_at` · **`user_management_access`** bool (پیش‌فرض false؛ migration `0030`) + `_granted_by/at` · **`technical_office_access`** bool (پیش‌فرض false؛ migration `0039`) + `_granted_by/at` · `created_at`. **`workspace_access`** bool (migration `0031`) + `_granted_by/at` · property `has_workspace_access` (admin+ یا فلگ) · property `has_user_management_access` (super_admin یا فلگ) · property `has_accounting_access` = super_admin یا فلگ · property `has_technical_office_access` = super_admin یا فلگ.
 رابطه: `team_memberships` (cascade delete-orphan).
+
+### ماژول technical_office (`technical_office/models.py`، migration `0039`+`0040`)
+**`to_contracts`** — `id` UUID PK · `project_id` FK→projects **SET NULL** nullable (اتصال اختیاری؛ قراردادِ بدون پروژه با `project_name` متنی هویت می‌یابد) · `project_name`/`name`/`province`/`discipline`/`executive_field`/`employer`/`supervisor` String · `contract_no` String index (**متنی**) · `contract_date` String(20) شمسی (متن آزاد؛ migration `0041` از 10 عریض شد تا تاریخ‌های غلط‌تایپی فایل‌های واقعی عیناً ذخیره شوند) · `amount` Numeric(20,2) ریال · `duration_months` Integer · `contractor_company` String index · `plan_code` · `status` enum `to_contract_status` (`active|closed|cancelled`، پیش‌فرض active) · `created_by` FK→users SET NULL · timestamps. **unique** `uq_to_contract_no_company(contract_no, contractor_company)` · رابطه: `statements` (cascade delete-orphan).
+**`to_statements`** — `id` · `contract_id` FK→to_contracts **CASCADE** · `type` enum `to_statement_type` (`وضعیت|تعدیل|مابه‌التفاوت`) · `statement_no` String متنی · `period_from/to` String(20) شمسی (متن آزاد؛ migration `0041`) — قرارداد دفتر فنی: `period_to` = تا تاریخِ خود دوره (همان ستون «دوره»ی فایل‌های ورودی) و `period_from` = تا‌تاریخِ دورهٔ قبلیِ همان نوع (migration داده‌ای `0042` رکوردهای قبلی را منتقل کرد) · `amount` Numeric(20,2) · `is_final` bool · سه جفت `*_approved` bool + `*_approved_at` DateTime nullable (پیمانکار/مشاور/کارفرما) · timestamps. **unique** `uq_to_statement(contract_id, type, statement_no)` · رابطه: `incomes` (cascade delete-orphan).
+**`to_income_registrations`** — `id` · `statement_id` FK→to_statements **CASCADE** · `letter_no`/`letter_date` (شمسی String(20)، migration `0041`) · `gross_amount` Numeric(20,2) · برای هر کسر هم نرخ Numeric(6,3) و هم مبلغ Numeric(20,2): `insurance` (1.6)، `goodwork` (10)، `commitment` (0)، `vat` (10)؛ `advance_amount` Numeric(20,2) پیش‌فرض 0 (مبلغ ثابت، بدون نرخ) · محاسباتی: `net_paid_amount`، `net_receivable_amount` · `cumulative_gross_before` Numeric(20,2) پیش‌فرض 0 (اسنپ‌شات هنگام ساخت: جمع ناخالص قطعی‌های قبلی همان قرارداد) · `workflow_status` enum `to_income_workflow` (`draft|final`) · `created_by` SET NULL · timestamps.
+**`to_company_profiles`** — سربرگ PDF: `name` unique (عیناً `contractor_company`) · `display_name` · `legal_name`/`registration_no`/`national_id`/`logo_path` (مسیر لوگوی سربرگ، نسبی به `letter_template/`)/`footer_note`/`letter_prefix` nullable · timestamps. seed شش شرکت در migration `0040` و لوگوی «شرکت محور گستر نصر» (استخراج‌شده از نامهٔ رسمی) در `0042`؛ قرارداد بدون پروفایل → سربرگ عمومی با نام همان رشته. جزئیات: [flows/technical-office.md](flows/technical-office.md).
 
 ### `refresh_tokens`
 `id` · `user_id` FK→users **CASCADE** · `token_hash` char(64) unique+index (SHA-256 توکن خام) · `expires_at` · `revoked_at` nullable (null=معتبر) · `created_at`. توکن خام هرگز ذخیره نمی‌شود.
@@ -111,6 +121,10 @@ erDiagram
 | `0030_user_management_access` | ستون‌های `users.user_management_access/_granted_by/_granted_at` (پیش‌فرض false) |
 | `0013_accounting_access` | ستون‌های `users.accounting_access/_granted_by/_granted_at` (ادمین‌های موجود `true`)، `messages.contains_financial` (backfill از artifact `sql_result`) |
 | `0012_ocr_cache_document_source` | ستون‌های `document_id`، `source_filename` و `page_number` در `ocr_cache` برای اتصال کش OCR به سند، ردیابی و امکان حذف انتخابی/خودکار کش |
+| `0039_technical_office` | ماژول دفتر فنی: ستون‌های `users.technical_office_access/_granted_by/_granted_at`؛ enumهای `to_contract_status`، `to_statement_type`، `to_income_workflow`؛ جدول‌های `to_contracts`، `to_statements` (FK CASCADE به قرارداد)، `to_income_registrations` (FK CASCADE به صورت‌وضعیت) و `to_company_profiles` |
+| `0043_to_first_period_contract` | داده‌ای: ردیف‌های «اولین دورهٔ نوع» که از تاریخ Null دارند، تاریخ قرارداد را در `period_from` می‌گیرند (وقتی تاریخ قرارداد معتبر باشد) |
+| `0041_to_date_columns_len` | عریض‌کردن `to_contracts.contract_date`، `to_statements.period_from/to` و `to_income_registrations.letter_date` از varchar(10) به varchar(20) (مقادیر verbatim فایل‌های واقعی) |
+| `0040_technical_office_seed` | seed داده‌ای `to_company_profiles` برای شش شرکت شناخته‌شده (idempotent با `ON CONFLICT DO NOTHING`؛ downgrade حذف همان ردیف‌ها) |
 
 قواعد: ← [guides/add-migration.md](guides/add-migration.md). تست `tests/test_migrations.py` تضمین می‌کند `upgrade head` دقیقاً همان جدول/ستون‌های `Base.metadata` را می‌سازد (فقط نام ستون‌ها مقایسه می‌شود، نه نوع/ایندکس).
 

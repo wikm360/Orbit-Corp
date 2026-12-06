@@ -120,3 +120,6 @@
 
 ## `app/features/volume_report/` (در حال توسعه؛ فاز ۰-۱)
 `models,schemas,service,router,pipeline,compute,convert,export,seed,seed_data.py` · `extraction/{units,normalize,workbook,probe,income_parser,runner,expense,line_prices,evm_parser,income_totals,pv_plan,period_range,plan_month,continuation,validator}.py` · `analytics.py`, `metrics.py` (موتور شاخص مرکزی فاز ۱), `causes.py` (تابلوی علل) · `workers/volume_report_worker.py` · migration `0014_volume_report`…`0038_vr_phase0_foundation` ← [../flows/volume-report.md](../flows/volume-report.md).
+
+## `app/features/technical_office/`
+زنجیرهٔ قرارداد → صورت‌وضعیت → ثبت درآمد (با import/excel و خروجی CSV/XLSX/PDF برای هر سه)؛ `models.py`, `schemas.py`, `service.py` (منطق و commit؛ اسنپ‌شات تجمعی و کسرهای overrideشدنی), `router.py` (باریک), `calculation.py` (محاسبهٔ خالص Decimal/ROUND_HALF_UP), `extraction.py` (پارسر خالص CSV/XLSX ایمپورت), `export.py` (CSV با BOM / XLSX RTL هم‌قالب ایمپورت), `jalali.py` (تبدیل تاریخ شمسی), `letter.py` + `letter_template/` (قالب Jinja2 RTL کاربرگ ثبت درآمد با فونت Vazirmatn در `letter_template/fonts/`) · migration `0039_technical_office` + `0040_technical_office_seed` (seed پروفایل‌های شش شرکت) · endpointهای admin واگذاری دسترسی در `admin/router.py` · فرانت `Frontend/src/features/technical-office/` با سه زیرمنو ← [../flows/technical-office.md](../flows/technical-office.md).

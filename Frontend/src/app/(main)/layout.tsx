@@ -43,10 +43,18 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
     }
   }, [hasHydrated, pathname, router, token, user?.role]);
 
+  // The technical-office module is only reachable with the delegated flag; direct URL entry lands on /chat.
+  useEffect(() => {
+    if (hasHydrated && token && pathname.startsWith("/technical-office") && user?.technical_office_access !== true) {
+      router.replace("/chat");
+    }
+  }, [hasHydrated, pathname, router, token, user?.technical_office_access]);
+
   if (
     !hasHydrated ||
     !token ||
-    (pathname.startsWith("/admin") && user?.role !== "admin" && user?.role !== "super_admin")
+    (pathname.startsWith("/admin") && user?.role !== "admin" && user?.role !== "super_admin") ||
+    (pathname.startsWith("/technical-office") && user?.technical_office_access !== true)
   ) {
     return (
       <div className="grid min-h-screen place-items-center bg-white text-sm text-gray-500">

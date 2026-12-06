@@ -84,10 +84,17 @@ VR_TABLES="$(pgq -c "SELECT string_agg(quote_ident(tablename), ', ') FROM pg_tab
 [ -n "$VR_TABLES" ] || { echo "ABORT: no vr_* tables here — run migrations first" >&2; exit 1; }
 ALEMBIC="$(pgq -c "SELECT version_num FROM alembic_version" || true)"
 echo "alembic: ${ALEMBIC:-<none>}"
-ALEMBIC_MINOR="${ALEMBIC%%_*}"
-case "${ALEMBIC_MINOR}" in ''|*[!0-9]*) ALEMBIC_MINOR=0 ;; esac
-if [ "${ALEMBIC_MINOR}" -lt 36 ]; then
+minor() { local v="${1%%_*}"; case "$v" in ''|*[!0-9]*) echo 0 ;; *) echo "$((10#$v))" ;; esac; }
+if [ "$(minor "${ALEMBIC:-0}")" -lt 36 ]; then
   echo "ABORT: alembic ${ALEMBIC:-none} is older than 0036. Deploy the latest code and run the migrate service first." >&2
+  exit 1
+fi
+# The bundle's rows fit the schema it was exported from; an older target cannot load them
+# (e.g. a column added by a later migration is missing here).
+BUNDLE_ALEMBIC="$(awk -F'\t' '$1=="alembic"{print $2}' "$BUNDLE/manifest.tsv")"
+if [ -n "$BUNDLE_ALEMBIC" ] && [ "$(minor "$BUNDLE_ALEMBIC")" -gt "$(minor "${ALEMBIC:-0}")" ]; then
+  echo "ABORT: bundle was exported from alembic $BUNDLE_ALEMBIC but this server is at ${ALEMBIC:-none}." >&2
+  echo "       Deploy the code that carries the bundle's migrations and run the migrate service first." >&2
   exit 1
 fi
 
@@ -186,9 +193,16 @@ fi
 echo "==> 5/5 verify"
 FAIL=0
 while IFS=$'\t' read -r k v; do
-  case "$k" in vr_*)
-    got="$(pgq -c "SELECT count(*) FROM $k" < /dev/null)"
-    if [ "$got" != "$v" ]; then echo "MISMATCH $k: expected=$v got=$got"; FAIL=1; fi ;;
+  case "$k" in
+    vr_*)
+      got="$(pgq -c "SELECT count(*) FROM $k" < /dev/null)"
+      if [ "$got" != "$v" ]; then echo "MISMATCH $k: expected=$v got=$got"; FAIL=1; fi ;;
+    chunks_export)
+      # Chunks of the imported (post-cutoff) report documents only: matches the
+      # bundle whether or not it carried embeddings, and ignores both the server's
+      # own chunks of the older report documents and non-vr documents.
+      got="$(pgq -c "SELECT count(*) FROM document_chunks c JOIN documents d ON d.id=c.document_id WHERE d.created_at > '$CUTOFF' AND d.id IN (SELECT document_id FROM vr_report_files WHERE document_id IS NOT NULL)" < /dev/null)"
+      if [ "$got" != "$v" ]; then echo "MISMATCH chunks_export: expected=$v got=$got"; FAIL=1; fi ;;
   esac
 done < "$BUNDLE/manifest.tsv"
 ORPHANS="$(pgq <<'SQL'

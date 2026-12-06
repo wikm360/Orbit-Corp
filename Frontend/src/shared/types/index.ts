@@ -7,6 +7,7 @@ export interface User {
   role: UserRole;
   /** Effective access to the Rahkaran accounting tools: super admins always, everyone else only when a super admin granted it. */
   accounting_access: boolean;
+  technical_office_access?: boolean;
   accounting_access_granted_at?: string | null;
   /** Effective access to the delegated user-management page: super admins always, everyone else only when a super admin granted it. */
   user_management_access?: boolean;

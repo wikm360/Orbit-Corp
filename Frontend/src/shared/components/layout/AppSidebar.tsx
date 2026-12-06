@@ -11,6 +11,7 @@ import { Conversation } from "@/features/chat/types";
 import { Project, User } from "@/shared/types";
 import { cn } from "@/shared/lib/utils";
 import { useVolumeEnabled } from "@/features/volume-reports/hooks/useVolumeEnabled";
+import { useTechnicalOfficeEnabled } from "@/features/technical-office/hooks/useTechnicalOfficeEnabled";
 import { loadWorkspace } from "@/shared/lib/workspaceApi";
 import { authApi } from "@/features/auth/api/authApi";
 import { useAuthStore } from "@/features/auth/hooks/useAuthStore";
@@ -77,6 +78,13 @@ const NAV_ITEMS = [
   { href: "/user-management", label: "مدیریت کاربران", icon: "users" as const, requiresUserManagement: true },
 ];
 
+/** زیرمنوهای «دفتر فنی» — یک گروه جمع‌شونده با سه مسیر مستقل (فلگ دسترسی + فعال بودن ماژول). */
+const TECHNICAL_OFFICE_SUBMENU = [
+  { href: "/technical-office/contracts", label: "قراردادها" },
+  { href: "/technical-office/statements", label: "صورت‌وضعیت‌ها" },
+  { href: "/technical-office/incomes", label: "ثبت درآمد" },
+];
+
 interface AppSidebarProps {
   user: User | null;
   isOpen: boolean;
@@ -96,6 +104,11 @@ export function AppSidebar({
 }: AppSidebarProps) {
   const pathname = usePathname();
   const volumeModuleEnabled = useVolumeEnabled();
+  const technicalOfficeEnabled = useTechnicalOfficeEnabled();
+  const technicalOfficeVisible = user?.technical_office_access === true && technicalOfficeEnabled !== false;
+  // null = follow the route (open when inside the module); true/false = the user's manual toggle.
+  const [technicalOfficeManual, setTechnicalOfficeManual] = useState<boolean | null>(null);
+  const technicalOfficeExpanded = technicalOfficeManual ?? pathname.startsWith("/technical-office");
   const branding = useBranding();
   const setUser = useAuthStore((state) => state.setUser);
   const userId = user?.id;
@@ -299,6 +312,46 @@ export function AppSidebar({
             </Link>
           );
         })}
+
+        {technicalOfficeVisible && (
+          <div>
+            <button
+              type="button"
+              aria-expanded={technicalOfficeExpanded}
+              onClick={() => setTechnicalOfficeManual(technicalOfficeExpanded ? false : true)}
+              title={isCollapsed ? "دفتر فنی" : undefined}
+              className={cn(
+                "flex h-11 w-full items-center gap-3 rounded-xl px-3 text-sm text-slate-300 transition hover:bg-white/[0.06] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-300",
+                pathname.startsWith("/technical-office") && "bg-white/[0.09] font-medium text-white",
+                isCollapsed && "md:justify-center md:px-0"
+              )}
+            >
+              <Icon name="folder" />
+              <span className={cn("min-w-0 flex-1 text-right", isCollapsed && "md:hidden")}>دفتر فنی</span>
+              <Icon name="chevron" className={cn("h-3.5 w-3.5 text-slate-500 transition-transform", technicalOfficeExpanded && "rotate-180", isCollapsed && "md:hidden")} />
+            </button>
+            {technicalOfficeExpanded && (
+              <div className={cn("mt-1 mr-4 space-y-0.5 border-r border-white/10 pr-2", isCollapsed && "md:hidden")}>
+                {TECHNICAL_OFFICE_SUBMENU.map((item) => {
+                  const isActive = pathname === item.href;
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={onClose}
+                      className={cn(
+                        "flex h-9 items-center rounded-lg px-3 text-[12px] text-slate-400 transition hover:bg-white/[0.06] hover:text-white",
+                        isActive && "bg-white/[0.09] font-medium text-white"
+                      )}
+                    >
+                      {item.label}
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
       </nav>
 
       <div className={cn("my-5 h-px bg-white/10", isCollapsed && "md:mx-1")} />
