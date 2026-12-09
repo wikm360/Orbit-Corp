@@ -73,6 +73,8 @@ async def test_candidates_and_balances_cached_within_one_reader(stubbed_select):
     select_calls = [sql for sql, _params in stubbed_select["calls"]]
     assert sum("ai.dl_accounts" in sql for sql in select_calls) == 1
     assert sum("ai.counterparty_balances" in sql for sql in select_calls) == 1
+    for sql, params in stubbed_select["calls"]:
+        assert sql.count("%s") == len(params), (sql, params)  # every placeholder is bound
     assert all("251001" in params for sql, params in stubbed_select["calls"] if "counterparty" in sql)
 
 
@@ -84,6 +86,16 @@ async def test_names_never_reach_sql(stubbed_select):
     await reader.candidates()
     for _sql, params in stubbed_select["calls"]:
         assert params == () or all("جهاندار" not in str(p) for p in params)
+
+
+def test_sql_placeholder_count_matches_params():
+    """pymssql fails on placeholder/param mismatch — every `%s` must be bound (regression guard)."""
+    targets = ["211238", "211001", "211002", "111904"]
+    balances_sql = rahkaran.SQL_PERSON_BALANCES.format(placeholders=", ".join(["%s"] * len(targets)))
+    assert balances_sql.count("%s") == len(targets) + 1  # party code + the IN list
+    assert balances_sql.count("%s") == len(("251001", *targets))
+    assert rahkaran.SQL_PERSON_RECENT_LINES.format(top=10).count("%s") == 1
+    assert "%s" not in rahkaran.SQL_PERSON_DL_ACCOUNTS  # whole-table fetch, no params
 
 
 # ------------------------------------------------------------------- matching ladder (R11)

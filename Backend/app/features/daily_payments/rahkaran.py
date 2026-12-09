@@ -47,6 +47,8 @@ ORDER BY voucher_date DESC, voucher_sequence DESC, line_id DESC
 
 FUZZY_RATIO_THRESHOLD = 0.9
 FUZZY_EDIT_THRESHOLD = 2
+# dl_accounts (persons + companies) is fetched whole for the matching ladder; the real company has 7k+ rows.
+_MAX_DL_ACCOUNTS = 20000
 _SHEBA_RE = re.compile(r"IR\d{24}", re.IGNORECASE)
 _PERSIAN_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 _SHEBA_JUNK_RE = re.compile(r"[\s\u200c\-_.]")
@@ -132,7 +134,8 @@ class RahkaranReader:
 
     async def candidates(self) -> list[DlCandidate]:
         if self._candidates is None:
-            rows = await _query(SQL_PERSON_DL_ACCOUNTS)
+            # This company has 7k+ persons/companies: the cap must exceed the whole table, never silently truncate it.
+            rows = await _query(SQL_PERSON_DL_ACCOUNTS, max_rows=_MAX_DL_ACCOUNTS)
             self._candidates = [
                 DlCandidate(str(r["dl_code"]).strip(), str(r["dl_title"]).strip(),
                             str(r["dl_category"]).strip() if r.get("dl_category") else None)
@@ -143,7 +146,12 @@ class RahkaranReader:
     async def balances(self, dl_code: str, target_codes: list[str]) -> dict[str, MoeinBalance]:
         if dl_code not in self._balances:
             placeholders = ", ".join(["%s"] * len(target_codes))
-            rows = await _query(SQL_PERSON_BALANCES.format(placeholders=placeholders), (dl_code,), len(target_codes))
+            # Bind every placeholder: the party code first, then the target moein list.
+            rows = await _query(
+                SQL_PERSON_BALANCES.format(placeholders=placeholders),
+                (dl_code, *target_codes),
+                len(target_codes),
+            )
             self._balances[dl_code] = {
                 str(r["sl_code"]).strip(): MoeinBalance(
                     str(r["sl_code"]).strip(),
