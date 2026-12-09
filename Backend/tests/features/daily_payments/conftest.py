@@ -30,13 +30,13 @@ def _daily_payments_routes():
 @pytest.fixture(autouse=True)
 def _offline_llm(monkeypatch):
     """Default LLM answer is NOTHING (no suggestion, no sheba) — tests script their own provider when needed."""
-    from app.providers import llm_provider as llm_module
+    from app.features.daily_payments import rahkaran
 
     class _NothingProvider:
         async def complete(self, messages, tools=None, tool_choice="auto", response_format=None):
             return {"content": "NOTHING", "tool_calls": [], "usage": {"prompt_tokens": 0, "completion_tokens": 0}}
 
-    monkeypatch.setattr(llm_module, "get_llm_provider", lambda: _NothingProvider())
+    monkeypatch.setattr(rahkaran, "get_match_llm_provider", lambda: _NothingProvider())
 
 
 async def register(client, email: str):

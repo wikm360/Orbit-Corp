@@ -31,6 +31,11 @@ class Settings(BaseSettings):
     dp_moein_credit_codes: Annotated[list[str], NoDecode] = ["211238", "211001", "211002"]
     # LLM assists (person suggestions, sheba extraction) — names/strings only, never codes or amounts.
     dp_llm_assist_enabled: bool = True
+    # The name/sheba assists are tiny classification answers: thinking is pure latency (measured ~9s per call
+    # with a reasoning model), so this module disables it regardless of the global LLM_DISABLE_THINKING.
+    dp_llm_disable_thinking: bool = True
+    # Concurrent LLM assists inside one job (preview suggestions / sheba fallbacks run in parallel).
+    dp_llm_concurrency: int = 3
     # Optional explicit Chromium/Chrome binary for the income-letter PDF renderer;
     # empty = auto-detect (system google-chrome/chromium, else Playwright's bundled Chromium).
     technical_office_chromium_path: str = ""

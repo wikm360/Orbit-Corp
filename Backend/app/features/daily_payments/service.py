@@ -1,14 +1,19 @@
 """Coordination of the daily-payments flow: upload → preview → manual fixes → run → export.
 
 Service commits; the router stays thin. Access is `can_use_accounting` (checked again here, not only in the
-router dependency) and a batch is visible to its creator and to admins only. Rahkaran calls go through
-`rahkaran.RahkaranReader` (per-run cache) inside `asyncio.to_thread`; heavy Excel work is threaded too.
-Sheba/person names never reach the logs and the LLM only ever proposes names or extracts a sheba string.
+router dependency) and a batch is visible to its creator and to admins only. Rahkaran reads are bulk
+(one query per batch) and LLM assists run concurrently with thinking disabled. Preview and run run as
+BACKGROUND JOBS: state lives on `dp_batches` (progress/stage/cancel) and every step writes a `dp_job_events`
+line, so the UI can poll, cancel, and survive a page refresh. Names/shebas live in the DB and events only —
+never in logs. Sheba/person names never reach the logs and the LLM only ever proposes names or extracts a
+sheba string.
 """
 
 import asyncio
 import hashlib
+import logging
 import uuid
+from dataclasses import dataclass
 from decimal import Decimal
 
 from sqlalchemy import delete, func, select
@@ -19,15 +24,22 @@ from app.core.config import get_settings
 from app.core.dependencies import UserContext
 from app.core.exceptions import BadRequestError, ConflictError, ForbiddenError, NotFoundError
 from app.core.text_normalization import norm_key
+from app.core.database import async_session_factory
 
 from . import parser, rahkaran, schemas, seed_data
 from .decision import DecisionInput, decide
-from .models import BatchStatus, DpBatch, DpPersonAlias, DpProjectCode, DpRow, DpVoucherLine
+from .models import BatchStatus, DpBatch, DpJobEvent, DpPersonAlias, DpProjectCode, DpRow, DpVoucherLine
+from .models import JobState
+
+logger = logging.getLogger(__name__)
 
 WARNING_DUPLICATE = "duplicate_upload"
 WARNING_TOTAL_MISMATCH = "total_mismatch"
 FLAG_FUZZY = "fuzzy_match"
 FLAG_LLM = "llm_match"
+
+# In-process task registry (references kept so GC cannot swallow the tasks — known-issues pattern).
+_jobs: dict[uuid.UUID, asyncio.Task] = {}
 
 
 def _check_access(context: UserContext) -> None:
@@ -71,7 +83,16 @@ async def _project_code_map(db: AsyncSession) -> dict[str, str]:
 
 async def _alias_map(db: AsyncSession) -> dict[str, rahkaran.DlCandidate]:
     rows = (await db.execute(select(DpPersonAlias))).scalars().all()
-    return {r.alias_norm: rahkaran.DlCandidate(r.level4_code, r.person_name) for r in rows}
+    return {
+        r.alias_norm: rahkaran.DlCandidate(
+            dl_code=r.level4_code,
+            dl_title=r.person_name,
+            title_norm=r.alias_norm,  # alias equality key
+            head_norm=r.alias_norm,
+            tokens=frozenset(norm_key(r.person_name).split()),
+        )
+        for r in rows
+    }
 
 
 # ------------------------------------------------------------------- upload / listing / detail
@@ -177,51 +198,463 @@ async def get_batch(db: AsyncSession, batch_id: uuid.UUID, context: UserContext)
     return detail
 
 
-# ------------------------------------------------------------------- preview + manual fixes
+# ------------------------------------------------------------------- background jobs
 
-async def preview_batch(db: AsyncSession, batch_id: uuid.UUID, context: UserContext) -> schemas.PreviewResponse:
-    """Matching ladder (R11) + project-code resolution; stores the outcome on the rows, never voucher lines."""
-    batch = await _get_owned_batch(db, batch_id, context, with_rows=True)
-    if not batch.rows:
+@dataclass
+class _JobUser:
+    id: uuid.UUID
+    is_admin: bool
+
+
+class _JobCancelled(Exception):
+    """Raised cooperatively between job steps when the user hit cancel."""
+
+
+def _job_running(batch_id: uuid.UUID) -> bool:
+    task = _jobs.get(batch_id)
+    return task is not None and not task.done()
+
+
+async def job_state(
+    db: AsyncSession, batch_id: uuid.UUID, context: UserContext, after_seq: int = 0
+) -> schemas.JobState:
+    batch = await _get_owned_batch(db, batch_id, context)
+    events = (
+        await db.execute(
+            select(DpJobEvent)
+            .where(DpJobEvent.batch_id == batch_id, DpJobEvent.seq > after_seq)
+            .order_by(DpJobEvent.seq)
+            .limit(500)
+        )
+    ).scalars().all()
+    return schemas.JobState(
+        batch_id=batch.id,
+        job_type=batch.job_type,
+        job_state=batch.job_state,
+        progress=batch.job_progress,
+        stage=batch.job_stage,
+        cancel_requested=batch.cancel_requested,
+        status=batch.status.value,
+        last_run=batch.last_run,
+        events=[schemas.JobEvent.model_validate(e) for e in events],
+    )
+
+
+async def _start_job(db: AsyncSession, batch_id: uuid.UUID, context: UserContext, kind: str) -> schemas.JobState:
+    _check_access(context)
+    if _job_running(batch_id):
+        raise ConflictError("A job is already running for this batch")
+    batch = await _get_owned_batch(db, batch_id, context)
+    has_rows = (
+        await db.execute(select(DpRow.id).where(DpRow.batch_id == batch_id).limit(1))
+    ).scalar_one_or_none()
+    if not has_rows:
         raise BadRequestError("Batch has no rows")
-    settings = get_settings()
-
-    aliases = await _alias_map(db)
-    project_codes = await _project_code_map(db)
-    reader = rahkaran.RahkaranReader()
-    candidates = await reader.candidates()
-
-    for row in batch.rows:
-        if row.match_source in ("manual", "llm"):
-            # Manual fixes and accepted LLM suggestions survive a re-preview.
-            continue
-        outcome = rahkaran.match_person(row.raw_name, row.name_norm, candidates, aliases)
-        row.level4_code = outcome.level4_code
-        row.matched_name = outcome.matched_name
-        row.match_source = outcome.source
-        row.confirmed = outcome.source in ("alias", "exact")
-        row.suggested_level4_code = None
-        row.suggested_name = None
-        flags: list[str] = []
-        if outcome.fuzzy:
-            flags.append(FLAG_FUZZY)
-        if not outcome.level4_code and settings.dp_llm_assist_enabled:
-            shortlist = rahkaran.fuzzy_candidates(row.name_norm, candidates)
-            suggestion = await rahkaran.llm_suggest_person(row.raw_name, row.name_norm, shortlist)
-            if suggestion:
-                row.suggested_level4_code, row.suggested_name = suggestion
-                flags.append(FLAG_LLM)
-        if outcome.level4_code is None:
-            flags.append("person_unmatched")
-        if row.project_name_norm not in project_codes:
-            flags.append("project_no_code")
-        row.flags = flags
+    await db.execute(delete(DpJobEvent).where(DpJobEvent.batch_id == batch_id))
+    batch.job_type = kind
+    batch.job_state = JobState.RUNNING.value
+    batch.job_progress = 0
+    batch.job_stage = "در صف اجرا"
+    batch.cancel_requested = False
+    if kind == "run":
+        batch.status = BatchStatus.PROCESSING
     await db.commit()
 
+    task = asyncio.create_task(_job_task(batch_id, kind, _JobUser(context.id, context.is_admin)))
+    _jobs[batch_id] = task
+    task.add_done_callback(lambda _t: _jobs.pop(batch_id, None))
+    return await job_state(db, batch_id, context)
+
+
+async def start_preview_job(db: AsyncSession, batch_id: uuid.UUID, context: UserContext) -> schemas.JobState:
+    return await _start_job(db, batch_id, context, "preview")
+
+
+async def start_run_job(db: AsyncSession, batch_id: uuid.UUID, context: UserContext) -> schemas.JobState:
+    return await _start_job(db, batch_id, context, "run")
+
+
+async def cancel_job(db: AsyncSession, batch_id: uuid.UUID, context: UserContext) -> schemas.JobState:
+    batch = await _get_owned_batch(db, batch_id, context)
+    if _job_running(batch_id):
+        batch.cancel_requested = True
+        await db.commit()
+    return await job_state(db, batch_id, context)
+
+
+async def _job_task(batch_id: uuid.UUID, kind: str, user: _JobUser) -> None:
+    """The background worker: its own session (the request's session closes when the response returns)."""
+    try:
+        async with async_session_factory() as session:
+            runner = _JobRunner(session, batch_id, user, kind)
+            await runner.run()
+    except Exception as exc:  # noqa: BLE001 - the failure is recorded on the batch, never surfaced raw
+        logger.warning("daily-payments %s job failed: %s", kind, type(exc).__name__)
+
+
+class _JobRunner:
+    """Runs one preview/run job: writes progress + events as it goes and honours cooperative cancellation."""
+
+    def __init__(self, session: AsyncSession, batch_id: uuid.UUID, user: _JobUser, kind: str) -> None:
+        self.session = session
+        self.batch_id = batch_id
+        self.user = user
+        self.kind = kind
+        self.seq = 0
+
+    async def _load_batch(self) -> DpBatch:
+        result = await self.session.execute(select(DpBatch).where(DpBatch.id == self.batch_id))
+        batch = result.scalar_one_or_none()
+        if batch is None:
+            raise NotFoundError("Batch not found")
+        if batch.created_by != self.user.id and not self.user.is_admin:
+            raise ForbiddenError()
+        return batch
+
+    async def _emit(self, level: str, message: str, detail: dict | None = None) -> None:
+        self.seq += 1
+        self.session.add(DpJobEvent(batch_id=self.batch_id, seq=self.seq, level=level, message=message, detail=detail or {}))
+
+    async def _commit(self) -> None:
+        # Committing per step is what makes progress/events visible to the polling request.
+        await self.session.commit()
+
+    async def _progress(self, batch: DpBatch, pct: int, stage: str) -> None:
+        batch.job_progress = max(batch.job_progress, pct)
+        batch.job_stage = stage
+        await self._commit()
+
+    async def _check_cancel(self, batch: DpBatch) -> None:
+        await self.session.refresh(batch, attribute_names=["cancel_requested"])
+        if batch.cancel_requested:
+            raise _JobCancelled()
+
+    async def _finish(self, batch: DpBatch, stage: str) -> None:
+        batch.job_state = JobState.DONE.value
+        batch.job_progress = 100
+        batch.job_stage = stage
+        batch.cancel_requested = False
+        await self._commit()
+
+    async def _fail(self, message: str) -> None:
+        try:
+            batch = await self._load_batch()
+            batch.job_state = JobState.FAILED.value
+            batch.job_stage = f"خطا: {message}"
+            if self.kind == "run":
+                batch.status = BatchStatus.FAILED
+            await self._commit()
+        except Exception:  # noqa: BLE001 - best-effort bookkeeping on top of an already-failing job
+            await self.session.rollback()
+
+    async def _cancel(self) -> None:
+        try:
+            batch = await self._load_batch()
+            batch.job_state = JobState.CANCELLED.value
+            batch.job_stage = "لغو شد توسط کاربر"
+            if self.kind == "run":
+                batch.status = BatchStatus.CANCELLED
+            await self._emit("warn", "اجرای کار توسط کاربر لغو شد")
+            await self._commit()
+        except Exception:  # noqa: BLE001
+            await self.session.rollback()
+
+    async def run(self) -> None:
+        batch = await self._load_batch()
+        try:
+            if self.kind == "preview":
+                await self._preview(batch)
+            else:
+                await self._run_voucher(batch)
+            await self._check_cancel(batch)
+            await self._finish(batch, "تمام شد")
+        except _JobCancelled:
+            await self._cancel()
+        except BadRequestError as exc:
+            await self.session.rollback()
+            await self._fail(exc.detail if isinstance(exc.detail, str) else "خطای ورودی")
+            await self._emit("error", f"خطا: {exc.detail}")
+            await self._commit()
+        except Exception as exc:  # noqa: BLE001 - record, never surface raw driver details
+            await self.session.rollback()
+            await self._fail(type(exc).__name__)
+            await self._emit("error", f"خطای غیرمنتظره: {type(exc).__name__}")
+            await self._commit()
+
+    # ---------------------------------------------------------------- preview
+
+    async def _preview(self, batch: DpBatch) -> None:
+        settings = get_settings()
+        rows = (
+            await self.session.execute(select(DpRow).where(DpRow.batch_id == batch.id).order_by(DpRow.row_no))
+        ).scalars().all()
+        if not rows:
+            raise BadRequestError("Batch has no rows")
+        await self._emit("info", f"شروع پیش‌نمایش برای {len(rows)} ردیف")
+        await self._progress(batch, 5, "بارگذاری حافظه تطبیق و کدهای پروژه")
+
+        aliases = await _alias_map(self.session)
+        project_codes = await _project_code_map(self.session)
+        await self._emit("info", f"حافظه تطبیق: {len(aliases)} نام مستعار · کد پروژه: {len(project_codes)} نگاشت")
+
+        await self._progress(batch, 10, "دریافت اشخاص و شرکت‌ها از راهکاران")
+        reader = rahkaran.RahkaranReader()
+        candidates = await reader.candidates()
+        await self._emit("info", f"{len(candidates)} شخص/شرکت فعال از ai.dl_accounts خوانده شد")
+
+        llm_requests: list[tuple[DpRow, tuple[str, str, list[rahkaran.DlCandidate]]]] = []
+        total = len(rows)
+        for index, row in enumerate(rows):
+            await self._check_cancel(batch)
+            outcome = rahkaran.match_person(row.raw_name, row.name_norm, candidates, aliases)
+            if row.match_source in ("manual", "llm"):
+                # Manual fixes and accepted LLM suggestions survive a re-preview.
+                await self._emit("info", f"ردیف {row.row_no} «{row.raw_name}»: دست‌نخورده ({row.match_source}، کد {row.level4_code})")
+                continue
+            row.suggested_level4_code = None
+            row.suggested_name = None
+            flags: list[str] = []
+            if outcome.level4_code:
+                row.level4_code = outcome.level4_code
+                row.matched_name = outcome.matched_name
+                row.match_source = outcome.source
+                row.confirmed = outcome.source in ("alias", "exact")
+                if outcome.fuzzy:
+                    flags.append(FLAG_FUZZY)
+                await self._emit(
+                    "info",
+                    f"ردیف {row.row_no} «{row.raw_name}»: تطبیق {outcome.source} ({outcome.reason}) → {outcome.level4_code} «{outcome.matched_name}»",
+                    {"row_no": row.row_no, "code": outcome.level4_code, "source": outcome.source, "reason": outcome.reason},
+                )
+            else:
+                row.level4_code = None
+                row.matched_name = None
+                row.match_source = "unmatched"
+                row.confirmed = False
+                flags.append("person_unmatched")
+                shortlist = rahkaran.fuzzy_candidates(row.name_norm, candidates)
+                top = shortlist[0] if shortlist else None
+                await self._emit(
+                    "warn",
+                    f"ردیف {row.row_no} «{row.raw_name}»: تطبیق خودکار نداشت"
+                    + (f" — نزدیک‌ترین نامزد: {top.dl_code} «{top.dl_title}»" if top else ""),
+                    {"row_no": row.row_no},
+                )
+                if settings.dp_llm_assist_enabled:
+                    llm_requests.append((row, (row.raw_name, row.name_norm, shortlist)))
+            if row.project_name_norm not in project_codes:
+                flags.append("project_no_code")
+            row.flags = flags
+            await self._progress(batch, 10 + int(55 * (index + 1) / total), f"تطبیق ردیف‌ها ({index + 1}/{total})")
+        await self._commit()
+
+        if llm_requests:
+            await self._progress(batch, 70, f"پیشنهاد هوش برای {len(llm_requests)} ردیف (موازی)")
+            await self._emit("info", f"پرسش از مدل برای {len(llm_requests)} ردیف بی‌نتیجه (هم‌زمانی {settings.dp_llm_concurrency})")
+            answers = await rahkaran.llm_suggest_many([req for _row, req in llm_requests])
+            for (row, _req), suggestion in zip(llm_requests, answers):
+                if suggestion:
+                    row.suggested_level4_code, row.suggested_name = suggestion
+                    row.flags = sorted(set(row.flags or []) | {FLAG_LLM})
+                    await self._emit("info", f"پیشنهاد هوش برای ردیف {row.row_no}: {suggestion[0]} «{suggestion[1]}» (نیازمند تأیید شما)", {"row_no": row.row_no, "code": suggestion[0]})
+                else:
+                    await self._emit("warn", f"پیشنهاد هوش برای ردیف {row.row_no}: بدون پاسخ قابل‌اعتماد", {"row_no": row.row_no})
+            await self._commit()
+        await self._progress(batch, 95, "ثبت نتایج پیش‌نمایش")
+
+    # ---------------------------------------------------------------- run
+
+    async def _run_voucher(self, batch: DpBatch) -> None:
+        settings = get_settings()
+        credit_codes = list(settings.dp_moein_credit_codes)
+        default_moein = settings.dp_default_unmatched_moein
+        target_codes = credit_codes + [default_moein]
+        rows = (
+            await self.session.execute(select(DpRow).where(DpRow.batch_id == batch.id).order_by(DpRow.row_no))
+        ).scalars().all()
+        if not rows:
+            raise BadRequestError("Batch has no rows")
+        await self._emit("info", f"شروع ساخت سند برای {len(rows)} ردیف (یک سند واحد)")
+        await self.session.execute(delete(DpVoucherLine).where(DpVoucherLine.batch_id == batch.id))
+        await self._commit()
+
+        project_codes = await _project_code_map(self.session)
+        matched_codes = list(dict.fromkeys(row.level4_code for row in rows if row.level4_code))
+        reader = rahkaran.RahkaranReader()
+
+        await self._progress(batch, 10, f"خواندن مانده‌ی {len(matched_codes)} شخص از راهکاران")
+        balances_by_code: dict[str, dict[str, rahkaran.MoeinBalance]] = {code: {} for code in matched_codes}
+        if matched_codes:
+            balances_by_code = await reader.balances_many(matched_codes, target_codes)
+            for code in matched_codes:
+                observed = {sl: str(b.net) for sl, b in balances_by_code.get(code, {}).items()}
+                await self._emit("info", f"مانده‌های «{code}»: " + (", ".join(f"{sl}={net}" for sl, net in observed.items()) if observed else "بدون مانده روی کدهای هدف"))
+
+        await self._progress(batch, 25, "خواندن آخرین شرح‌های سند برای شبا")
+        descriptions_by_code: dict[str, list[str]] = {code: [] for code in matched_codes}
+        if matched_codes:
+            descriptions_by_code = await reader.descriptions_many(matched_codes, limit=10)
+            await self._emit("info", f"شرح‌های آخرین اسناد برای {len(matched_codes)} شخص خوانده شد")
+
+        await self._progress(batch, 40, "استخراج شبا از شرح‌ها (regex)")
+        sheba_by_code: dict[str, str | None] = {}
+        llm_sheba_requests: list[tuple[str, list[str]]] = []
+        for code in matched_codes:
+            texts = descriptions_by_code.get(code, [])
+            sheba = rahkaran.extract_sheba_regex(texts)
+            if sheba:
+                sheba_by_code[code] = sheba
+                await self._emit("info", f"شبا «{code}» با regex پیدا شد: {sheba}")
+            elif texts and settings.dp_llm_assist_enabled:
+                llm_sheba_requests.append((code, texts))
+            else:
+                sheba_by_code[code] = None
+                await self._emit("warn", f"شبا «{code}» در شرح‌ها پیدا نشد" + (" (شرحی وجود نداشت)" if not texts else ""))
+        if llm_sheba_requests:
+            await self._progress(batch, 55, f"استخراج شبا با هوش برای {len(llm_sheba_requests)} شخص (موازی)")
+            await self._emit("info", f"پرسش مدل برای شبا‌ی {len(llm_sheba_requests)} شخص باقی‌مانده")
+            gate = asyncio.Semaphore(settings.dp_llm_concurrency)
+
+            async def one(item: tuple[str, list[str]]) -> tuple[str, str | None]:
+                code, texts = item
+                async with gate:
+                    try:
+                        return code, await rahkaran.extract_sheba_llm(texts)
+                    except Exception:
+                        return code, None
+
+            for code, sheba in await asyncio.gather(*(one(item) for item in llm_sheba_requests)):
+                sheba_by_code[code] = sheba
+                if sheba:
+                    await self._emit("info", f"شبا «{code}» با مدل استخراج و اعتبارسنجی شد: {sheba}")
+                else:
+                    await self._emit("warn", f"شبا «{code}»: پاسخ مدل معتبر نبود — خالی می‌ماند (پرچم sheba_missing)")
+
+        lines: list[DpVoucherLine] = []
+        total = len(rows)
+        for index, row in enumerate(rows):
+            await self._check_cancel(batch)
+            row_flags = [f for f in (row.flags or []) if f in (FLAG_FUZZY, FLAG_LLM)]
+            sheba = row.sheba  # manual entry wins (R10: preview-editable)
+            balances: dict[str, Decimal] = {}
+            if row.level4_code:
+                balances = {sl: b.net for sl, b in balances_by_code.get(row.level4_code, {}).items()}
+                if sheba is None:
+                    sheba = sheba_by_code.get(row.level4_code)
+                    if sheba is None:
+                        row_flags.append("sheba_missing")
+            decision = decide(
+                DecisionInput(
+                    level4_code=row.level4_code,
+                    balances=balances,
+                    project_code=project_codes.get(row.project_name_norm),
+                ),
+                credit_codes,
+                default_moein,
+            )
+            description = row.description or (
+                f"پرداخت به حساب ({row.matched_name or row.raw_name}) "
+                f"به شماره شبا ({sheba or ''}) بابت پروژه ({row.project_name})"
+            )
+            flags = sorted(set(row_flags) | set(decision.flags))
+            trace = dict(decision.trace)
+            trace["match_source"] = row.match_source
+            lines.append(
+                DpVoucherLine(
+                    batch_id=batch.id,
+                    row_id=row.id,
+                    line_no=index + 1,
+                    moein_code=decision.moein_code,
+                    level4_code=decision.level4_code,
+                    level5_code=decision.level5_code,
+                    debit=row.amount,
+                    description=description,
+                    sheba=sheba,
+                    flags=flags,
+                    decision_trace=trace,
+                )
+            )
+            await self._emit(
+                "info",
+                f"ردیف {row.row_no} «{row.raw_name}»: معین {decision.moein_code} ({decision.trace.get('rule')})"
+                + (f" سطح۴ {decision.level4_code}" if decision.level4_code else "")
+                + (f" سطح۵ {decision.level5_code}" if decision.level5_code else " سطح۵ خالی")
+                + (f" پرچم‌ها: {', '.join(flags)}" if flags else ""),
+                {"row_no": row.row_no, "moein": decision.moein_code, "rule": decision.trace.get("rule")},
+            )
+            await self._progress(batch, 60 + int(35 * (index + 1) / total), f"تعیین معین و ساخت اقلام ({index + 1}/{total})")
+
+        self.session.add_all(lines)
+        debit_total = sum((line.debit for line in lines), Decimal("0"))
+        batch.last_run = {
+            "line_count": len(lines),
+            "debit_total": str(debit_total),
+            "totals_match": debit_total == batch.input_total,
+        }
+        batch.status = BatchStatus.READY
+        await self._commit()
+
+    # ---------------------------------------------------------------- export
+
+async def export_batch(
+    db: AsyncSession, batch_id: uuid.UUID, context: UserContext
+) -> tuple[bytes, schemas.ExportCheck, str]:
+    """Returns the xlsx bytes, the control sums and the batch date (for the download filename)."""
+    from .export import ExportLine, build_voucher_xlsx
+
+    batch = await _get_owned_batch(db, batch_id, context)
+    lines = (
+        await db.execute(
+            select(DpVoucherLine)
+            .where(DpVoucherLine.batch_id == batch.id)
+            .order_by(DpVoucherLine.line_no)
+            .options(selectinload(DpVoucherLine.row))
+        )
+    ).scalars().all()
+    if not lines:
+        raise BadRequestError("Batch has no voucher lines; run it first")
+
+    export_lines = [
+        ExportLine(
+            voucher_date=line.row.voucher_date,
+            line_no=line.line_no,
+            moein_code=line.moein_code,
+            level4_code=line.level4_code,
+            level5_code=line.level5_code,
+            debit=line.debit,
+            description=line.description,
+        )
+        for line in lines
+    ]
+    payload = await asyncio.to_thread(build_voucher_xlsx, export_lines)
+    debit_total = sum((line.debit for line in lines), Decimal("0"))
+    check = schemas.ExportCheck(
+        line_count=len(lines),
+        debit_total=debit_total,
+        input_total=batch.input_total,
+        totals_match=debit_total == batch.input_total,
+    )
+    return payload, check, batch.created_at.date().isoformat()
+
+
+# ------------------------------------------------------------------- manual fixes
+
+async def preview_batch(db: AsyncSession, batch_id: uuid.UUID, context: UserContext) -> schemas.PreviewResponse:
+    """Deprecated sync preview kept for tests/tools: runs the same ladder synchronously (no events)."""
+    runner = _JobRunner(db, batch_id, _JobUser(context.id, context.is_admin), "preview")
+    batch = await runner._load_batch()  # noqa: SLF001 - internal API reuse for tests
+    if _job_running(batch_id):
+        raise ConflictError("A job is already running for this batch")
+    await runner._preview(batch)  # noqa: SLF001
+    await db.commit()
+    rows = (
+        await db.execute(select(DpRow).where(DpRow.batch_id == batch_id).order_by(DpRow.row_no))
+    ).scalars().all()
+    project_codes = await _project_code_map(db)
     return schemas.PreviewResponse(
-        batch_id=batch.id,
+        batch_id=batch_id,
         status=batch.status.value,
-        rows=[_row_read(row, project_codes) for row in sorted(batch.rows, key=lambda r: r.row_no)],
+        rows=[_row_read(row, project_codes) for row in rows],
     )
 
 
@@ -229,6 +662,8 @@ async def update_row(
     db: AsyncSession, batch_id: uuid.UUID, row_id: uuid.UUID, payload: schemas.RowUpdate, context: UserContext
 ) -> schemas.RowRead:
     batch = await _get_owned_batch(db, batch_id, context)
+    if _job_running(batch_id):
+        raise ConflictError("A job is running for this batch; wait or cancel it first")
     row = (
         await db.execute(select(DpRow).where(DpRow.id == row_id, DpRow.batch_id == batch.id))
     ).scalar_one_or_none()
@@ -288,136 +723,6 @@ async def save_alias(
     return schemas.AliasRead.model_validate(alias)
 
 
-# ------------------------------------------------------------------- run (Rahkaran + decision)
-
-async def run_batch(db: AsyncSession, batch_id: uuid.UUID, context: UserContext) -> schemas.RunResult:
-    """Final pass: balances + sheba from Rahkaran, decision engine, voucher lines 1..n (single document, R2)."""
-    batch = await _get_owned_batch(db, batch_id, context, with_rows=True)
-    if not batch.rows:
-        raise BadRequestError("Batch has no rows")
-    if batch.status == BatchStatus.PROCESSING:
-        raise ConflictError("Batch is already running")
-    settings = get_settings()
-    credit_codes = list(settings.dp_moein_credit_codes)
-    default_moein = settings.dp_default_unmatched_moein
-    target_codes = credit_codes + [default_moein]
-
-    batch.status = BatchStatus.PROCESSING
-    await db.execute(delete(DpVoucherLine).where(DpVoucherLine.batch_id == batch.id))
-    await db.commit()
-
-    try:
-        project_codes = await _project_code_map(db)
-        reader = rahkaran.RahkaranReader()
-        lines: list[DpVoucherLine] = []
-        for line_no, row in enumerate(sorted(batch.rows, key=lambda r: r.row_no), start=1):
-            # Match flags carry over; person_unmatched / project_no_code are recomputed by the decision engine.
-            row_flags = [f for f in (row.flags or []) if f in (FLAG_FUZZY, FLAG_LLM)]
-            sheba = row.sheba  # manual entry wins (R10: preview-editable)
-            balances: dict[str, Decimal] = {}
-            if row.level4_code:
-                stored = await reader.balances(row.level4_code, target_codes)
-                balances = {code: b.net for code, b in stored.items()}
-                if sheba is None:
-                    descriptions = await reader.recent_descriptions(row.level4_code)
-                    sheba = rahkaran.extract_sheba_regex(descriptions)
-                    if sheba is None and settings.dp_llm_assist_enabled:
-                        sheba = await rahkaran.extract_sheba_llm(descriptions)
-                    if sheba is None:
-                        row_flags.append("sheba_missing")
-            decision = decide(
-                DecisionInput(
-                    level4_code=row.level4_code,
-                    balances=balances,
-                    project_code=project_codes.get(row.project_name_norm),
-                ),
-                credit_codes,
-                default_moein,
-            )
-            description = row.description or (
-                f"پرداخت به حساب ({row.matched_name or row.raw_name}) "
-                f"به شماره شبا ({sheba or ''}) بابت پروژه ({row.project_name})"
-            )
-            flags = sorted(set(row_flags) | set(decision.flags))
-            trace = dict(decision.trace)
-            trace["match_source"] = row.match_source
-            lines.append(
-                DpVoucherLine(
-                    batch_id=batch.id,
-                    row_id=row.id,
-                    line_no=line_no,
-                    moein_code=decision.moein_code,
-                    level4_code=decision.level4_code,
-                    level5_code=decision.level5_code,
-                    debit=row.amount,
-                    description=description,
-                    sheba=sheba,
-                    flags=flags,
-                    decision_trace=trace,
-                )
-            )
-        db.add_all(lines)
-        batch.status = BatchStatus.READY
-        await db.commit()
-    except Exception:
-        # The batch stays inspectable; a re-run replaces status and lines.
-        batch.status = BatchStatus.FAILED
-        await db.commit()
-        raise
-
-    debit_total = sum((line.debit for line in lines), Decimal("0"))
-    return schemas.RunResult(
-        batch_id=batch.id,
-        status=batch.status.value,
-        line_count=len(lines),
-        debit_total=debit_total,
-        totals_match=debit_total == batch.input_total,
-    )
-
-
-# ------------------------------------------------------------------- export
-
-async def export_batch(
-    db: AsyncSession, batch_id: uuid.UUID, context: UserContext
-) -> tuple[bytes, schemas.ExportCheck, str]:
-    """Returns the xlsx bytes, the control sums and the batch date (for the download filename)."""
-    from .export import ExportLine, build_voucher_xlsx
-
-    batch = await _get_owned_batch(db, batch_id, context)
-    lines = (
-        await db.execute(
-            select(DpVoucherLine)
-            .where(DpVoucherLine.batch_id == batch.id)
-            .order_by(DpVoucherLine.line_no)
-            .options(selectinload(DpVoucherLine.row))
-        )
-    ).scalars().all()
-    if not lines:
-        raise BadRequestError("Batch has no voucher lines; run it first")
-
-    export_lines = [
-        ExportLine(
-            voucher_date=line.row.voucher_date,
-            line_no=line.line_no,
-            moein_code=line.moein_code,
-            level4_code=line.level4_code,
-            level5_code=line.level5_code,
-            debit=line.debit,
-            description=line.description,
-        )
-        for line in lines
-    ]
-    payload = await asyncio.to_thread(build_voucher_xlsx, export_lines)
-    debit_total = sum((line.debit for line in lines), Decimal("0"))
-    check = schemas.ExportCheck(
-        line_count=len(lines),
-        debit_total=debit_total,
-        input_total=batch.input_total,
-        totals_match=debit_total == batch.input_total,
-    )
-    return payload, check, batch.created_at.date().isoformat()
-
-
 # ------------------------------------------------------------------- project codes
 
 async def list_project_codes(db: AsyncSession) -> list[schemas.ProjectCodeRead]:
@@ -456,3 +761,30 @@ async def update_project_code(
     await db.commit()
     await db.refresh(row)
     return schemas.ProjectCodeRead.model_validate(row)
+
+
+# ------------------------------------------------------------------- deprecated sync run (tests)
+
+async def run_batch(db: AsyncSession, batch_id: uuid.UUID, context: UserContext) -> schemas.RunResult:
+    """Deprecated sync run kept for tests/tools: runs the same job body synchronously (no events)."""
+    if _job_running(batch_id):
+        raise ConflictError("A job is already running for this batch")
+    runner = _JobRunner(db, batch_id, _JobUser(context.id, context.is_admin), "run")
+    batch = await runner._load_batch()  # noqa: SLF001
+    if not batch.rows:
+        raise BadRequestError("Batch has no rows")
+    batch.status = BatchStatus.PROCESSING
+    await db.commit()
+    await runner._run_voucher(batch)  # noqa: SLF001
+    await db.commit()
+    lines = (
+        await db.execute(select(DpVoucherLine).where(DpVoucherLine.batch_id == batch_id).order_by(DpVoucherLine.line_no))
+    ).scalars().all()
+    debit_total = sum((line.debit for line in lines), Decimal("0"))
+    return schemas.RunResult(
+        batch_id=batch_id,
+        status=batch.status.value,
+        line_count=len(lines),
+        debit_total=debit_total,
+        totals_match=debit_total == batch.input_total,
+    )

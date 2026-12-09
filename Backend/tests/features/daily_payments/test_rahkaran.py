@@ -4,7 +4,6 @@ import pytest
 from decimal import Decimal
 
 from app.features.daily_payments import rahkaran
-from app.providers import llm_provider as llm_module
 
 
 class _ScriptedProvider:
@@ -48,8 +47,8 @@ CANDIDATE_ROWS = [
 ]
 
 BALANCE_ROWS = [
-    {"sl_code": "211238", "total_debit": 8000000, "total_credit": 3000000, "balance_net_debit": 5000000},
-    {"sl_code": "211001", "total_debit": 0, "total_credit": 0, "balance_net_debit": 0},
+    {"counterparty_dl_code": "251001", "sl_code": "211238", "total_debit": 8000000, "total_credit": 3000000, "balance_net_debit": 5000000},
+    {"counterparty_dl_code": "251001", "sl_code": "211001", "total_debit": 0, "total_credit": 0, "balance_net_debit": 0},
 ]
 
 
@@ -65,10 +64,10 @@ async def test_candidates_and_balances_cached_within_one_reader(stubbed_select):
     assert first is second  # one query per run, however many rows share it
     assert {c.dl_code for c in first} == {"251001", "251002", "661001"}
 
-    balances = await reader.balances("251001", ["211238", "211001", "211002", "111904"])
+    balances = (await reader.balances_many(["251001"], ["211238", "211001", "211002", "111904"]))["251001"]
     assert balances["211238"].net == Decimal("5000000")
     assert balances["211001"].net == Decimal("0")
-    await reader.balances("251001", ["211238", "211001", "211002", "111904"])  # cached
+    await reader.balances_many(["251001"], ["211238", "211001", "211002", "111904"])  # cached
 
     select_calls = [sql for sql, _params in stubbed_select["calls"]]
     assert sum("ai.dl_accounts" in sql for sql in select_calls) == 1
@@ -91,10 +90,11 @@ async def test_names_never_reach_sql(stubbed_select):
 def test_sql_placeholder_count_matches_params():
     """pymssql fails on placeholder/param mismatch — every `%s` must be bound (regression guard)."""
     targets = ["211238", "211001", "211002", "111904"]
-    balances_sql = rahkaran.SQL_PERSON_BALANCES.format(placeholders=", ".join(["%s"] * len(targets)))
-    assert balances_sql.count("%s") == len(targets) + 1  # party code + the IN list
-    assert balances_sql.count("%s") == len(("251001", *targets))
-    assert rahkaran.SQL_PERSON_RECENT_LINES.format(top=10).count("%s") == 1
+    codes = ["251001", "251002"]
+    balances_sql = rahkaran.SQL_BALANCES_MANY.format(code_ph=rahkaran._in_placeholders(codes), sl_ph=rahkaran._in_placeholders(targets))
+    assert balances_sql.count("%s") == len(codes) + len(targets) == len((*codes, *targets))
+    lines_sql = rahkaran.SQL_RECENT_LINES_MANY.format(code_ph=rahkaran._in_placeholders(codes), top=10)
+    assert lines_sql.count("%s") == len(codes)
     assert "%s" not in rahkaran.SQL_PERSON_DL_ACCOUNTS  # whole-table fetch, no params
 
 
@@ -141,10 +141,33 @@ def test_ladder_fuzzy_token_swap_word_ratio():
     assert (outcome.level4_code, outcome.source, outcome.fuzzy) == ("251010", "fuzzy", True)
 
 
-def test_ladder_below_thresholds_is_unmatched():
-    # Extra family word pushes both similarity branches below the hard thresholds.
+def test_ladder_full_token_coverage_is_fuzzy():
+    # All input tokens present + overall similarity above the noise guard → single candidate, flagged.
     outcome = rahkaran.match_person("غفاری سعید", "غفاری سعید", [rahkaran.DlCandidate("251010", "سعید غفاری غروند")], {})
-    assert outcome.level4_code is None and outcome.source == "unmatched"
+    assert (outcome.level4_code, outcome.source, outcome.fuzzy, outcome.reason) == ("251010", "fuzzy", True, "coverage")
+
+
+def test_head_without_parenthetical_is_exact():
+    # Rahkaran stores «نام (توضیح کسب‌وکار)» — the head without the descriptor must match exactly.
+    single = [rahkaran.DlCandidate("204629", "عباس جهاندار ملک آبادی (خدمات مکانیکی سیار هپکو سیستم)")]
+    outcome = rahkaran.match_person("عباس جهاندار ملک آبادی", "عباس جهاندار ملک آبادی", single, {})
+    assert (outcome.level4_code, outcome.source) == ("204629", "exact")
+
+
+def test_prefix_head_is_fuzzy():
+    # Rahkaran appended an extra surname word: the input is a prefix of the head → single fuzzy candidate.
+    single = [rahkaran.DlCandidate("204218", "منصور لطفعلی زاده بیدخوانی (بارنامه)")]
+    outcome = rahkaran.match_person("منصور لطفعلی زاده", "منصور لطفعلی زاده", single, {})
+    assert (outcome.level4_code, outcome.source, outcome.fuzzy, outcome.reason) == ("204218", "fuzzy", True, "prefix")
+
+
+def test_shortlist_ranks_coverage_first():
+    candidates = [
+        rahkaran.DlCandidate("201016", "عباس اله آبادی نسب"),
+        rahkaran.DlCandidate("204629", "عباس جهاندار ملک آبادی (خدمات مکانیکی سیار هپکو سیستم)"),
+    ]
+    shortlist = rahkaran.fuzzy_candidates("عباس جهاندار ملک آبادی", candidates)
+    assert shortlist[0].dl_code == "204629"  # coverage 4/4 beats the partial lookalike
 
 
 def test_duplicate_titles_are_ambiguous_not_automatic():
@@ -159,7 +182,7 @@ def test_duplicate_titles_are_ambiguous_not_automatic():
 @pytest.mark.asyncio
 async def test_llm_suggestion_validated_against_candidates(monkeypatch):
     shortlist = _candidates()[:3]
-    monkeypatch.setattr(llm_module, "get_llm_provider", lambda: _ScriptedProvider("سعید غفاری غروند"))
+    monkeypatch.setattr(rahkaran, "get_match_llm_provider", lambda: _ScriptedProvider("سعید غفاری غروند"))
     suggestion = await rahkaran.llm_suggest_person("غفاری سعید", "غفاری سعید", shortlist)
     assert suggestion == ("251003", "سعید غفاری غروند")
 
@@ -168,7 +191,7 @@ async def test_llm_suggestion_validated_against_candidates(monkeypatch):
 async def test_llm_suggestion_rejects_unknown_title_and_refusal(monkeypatch):
     shortlist = _candidates()[:3]
     for answer in ("یک نفر دیگر", "251003", "NOTHING", ""):
-        monkeypatch.setattr(llm_module, "get_llm_provider", lambda a=answer: _ScriptedProvider(a))
+        monkeypatch.setattr(rahkaran, "get_match_llm_provider", lambda a=answer: _ScriptedProvider(a))
         assert await rahkaran.llm_suggest_person("غفاری سعید", "غفاری سعید", shortlist) is None
 
 
@@ -203,9 +226,9 @@ def test_normalize_sheba_manual_entry():
 @pytest.mark.asyncio
 async def test_llm_sheba_output_revalidated_by_regex(monkeypatch):
     texts = ["شرح بدون شبا واضح"]
-    monkeypatch.setattr(llm_module, "get_llm_provider", lambda: _ScriptedProvider("IR " + " ".join(_SHEBA_DIGITS[i:i+4] for i in range(0, len(_SHEBA_DIGITS), 4))))
+    monkeypatch.setattr(rahkaran, "get_match_llm_provider", lambda: _ScriptedProvider("IR " + " ".join(_SHEBA_DIGITS[i:i+4] for i in range(0, len(_SHEBA_DIGITS), 4))))
     assert await rahkaran.extract_sheba_llm(texts) == SHEBA
 
     # Model hallucinating an invalid string → rejected (sheba stays empty + flag).
-    monkeypatch.setattr(llm_module, "get_llm_provider", lambda: _ScriptedProvider("نمیدانم شبا IR99 است"))
+    monkeypatch.setattr(rahkaran, "get_match_llm_provider", lambda: _ScriptedProvider("نمیدانم شبا IR99 است"))
     assert await rahkaran.extract_sheba_llm(texts) is None

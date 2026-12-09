@@ -23,6 +23,13 @@ class BatchRead(ORM):
     warnings: list = []
     row_count: int = 0
     line_count: int = 0
+    # background-job state of the batch (poll GET /{id}/job for the live log)
+    job_type: str | None = None
+    job_state: str | None = None
+    job_progress: int = 0
+    job_stage: str | None = None
+    cancel_requested: bool = False
+    last_run: dict | None = None
     created_by: uuid.UUID | None = None
     created_at: datetime
 
@@ -138,3 +145,25 @@ class ExportCheck(BaseModel):
     debit_total: Decimal
     input_total: Decimal
     totals_match: bool
+
+
+class JobEvent(ORM):
+    seq: int
+    level: str
+    message: str
+    detail: dict = {}
+    created_at: datetime
+
+
+class JobState(BaseModel):
+    """Live state of a preview/run background job + the incremental step log (`after_seq`)."""
+
+    batch_id: uuid.UUID
+    job_type: str | None = None  # preview | run (last job)
+    job_state: str | None = None  # running | done | failed | cancelled
+    progress: int = 0
+    stage: str | None = None
+    cancel_requested: bool = False
+    status: str
+    last_run: dict | None = None
+    events: list[JobEvent] = []

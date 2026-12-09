@@ -12,7 +12,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, Integer, Numeric, String, Text, func, false, true
+from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint, func, false, true
 from sqlalchemy.dialects.postgresql import JSONB, UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -29,6 +29,14 @@ class BatchStatus(str, enum.Enum):
     PROCESSING = "processing"  # run in progress (Rahkaran queries + decision)
     READY = "ready"  # voucher lines stored, export possible
     FAILED = "failed"  # run errored; batch stays inspectable
+    CANCELLED = "cancelled"  # a run/preview job was cancelled by the user
+
+
+class JobState(str, enum.Enum):
+    RUNNING = "running"
+    DONE = "done"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
 
 
 class DpBatch(Base):
@@ -45,6 +53,14 @@ class DpBatch(Base):
     input_total: Mapped[Decimal] = mapped_column(Numeric(20, 2), nullable=False)
     file_total: Mapped[Decimal | None] = mapped_column(Numeric(20, 2), nullable=True)
     warnings: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]", nullable=False)
+    # --- background-job state (survives page refreshes; the API process runs the task, the DB holds the truth) ---
+    job_type: Mapped[str | None] = mapped_column(String(20), nullable=True)  # preview | run (the LAST job)
+    job_state: Mapped[str | None] = mapped_column(String(20), nullable=True)  # running | done | failed | cancelled
+    job_progress: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    job_stage: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    cancel_requested: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
+    # Result summary of the last run: {line_count, debit_total, totals_match} (mirrors the old RunResult).
+    last_run: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         PG_UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
@@ -52,6 +68,27 @@ class DpBatch(Base):
 
     rows: Mapped[list["DpRow"]] = relationship(back_populates="batch", cascade="all, delete-orphan")
     lines: Mapped[list["DpVoucherLine"]] = relationship(back_populates="batch", cascade="all, delete-orphan")
+    events: Mapped[list["DpJobEvent"]] = relationship(back_populates="batch", cascade="all, delete-orphan")
+
+
+class DpJobEvent(Base):
+    """One progress-log line of a preview/run job, written as it happens so the UI (and the accountant)
+    can follow every Rahkaran query, LLM answer and decision — the audit trail of a slow step."""
+
+    __tablename__ = "dp_job_events"
+    __table_args__ = (UniqueConstraint("batch_id", "seq", name="uq_dp_job_event_seq"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    batch_id: Mapped[uuid.UUID] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("dp_batches.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    seq: Mapped[int] = mapped_column(Integer, nullable=False)  # 1..n per batch, ordered log line number
+    level: Mapped[str] = mapped_column(String(10), default="info", server_default="info", nullable=False)  # info|warn|error
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    detail: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    batch: Mapped[DpBatch] = relationship(back_populates="events")
 
 
 class DpRow(Base):

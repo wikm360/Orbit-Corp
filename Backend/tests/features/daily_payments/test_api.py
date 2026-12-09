@@ -45,22 +45,41 @@ def _candidates() -> list[rahkaran.DlCandidate]:
 
 @pytest.fixture
 def rahkaran_stub(monkeypatch):
-    """No test touches SQL Server: reader methods are stubbed; balances/descriptions keyed by dl_code."""
+    """No test touches SQL Server: reader methods are stubbed; bulk reads keyed by dl_code."""
     store: dict = {"balances": {}, "descriptions": {}}
 
     async def candidates(self):
         return _candidates()
 
-    async def balances(self, dl_code, target_codes):
-        return store["balances"].get(dl_code, {})
+    async def balances_many(self, dl_codes, target_codes):
+        return {code: store["balances"].get(code, {}) for code in dl_codes}
 
-    async def recent_descriptions(self, dl_code, limit=10):
-        return store["descriptions"].get(dl_code, [])
+    async def descriptions_many(self, dl_codes, limit=10):
+        return {code: store["descriptions"].get(code, []) for code in dl_codes}
 
     monkeypatch.setattr(rahkaran.RahkaranReader, "candidates", candidates)
-    monkeypatch.setattr(rahkaran.RahkaranReader, "balances", balances)
-    monkeypatch.setattr(rahkaran.RahkaranReader, "recent_descriptions", recent_descriptions)
+    monkeypatch.setattr(rahkaran.RahkaranReader, "balances_many", balances_many)
+    monkeypatch.setattr(rahkaran.RahkaranReader, "descriptions_many", descriptions_many)
     return store
+
+
+async def _wait_job(client, headers, batch_id, timeout=30.0):
+    """Polls the job endpoint until the background preview/run finishes (like the real UI does)."""
+    import asyncio
+
+    deadline = asyncio.get_event_loop().time() + timeout
+    while asyncio.get_event_loop().time() < deadline:
+        state = (await client.get(f"{PREFIX}/{batch_id}/job", headers=headers)).json()
+        if state.get("job_state") in ("done", "failed", "cancelled"):
+            return state
+        await asyncio.sleep(0.2)
+    raise TimeoutError("job did not finish in time")
+
+
+async def _start_and_wait(client, headers, batch_id, kind):
+    response = await client.post(f"{PREFIX}/{batch_id}/{kind}", headers=headers)
+    assert response.status_code == 202, response.text
+    return await _wait_job(client, headers, batch_id)
 
 
 async def _upload(client, headers, data: bytes | None = None, filename="Book1000.xlsx"):
@@ -76,9 +95,10 @@ async def _upload_and_preview(client, headers, rahkaran_stub):
     response = await _upload(client, headers)
     assert response.status_code == 201, response.text
     batch = response.json()
-    preview = await client.post(f"{PREFIX}/{batch['id']}/preview", headers=headers)
-    assert preview.status_code == 200, preview.text
-    return batch, preview.json()
+    state = await _start_and_wait(client, headers, batch["id"], "preview")
+    assert state["job_state"] == "done", state
+    detail = (await client.get(f"{PREFIX}/{batch['id']}", headers=headers)).json()
+    return batch, detail
 
 
 # ------------------------------------------------------------------- feature switch (DoD #1)
@@ -202,14 +222,12 @@ async def test_preview_exact_fuzzy_and_unmatched(client, rahkaran_stub):
 
 @pytest.mark.asyncio
 async def test_preview_llm_suggestion_stored_not_applied(client, rahkaran_stub, monkeypatch):
-    from app.providers import llm_provider as llm_module
-
     class _Scripted:
         async def complete(self, messages, tools=None, tool_choice="auto", response_format=None):
             return {"content": "شرکت تولید سیمان سپهر", "tool_calls": [],
                     "usage": {"prompt_tokens": 0, "completion_tokens": 0}}
 
-    monkeypatch.setattr(llm_module, "get_llm_provider", lambda: _Scripted())
+    monkeypatch.setattr(rahkaran, "get_match_llm_provider", lambda: _Scripted())
     ((root, _), _) = await make_super_admin_and_user(client)
     _batch, preview = await _upload_and_preview(client, root, rahkaran_stub)
     row = next(r for r in preview["rows"] if r["raw_name"] == "مالیات خرید سیمان")
@@ -240,21 +258,20 @@ async def test_manual_fixes_survive_re_preview(client, rahkaran_stub):
     )
     assert invalid.status_code == 400
 
-    re_preview = (await client.post(f"{PREFIX}/{batch['id']}/preview", headers=root)).json()
+    await _start_and_wait(client, root, batch["id"], "preview")
+    re_preview = (await client.get(f"{PREFIX}/{batch['id']}", headers=root)).json()
     again = next(r for r in re_preview["rows"] if r["raw_name"] == "مالیات خرید سیمان")
     assert again["level4_code"] == "661099" and again["match_source"] == "manual"
 
 
 @pytest.mark.asyncio
 async def test_accept_llm_suggestion(client, rahkaran_stub, monkeypatch):
-    from app.providers import llm_provider as llm_module
-
     class _Scripted:
         async def complete(self, messages, tools=None, tool_choice="auto", response_format=None):
             return {"content": "شرکت تولید سیمان سپهر", "tool_calls": [],
                     "usage": {"prompt_tokens": 0, "completion_tokens": 0}}
 
-    monkeypatch.setattr(llm_module, "get_llm_provider", lambda: _Scripted())
+    monkeypatch.setattr(rahkaran, "get_match_llm_provider", lambda: _Scripted())
     ((root, _), _) = await make_super_admin_and_user(client)
     batch, preview = await _upload_and_preview(client, root, rahkaran_stub)
     row = next(r for r in preview["rows"] if r["raw_name"] == "مالیات خرید سیمان")
@@ -280,7 +297,8 @@ async def test_alias_saved_and_applied_on_re_preview(client, rahkaran_stub):
     )
     assert alias.status_code == 201 and alias.json()["alias_norm"] == "رضاخانی شمس الدینی"
 
-    re_preview = (await client.post(f"{PREFIX}/{batch['id']}/preview", headers=root)).json()
+    await _start_and_wait(client, root, batch["id"], "preview")
+    re_preview = (await client.get(f"{PREFIX}/{batch['id']}", headers=root)).json()
     again = next(r for r in re_preview["rows"] if r["raw_name"] == "رضاخانی-شمس الدینی")
     assert (again["level4_code"], again["match_source"], again["confirmed"]) == ("251099", "alias", True)
 
@@ -305,13 +323,17 @@ async def test_run_decision_rules_flags_and_sheba(client, rahkaran_stub):
 
     ((root, _), _) = await make_super_admin_and_user(client)
     batch, preview = await _upload_and_preview(client, root, stub)
-    run = await client.post(f"{PREFIX}/{batch['id']}/run", headers=root)
-    assert run.status_code == 200, run.text
-    result = run.json()
-    assert result["status"] == "ready"
+    state = await _start_and_wait(client, root, batch["id"], "run")
+    assert state["job_state"] == "done", state
+    assert state["status"] == "ready"
+    result = state["last_run"]
     assert result["line_count"] == 18
     assert result["totals_match"] is True
     assert Decimal(result["debit_total"]) == Decimal("89975806320")
+    # The step log must tell the whole story (progressive UI): balances, sheba, decisions, per-row lines.
+    assert state["events"], "job produced no events"
+    joined = " ".join(e["message"] for e in state["events"])
+    assert "مانده‌های" in joined and "معین" in joined and "شبا" in joined
 
     detail = (await client.get(f"{PREFIX}/{batch['id']}", headers=root)).json()
     lines = detail["lines"]
@@ -349,8 +371,8 @@ async def test_run_decision_rules_flags_and_sheba(client, rahkaran_stub):
 async def test_run_twice_replaces_lines(client, rahkaran_stub):
     ((root, _), _) = await make_super_admin_and_user(client)
     batch, _preview = await _upload_and_preview(client, root, rahkaran_stub)
-    assert (await client.post(f"{PREFIX}/{batch['id']}/run", headers=root)).status_code == 200
-    assert (await client.post(f"{PREFIX}/{batch['id']}/run", headers=root)).status_code == 200
+    assert (await _start_and_wait(client, root, batch["id"], "run"))["job_state"] == "done"
+    assert (await _start_and_wait(client, root, batch["id"], "run"))["job_state"] == "done"
     detail = (await client.get(f"{PREFIX}/{batch['id']}", headers=root)).json()
     assert detail["line_count"] == 18  # rebuilt, not appended
 
@@ -363,7 +385,7 @@ async def test_export_header_and_control_sums(client, rahkaran_stub):
     batch, _preview = await _upload_and_preview(client, root, rahkaran_stub)
     assert (await client.get(f"{PREFIX}/{batch['id']}/export", headers=root)).status_code == 400  # nothing run yet
 
-    await client.post(f"{PREFIX}/{batch['id']}/run", headers=root)
+    await _start_and_wait(client, root, batch["id"], "run")
     response = await client.get(f"{PREFIX}/{batch['id']}/export", headers=root)
     assert response.status_code == 200
     assert response.headers["X-Line-Count"] == "18"
@@ -406,3 +428,51 @@ async def test_unknown_batch_is_404(client):
     ((root, _), _) = await make_super_admin_and_user(client)
     response = await client.get(f"{PREFIX}/00000000-0000-0000-0000-000000000000", headers=root)
     assert response.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_job_cancel_is_cooperative(client, rahkaran_stub, monkeypatch):
+    """A slow job honouring cancel between steps: flag set mid-run → job_state cancelled + batch status cancelled."""
+    import asyncio
+
+    async def slow_descriptions(self, dl_codes, limit=10):
+        await asyncio.sleep(2)  # window where the user hits cancel
+        return {code: [] for code in dl_codes}
+
+    monkeypatch.setattr(rahkaran.RahkaranReader, "descriptions_many", slow_descriptions)
+    ((root, _), _) = await make_super_admin_and_user(client)
+    batch, _preview = await _upload_and_preview(client, root, rahkaran_stub)
+
+    response = await client.post(f"{PREFIX}/{batch['id']}/run", headers=root)
+    assert response.status_code == 202
+    await asyncio.sleep(0.6)  # let the job reach the slow step
+    cancelled = await client.post(f"{PREFIX}/{batch['id']}/cancel", headers=root)
+    assert cancelled.status_code == 200
+
+    state = await _wait_job(client, root, batch["id"])
+    assert state["job_state"] == "cancelled"
+    assert state["cancel_requested"] is True
+    detail = (await client.get(f"{PREFIX}/{batch['id']}", headers=root)).json()
+    assert detail["status"] == "cancelled"
+    assert detail["line_count"] == 0  # nothing half-written
+
+    # A cancelled batch can be re-run.
+    assert (await _start_and_wait(client, root, batch["id"], "run"))["job_state"] == "done"
+
+
+@pytest.mark.asyncio
+async def test_double_start_is_conflict(client, rahkaran_stub, monkeypatch):
+    import asyncio
+
+    async def slow_descriptions(self, dl_codes, limit=10):
+        await asyncio.sleep(1.5)
+        return {code: [] for code in dl_codes}
+
+    monkeypatch.setattr(rahkaran.RahkaranReader, "descriptions_many", slow_descriptions)
+    ((root, _), _) = await make_super_admin_and_user(client)
+    batch, _preview = await _upload_and_preview(client, root, rahkaran_stub)
+    first = await client.post(f"{PREFIX}/{batch['id']}/run", headers=root)
+    assert first.status_code == 202
+    second = await client.post(f"{PREFIX}/{batch['id']}/run", headers=root)
+    assert second.status_code == 409
+    await _wait_job(client, root, batch["id"])

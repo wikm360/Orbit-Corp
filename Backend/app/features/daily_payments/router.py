@@ -85,14 +85,35 @@ async def get_batch(
     return await service.get_batch(db, batch_id, context)
 
 
-@router.post("/{batch_id}/preview", response_model=schemas.PreviewResponse)
-async def preview_batch(
+@router.post("/{batch_id}/preview", response_model=schemas.JobState, status_code=202)
+async def start_preview_job(
     batch_id: uuid.UUID,
     context: UserContext = Depends(get_current_user_context),
     db: AsyncSession = Depends(get_db),
 ):
-    """Person matching (alias → exact → fuzzy → LLM suggestion) + project codes; no final voucher lines yet."""
-    return await service.preview_batch(db, batch_id, context)
+    """Starts the matching job in the background; poll `GET /{id}/job` for progress, the step log and cancellation."""
+    return await service.start_preview_job(db, batch_id, context)
+
+
+@router.get("/{batch_id}/job", response_model=schemas.JobState)
+async def get_job_state(
+    batch_id: uuid.UUID,
+    after_seq: int = Query(0, ge=0),
+    context: UserContext = Depends(get_current_user_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """Progress bar + the detailed step log written as the job runs (survives page refreshes)."""
+    return await service.job_state(db, batch_id, context, after_seq=after_seq)
+
+
+@router.post("/{batch_id}/cancel", response_model=schemas.JobState)
+async def cancel_job(
+    batch_id: uuid.UUID,
+    context: UserContext = Depends(get_current_user_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """Cooperative cancellation: the running job stops between steps and marks itself cancelled."""
+    return await service.cancel_job(db, batch_id, context)
 
 
 @router.put("/{batch_id}/rows/{row_id}", response_model=schemas.RowRead)
@@ -118,14 +139,14 @@ async def save_alias(
     return await service.save_alias(db, batch_id, payload, context)
 
 
-@router.post("/{batch_id}/run", response_model=schemas.RunResult)
-async def run_batch(
+@router.post("/{batch_id}/run", response_model=schemas.JobState, status_code=202)
+async def start_run_job(
     batch_id: uuid.UUID,
     context: UserContext = Depends(get_current_user_context),
     db: AsyncSession = Depends(get_db),
 ):
-    """Final pass: Rahkaran balances + sheba, decision engine, voucher lines; checksum against input_total."""
-    return await service.run_batch(db, batch_id, context)
+    """Starts the voucher build in the background (Rahkaran balances + sheba, decision engine, lines 1..n)."""
+    return await service.start_run_job(db, batch_id, context)
 
 
 @router.get("/{batch_id}/export")

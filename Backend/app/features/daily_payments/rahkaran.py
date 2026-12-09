@@ -10,11 +10,18 @@ The matching ladder (confirmed rule R11): alias → exact → single-candidate f
 (LLM output is validated against DB candidates and never applied without the user's confirmation in the
 preview; it never produces codes or amounts). Sheba (R10): regex first, then an LLM extraction that is
 re-validated by the same regex — otherwise the sheba stays empty with a `sheba_missing` flag.
+
+Real-world title shape matters: Rahkaran stores persons as «نام (توضیح کسب‌وکار)» — e.g.
+«عباس جهاندار ملک آبادی (خدمات مکانیکی سیار هپکو سیستم)». So besides the raw title we match against the
+**head** (title with the parenthetical descriptor stripped), and the fuzzy rung accepts a prefix or a
+full-token-coverage hit — always single-candidate only, always flagged for the user's confirmation.
+Per-run Rahkaran reads are bulk (one query for all persons) and the LLM assists run concurrently with
+thinking disabled: they are tiny classification answers and thinking was measured at ~9s per call.
 """
 
 import asyncio
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 from difflib import SequenceMatcher
 
@@ -30,32 +37,42 @@ FROM ai.dl_accounts
 WHERE dl_type_id IN (1, 2) AND is_active = 1
 """
 # ai.counterparty_balances: standing balance per (party, moein) — closed years are zeroed and carried by
-# the opening voucher, so this IS the current balance the accountant reasons about (R7).
-SQL_PERSON_BALANCES = """
-SELECT sl_code, total_debit, total_credit, balance_net_debit
+# the opening voucher, so this IS the current balance the accountant reasons about (R7). Bulk: one query
+# for every matched person of the batch.
+SQL_BALANCES_MANY = """
+SELECT counterparty_dl_code, sl_code, total_debit, total_credit, balance_net_debit
 FROM ai.counterparty_balances
-WHERE counterparty_dl_code = %s AND sl_code IN ({placeholders})
+WHERE counterparty_dl_code IN ({code_ph}) AND sl_code IN ({sl_ph})
 """
-# ai.ledger_lines: last payment-related lines of the person; is_valid_for_reports=1 includes temporary
-# vouchers on purpose (R10: «موقت یا قطعی هر دو مجاز»), newest first.
-SQL_PERSON_RECENT_LINES = """
-SELECT TOP {top} jalali_date, voucher_number, voucher_state, line_description, voucher_description
-FROM ai.ledger_lines
-WHERE counterparty_dl_code = %s AND is_valid_for_reports = 1
-ORDER BY voucher_date DESC, voucher_sequence DESC, line_id DESC
+# ai.ledger_lines: last N line/voucher descriptions per person (R10: temporary vouchers included via
+# is_valid_for_reports=1), newest first — TOP-per-group via ROW_NUMBER so one query serves the whole batch.
+SQL_RECENT_LINES_MANY = """
+SELECT counterparty_dl_code, line_description, voucher_description
+FROM (
+    SELECT counterparty_dl_code, line_description, voucher_description,
+           ROW_NUMBER() OVER (PARTITION BY counterparty_dl_code
+                              ORDER BY voucher_date DESC, voucher_sequence DESC, line_id DESC) AS rn
+    FROM ai.ledger_lines
+    WHERE counterparty_dl_code IN ({code_ph}) AND is_valid_for_reports = 1
+) ranked
+WHERE rn <= {top}
 """
 
 FUZZY_RATIO_THRESHOLD = 0.9
 FUZZY_EDIT_THRESHOLD = 2
+FUZZY_COVERAGE_RATIO = 0.75  # token-subset hits must still look similar overall (blocks generic-token noise)
+MIN_PREFIX_TOKENS = 2  # «شرکت» alone must not prefix-match every company
 # dl_accounts (persons + companies) is fetched whole for the matching ladder; the real company has 7k+ rows.
 _MAX_DL_ACCOUNTS = 20000
+_PAREN_RE = re.compile(r"\([^)]*\)")
 _SHEBA_RE = re.compile(r"IR\d{24}", re.IGNORECASE)
 _PERSIAN_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 _SHEBA_JUNK_RE = re.compile(r"[\s\u200c\-_.]")
 
 PERSON_MATCH_SYSTEM = (
     "تو یک دستیار تطبیق نام در سیستم حسابداری هستی. ورودی یک نام ردیف پرداخت و چند نامزد از دیتابیس است. "
-    "فقط اگر یک نامزد قطعاً همان شخص/شرکت است، عیناً عنوان دقیق همان نامزد را برگردان. "
+    "عنوان نامزدها ممکن است توضیح اضافه در پرانتز یا کلمه بعد از نام داشته باشد؛ اگر بخش نامِ یک نامزد "
+    "قطعاً همان شخص/شرکت ورودی است، عیناً عنوان کامل همان نامزد را برگردان. "
     "در صورت تردید یا عدم تطابق فقط کلمه NOTHING را بنویس. هیچ کد یا مبلغی تولید نکن."
 )
 SHEBA_EXTRACT_SYSTEM = (
@@ -64,15 +81,37 @@ SHEBA_EXTRACT_SYSTEM = (
 )
 
 
+def get_match_llm_provider():
+    """Provider for the name/sheba assists: thinking is pure latency here (tiny classification answers),
+    so this module disables it independently of the global `LLM_DISABLE_THINKING` (pattern: get_sql_llm_provider)."""
+    from app.providers.llm_provider import OpenAICompatibleLLMProvider
+
+    settings = get_settings()
+    return OpenAICompatibleLLMProvider(
+        base_url=settings.llm_api_base_url,
+        api_key=settings.llm_api_key,
+        model=settings.llm_model,
+        disable_thinking=settings.dp_llm_disable_thinking,
+        strip_tags=settings.llm_strip_content_tags,
+    )
+
+
 @dataclass
 class DlCandidate:
     dl_code: str
     dl_title: str
+    title_norm: str = ""  # precomputed at fetch: normalized full title
+    head_norm: str = ""  # normalized title WITHOUT the parenthetical descriptor («نام (توضیح)» → «نام»)
     dl_category: str | None = None
+    tokens: frozenset[str] = field(default_factory=frozenset)
 
-    @property
-    def title_norm(self) -> str:
-        return norm_key(self.dl_title)
+    def __post_init__(self) -> None:
+        if not self.title_norm:
+            self.title_norm = norm_key(self.dl_title)
+        if not self.head_norm:
+            self.head_norm = norm_key(_PAREN_RE.sub(" ", self.dl_title)).strip()
+        if not self.tokens:
+            self.tokens = frozenset(self.title_norm.split())
 
 
 @dataclass
@@ -81,6 +120,7 @@ class MatchOutcome:
     matched_name: str | None = None
     source: str = "unmatched"  # alias | exact | fuzzy | unmatched
     fuzzy: bool = False
+    reason: str | None = None  # why the fuzzy rung passed (ratio | edit | prefix | coverage) — for the job log
     suggestion: tuple[str, str] | None = None  # (dl_code, title) proposed by the LLM — never auto-applied
 
 
@@ -124,8 +164,12 @@ async def _query(sql: str, params: tuple = (), max_rows: int = 2000) -> list[dic
     return [dict(zip(columns, row)) for row in rows]
 
 
+def _in_placeholders(values: list[str]) -> str:
+    return ", ".join(["%s"] * len(values))
+
+
 class RahkaranReader:
-    """Per-run facade with an in-run cache: several rows of the same person = one query each (R7)."""
+    """Per-run facade with an in-run cache; bulk reads serve the whole batch in one query each."""
 
     def __init__(self) -> None:
         self._candidates: list[DlCandidate] | None = None
@@ -137,47 +181,59 @@ class RahkaranReader:
             # This company has 7k+ persons/companies: the cap must exceed the whole table, never silently truncate it.
             rows = await _query(SQL_PERSON_DL_ACCOUNTS, max_rows=_MAX_DL_ACCOUNTS)
             self._candidates = [
-                DlCandidate(str(r["dl_code"]).strip(), str(r["dl_title"]).strip(),
-                            str(r["dl_category"]).strip() if r.get("dl_category") else None)
+                DlCandidate(
+                    dl_code=str(r["dl_code"]).strip(),
+                    dl_title=str(r["dl_title"]).strip(),
+                    dl_category=str(r["dl_category"]).strip() if r.get("dl_category") else None,
+                )
                 for r in rows
             ]
         return self._candidates
 
-    async def balances(self, dl_code: str, target_codes: list[str]) -> dict[str, MoeinBalance]:
-        if dl_code not in self._balances:
-            placeholders = ", ".join(["%s"] * len(target_codes))
-            # Bind every placeholder: the party code first, then the target moein list.
+    async def balances_many(self, dl_codes: list[str], target_codes: list[str]) -> dict[str, dict[str, MoeinBalance]]:
+        """Standing balance per (person, moein) for ALL matched persons in one query (R7)."""
+        missing = [code for code in dl_codes if code not in self._balances]
+        if missing:
             rows = await _query(
-                SQL_PERSON_BALANCES.format(placeholders=placeholders),
-                (dl_code, *target_codes),
-                len(target_codes),
+                SQL_BALANCES_MANY.format(code_ph=_in_placeholders(missing), sl_ph=_in_placeholders(target_codes)),
+                (*missing, *target_codes),
+                len(missing) * len(target_codes),
             )
-            self._balances[dl_code] = {
-                str(r["sl_code"]).strip(): MoeinBalance(
-                    str(r["sl_code"]).strip(),
+            for r in rows:
+                code = str(r["counterparty_dl_code"]).strip()
+                sl = str(r["sl_code"]).strip()
+                self._balances.setdefault(code, {})[sl] = MoeinBalance(
+                    sl,
                     Decimal(str(r["total_debit"] or 0)),
                     Decimal(str(r["total_credit"] or 0)),
                     Decimal(str(r["balance_net_debit"] or 0)),
                 )
-                for r in rows
-            }
-        return self._balances[dl_code]
+        return {code: self._balances.get(code, {}) for code in dl_codes}
 
-    async def recent_descriptions(self, dl_code: str, limit: int = 10) -> list[str]:
-        """Last line/voucher descriptions of the person for sheba extraction (R10)."""
-        if dl_code not in self._descriptions:
-            rows = await _query(SQL_PERSON_RECENT_LINES.format(top=int(limit)), (dl_code,), limit)
-            texts: list[str] = []
+    async def descriptions_many(self, dl_codes: list[str], limit: int = 10) -> dict[str, list[str]]:
+        """Last `limit` line/voucher descriptions per person for sheba extraction (R10) — one query."""
+        missing = [code for code in dl_codes if code not in self._descriptions]
+        if missing:
+            rows = await _query(
+                SQL_RECENT_LINES_MANY.format(code_ph=_in_placeholders(missing), top=int(limit)),
+                tuple(missing),
+                len(missing) * limit,
+            )
+            grouped: dict[str, list[str]] = {}
             for r in rows:
+                code = str(r["counterparty_dl_code"]).strip()
+                texts = grouped.setdefault(code, [])
                 for column in ("line_description", "voucher_description"):
                     value = (r.get(column) or "").strip()
                     if value:
                         texts.append(value)
-            self._descriptions[dl_code] = texts
-        return self._descriptions[dl_code]
+            for code in missing:
+                self._descriptions[code] = grouped.get(code, [])
+        return {code: self._descriptions.get(code, []) for code in dl_codes}
 
 
 # ------------------------------------------------------------------ name matching (R11)
+
 
 def edit_distance(a: str, b: str) -> int:
     if a == b:
@@ -197,68 +253,110 @@ def _token_sorted(text: str) -> str:
     return " ".join(sorted(text.split()))
 
 
-def fuzzy_match(name_norm: str, candidate_title_norm: str) -> bool:
-    """Word-level similarity ≥ 0.9 (token-sorted ratio) or edit distance ≤ 2 on the compact strings."""
-    if not name_norm or not candidate_title_norm:
-        return False
-    if SequenceMatcher(None, _token_sorted(name_norm), _token_sorted(candidate_title_norm)).ratio() >= FUZZY_RATIO_THRESHOLD:
-        return True
-    return edit_distance(name_norm.replace(" ", ""), candidate_title_norm.replace(" ", "")) <= FUZZY_EDIT_THRESHOLD
+def _token_ratio(a: str, b: str) -> float:
+    return SequenceMatcher(None, _token_sorted(a), _token_sorted(b)).ratio()
+
+
+def fuzzy_reason(name_norm: str, candidate: DlCandidate) -> str | None:
+    """Why the fuzzy rung accepts this candidate (None = it does not). Single-candidate enforcement happens
+    in `match_person`; these are hard signals only:
+    - token-sorted similarity ≥ 0.9 or compact edit distance ≤ 2 (the original confirmed thresholds),
+    - the candidate head/title starts with the whole input name (Rahkaran appends a surname word or
+      a parenthetical business descriptor: «منصور لطفعلی زاده» ⊑ «منصور لطفعلی زاده بیدخوانی (بارنامه)»),
+    - every input token appears in the title and the remainder still looks similar (token-subset noise guard).
+    """
+    if not name_norm:
+        return None
+    name_tokens = name_norm.split()
+    ratio = _token_ratio(name_norm, candidate.title_norm)
+    if ratio >= FUZZY_RATIO_THRESHOLD:
+        return "ratio"
+    compact = name_norm.replace(" ", "")
+    if edit_distance(compact, candidate.title_norm.replace(" ", "")) <= FUZZY_EDIT_THRESHOLD:
+        return "edit"
+    for base in (candidate.head_norm, candidate.title_norm):
+        if base.startswith(name_norm) and len(name_tokens) >= MIN_PREFIX_TOKENS:
+            return "prefix"
+    if len(name_tokens) >= MIN_PREFIX_TOKENS and set(name_tokens) <= candidate.tokens:
+        if _token_ratio(name_norm, candidate.title_norm) >= FUZZY_COVERAGE_RATIO:
+            return "coverage"
+    return None
 
 
 def match_person(name_raw: str, name_norm: str, candidates: list[DlCandidate], aliases: dict[str, DlCandidate]) -> MatchOutcome:
     """Ladder rungs 1–3 (deterministic). The LLM rung lives in `llm_suggest_person` — a proposal only."""
     name_norm = norm_key(name_norm)  # defensive: callers store normalized names already
-    by_code: dict[str, DlCandidate] = {}
-    for candidate in candidates:
-        by_code.setdefault(candidate.dl_code, candidate)
-
     alias_hit = aliases.get(name_norm)
     if alias_hit:  # rung 1: a previously confirmed alias — automatic
         return MatchOutcome(alias_hit.dl_code, alias_hit.dl_title, source="alias")
 
-    exact = [c for c in by_code.values() if c.title_norm == name_norm]
-    if len(exact) == 1:  # rung 2
+    exact = [c for c in candidates if name_norm in (c.title_norm, c.head_norm)]
+    if len(exact) == 1:  # rung 2: full title OR the head without the parenthetical descriptor
         return MatchOutcome(exact[0].dl_code, exact[0].dl_title, source="exact")
 
-    fuzzy = [c for c in by_code.values() if c.title_norm != name_norm and fuzzy_match(name_norm, c.title_norm)]
+    fuzzy = [c for c in candidates if c.title_norm != name_norm and fuzzy_reason(name_norm, c) is not None]
     if len(exact) > 1 or len(fuzzy) > 1:
         # Confirmed principle (party_duplicates): no automatic multi-candidate or chained matching.
-        return MatchOutcome(suggestion=None)
+        return MatchOutcome()
     if len(fuzzy) == 1:  # rung 3: single candidate, hard threshold, flagged
-        return MatchOutcome(fuzzy[0].dl_code, fuzzy[0].dl_title, source="fuzzy", fuzzy=True)
+        reason = fuzzy_reason(name_norm, fuzzy[0])
+        return MatchOutcome(fuzzy[0].dl_code, fuzzy[0].dl_title, source="fuzzy", fuzzy=True, reason=reason)
     return MatchOutcome()
+
+
+def candidate_score(name_norm: str, candidate: DlCandidate) -> tuple[float, float]:
+    """Ranking key for the LLM shortlist: token coverage first (the real titles are the input name plus a
+    business descriptor), then overall similarity. «عباس جهاندار ملک آبادی» must outrank every
+    partial-token lookalike."""
+    name_tokens = name_norm.split()
+    coverage = len(set(name_tokens) & candidate.tokens) / len(name_tokens) if name_tokens else 0.0
+    return (coverage, _token_ratio(name_norm, candidate.title_norm))
+
+
+def fuzzy_candidates(name_norm: str, candidates: list[DlCandidate], limit: int = 10) -> list[DlCandidate]:
+    """Ranked short-list handed to the LLM for unmatched/ambiguous names (closest first)."""
+    ranked = sorted(candidates, key=lambda c: candidate_score(name_norm, c), reverse=True)
+    return ranked[:limit]
 
 
 async def llm_suggest_person(name_raw: str, name_norm: str, candidates: list[DlCandidate]) -> tuple[str, str] | None:
     """Rung 4: proposal only. The answer must equal exactly one candidate title (normalized) — else None."""
-    from app.providers.llm_provider import get_llm_provider
-
     if not candidates:
         return None
-    listing = "\n".join(f"- {c.dl_title} ({c.dl_code})" for c in candidates[:15])
+    listing = "\n".join(f"- {c.dl_title} ({c.dl_code})" for c in candidates[:10])
     messages = [
         {"role": "system", "content": PERSON_MATCH_SYSTEM},
         {"role": "user", "content": f"نام ردیف: {name_raw}\n\nنامزدها:\n{listing}\n\nپاسخ:"},
     ]
-    result = await get_llm_provider().complete(messages)
+    result = await get_match_llm_provider().complete(messages)
     answer = (result.get("content") or "").strip().strip("`\"'")
     if not answer or "nothing" in answer.lower():
         return None
     answer_norm = norm_key(answer)
-    for candidate in candidates[:15]:
+    for candidate in candidates[:10]:
         if candidate.title_norm == answer_norm:
             return candidate.dl_code, candidate.dl_title
     return None
 
 
-def fuzzy_candidates(name_norm: str, candidates: list[DlCandidate], limit: int = 15) -> list[DlCandidate]:
-    """Ranked short-list handed to the LLM for unmatched/ambiguous names (closest first)."""
-    def score(candidate: DlCandidate) -> float:
-        return SequenceMatcher(None, _token_sorted(name_norm), _token_sorted(candidate.title_norm)).ratio()
+async def llm_suggest_many(
+    requests: list[tuple[str, str, list[DlCandidate]]], concurrency: int | None = None
+) -> list[tuple[str, str] | None]:
+    """Rung 4 for many rows at once — the provider is called concurrently (each call is a slow round-trip)."""
+    if not requests:
+        return []
+    settings = get_settings()
+    semaphore = asyncio.Semaphore(concurrency or settings.dp_llm_concurrency)
 
-    ranked = sorted(candidates, key=score, reverse=True)
-    return ranked[:limit]
+    async def one(item: tuple[str, str, list[DlCandidate]]):
+        name_raw, name_norm, shortlist = item
+        async with semaphore:
+            try:
+                return await llm_suggest_person(name_raw, name_norm, shortlist)
+            except Exception:  # one failed suggestion never breaks the run — the row stays for the user
+                return None
+
+    return list(await asyncio.gather(*(one(item) for item in requests)))
 
 
 # ------------------------------------------------------------------ sheba extraction (R10)
@@ -281,14 +379,12 @@ def extract_sheba_regex(texts: list[str]) -> str | None:
 
 async def extract_sheba_llm(texts: list[str]) -> str | None:
     """Fuzzy pass: the model only pulls out an existing string; the regex re-validates it (else None)."""
-    from app.providers.llm_provider import get_llm_provider
-
     sample = "\n".join(t[:300] for t in texts[:8])
     messages = [
         {"role": "system", "content": SHEBA_EXTRACT_SYSTEM},
         {"role": "user", "content": sample},
     ]
-    result = await get_llm_provider().complete(messages)
+    result = await get_match_llm_provider().complete(messages)
     answer = (result.get("content") or "").strip()
     cleaned = _SHEBA_JUNK_RE.sub("", answer.translate(_PERSIAN_DIGITS))
     match = _SHEBA_RE.search(cleaned)
