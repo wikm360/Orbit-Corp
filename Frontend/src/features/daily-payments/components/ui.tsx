@@ -37,7 +37,11 @@ export function StatusChip({ status }: { status: string }) {
 }
 
 export function MatchChip({ source, confirmed }: { source: string | null; confirmed?: boolean }) {
-  if (!source || source === "unmatched") {
+  if (!source) {
+    // هنوز پیش‌نمایشی اجرا نشده — نه «ناشناس»، فقط خالی
+    return <span className="text-slate-300">—</span>;
+  }
+  if (source === "unmatched") {
     return <span className="inline-block rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-[11px] font-medium text-red-700">ناشناس</span>;
   }
   const tone =

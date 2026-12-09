@@ -59,8 +59,15 @@ export function DailyPaymentsScreen() {
 
   useEffect(() => runSoon(() => void loadBatches()), [loadBatches]);
 
-  // حالت job همیشه از سرور خوانده می‌شود؛ اگر جوابی در حال اجرا باشد، polling ادامه دارد
-  // (رفرش صفحه فقط این effect را از نو راه می‌اندازد و جریان از سر گیره می‌شود).
+  // انتخاب batch → جزئیات (ردیف‌ها/اقلام/هشدارها) فوراً لود می‌شود.
+  useEffect(() => {
+    setExportInfo(null);
+    if (selectedId) void loadDetail(selectedId);
+    else setDetail(null);
+  }, [selectedId, loadDetail]);
+
+  // حالت job همیشه از سرور خوانده می‌شود؛ اگر کاری در حال اجرا باشد، polling ادامه دارد
+  // (رفرش صفحه فقط این effect را از نو راه می‌اندازد و جریان از سر گرفته می‌شود).
   useEffect(() => {
     if (!selectedId) return;
     let stopped = false;
