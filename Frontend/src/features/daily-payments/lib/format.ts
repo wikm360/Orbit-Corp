@@ -36,6 +36,7 @@ export const MATCH_SOURCE_LABEL: Record<string, string> = {
   alias: "نام مستعار",
   exact: "دقیق",
   fuzzy: "فازی",
+  evidence: "شواهد سند",
   llm: "پیشنهاد هوش",
   manual: "دستی",
   unmatched: "ناشناس",
@@ -49,4 +50,5 @@ export const FLAG_LABEL: Record<string, string> = {
   sheba_missing: "شبا خالی",
   project_no_code: "پروژه بدون کد",
   multi_moein_balance: "چند مانده",
+  evidence_match: "تطبیق با شواهد سند",
 };
