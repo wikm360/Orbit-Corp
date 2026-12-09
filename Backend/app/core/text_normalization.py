@@ -19,6 +19,12 @@ def normalize(text: str) -> str:
     return re.sub(r"[^\w\s]", " ", text.lower())
 
 
+def norm_key(text: str) -> str:
+    """`normalize` + collapsed whitespace: the canonical equality key for names, whose real inputs carry
+    stray/trailing/double spaces and hyphens (daily-payments person & project matching)."""
+    return " ".join(normalize(text).split())
+
+
 def words(text: str) -> list[str]:
     """Normalized words without stopwords or one-letter tokens, in order of appearance."""
     return [w for w in normalize(text).split() if w not in STOPWORDS and len(w) > 1]

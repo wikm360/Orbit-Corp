@@ -1,0 +1,408 @@
+"""API flow with a stubbed Rahkaran reader: upload → preview → fix → run → export + access rules."""
+
+import io
+import json
+import os
+import subprocess
+import sys
+from decimal import Decimal
+from pathlib import Path
+
+import openpyxl
+import pytest
+
+from app.core.config import get_settings
+from app.features.daily_payments import rahkaran
+from tests.features.daily_payments.conftest import make_super_admin_and_user, register
+from tests.features.daily_payments.test_export import SAMPLE_HEADER
+
+FIXTURE = Path(__file__).parent / "fixtures" / "Book1000.xlsx"
+SHEBA = "IR120570000000123456789012"
+PREFIX = "/api/v1/daily-payments"
+
+
+def _candidates() -> list[rahkaran.DlCandidate]:
+    names = [
+        ("251001", "عباس جهاندار ملک آبادی"),
+        ("251002", "جواد آرین خواه"),
+        ("251003", "محمدحسین یزدی"),
+        ("251004", "هادی کریمی"),
+        ("251005", "منصور لطفعلی زاده"),
+        ("251006", "حمید سهرابی پور"),
+        ("251007", "محمدرضا زمانی"),
+        ("251008", "محمد مهدی ولی نژاد"),
+        ("251009", "میثم زیدآبادی"),
+        ("251010", "سعید غفاری"),  # token swap of «غفاری-سعید» → single fuzzy candidate
+        ("251011", "حسن شجاعی"),
+        ("251012", "کریم کریمی"),
+        ("251013", "عظیم زیدآبادی"),
+        ("661001", "شرکت پهنه آسمان نصر"),
+        ("661002", "شرکت بیستون راه ماشین"),
+        ("661003", "شرکت تولید سیمان سپهر"),  # LLM suggestion target for the tax row
+    ]
+    return [rahkaran.DlCandidate(code, name) for code, name in names]
+
+
+@pytest.fixture
+def rahkaran_stub(monkeypatch):
+    """No test touches SQL Server: reader methods are stubbed; balances/descriptions keyed by dl_code."""
+    store: dict = {"balances": {}, "descriptions": {}}
+
+    async def candidates(self):
+        return _candidates()
+
+    async def balances(self, dl_code, target_codes):
+        return store["balances"].get(dl_code, {})
+
+    async def recent_descriptions(self, dl_code, limit=10):
+        return store["descriptions"].get(dl_code, [])
+
+    monkeypatch.setattr(rahkaran.RahkaranReader, "candidates", candidates)
+    monkeypatch.setattr(rahkaran.RahkaranReader, "balances", balances)
+    monkeypatch.setattr(rahkaran.RahkaranReader, "recent_descriptions", recent_descriptions)
+    return store
+
+
+async def _upload(client, headers, data: bytes | None = None, filename="Book1000.xlsx"):
+    return await client.post(
+        PREFIX,
+        files={"file": (filename, data if data is not None else FIXTURE.read_bytes(),
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+        headers=headers,
+    )
+
+
+async def _upload_and_preview(client, headers, rahkaran_stub):
+    response = await _upload(client, headers)
+    assert response.status_code == 201, response.text
+    batch = response.json()
+    preview = await client.post(f"{PREFIX}/{batch['id']}/preview", headers=headers)
+    assert preview.status_code == 200, preview.text
+    return batch, preview.json()
+
+
+# ------------------------------------------------------------------- feature switch (DoD #1)
+
+def _route_paths(flag: str | None) -> list[str]:
+    env = dict(os.environ)
+    env.pop("DAILY_PAYMENTS_ENABLED", None)
+    if flag is not None:
+        env["DAILY_PAYMENTS_ENABLED"] = flag
+    code = "import json; from app.main import app; print(json.dumps([getattr(r, 'path', '') for r in app.routes]))"
+    repo_root = Path(__file__).parents[3]
+    result = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, timeout=120, cwd=repo_root)
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout.strip().splitlines()[-1])
+
+
+def test_router_mounting_switch():
+    """Flag off = the module does not exist in the app at all; flag on mounts it (DoD: no router without flag)."""
+    settings = get_settings()
+    assert settings.daily_payments_enabled is False
+
+    assert not any("/daily-payments" in path for path in _route_paths(None))
+    assert any("/daily-payments/settings/project-codes" in path for path in _route_paths("true"))
+
+
+# ------------------------------------------------------------------- upload + listing
+
+@pytest.mark.asyncio
+async def test_upload_requires_accounting_access(client):
+    ((root, _), (plain, _)) = await make_super_admin_and_user(client)
+    response = await _upload(client, plain)
+    assert response.status_code == 403
+    response = await _upload(client, root)
+    assert response.status_code == 201
+
+
+@pytest.mark.asyncio
+async def test_upload_parses_fixture_and_lists(client):
+    ((root, _), _) = await make_super_admin_and_user(client)
+    detail = (await _upload(client, root)).json()
+    assert detail["status"] == "draft"
+    assert detail["row_count"] == 18
+    assert detail["line_count"] == 0
+    assert detail["warnings"] == []
+    assert Decimal(detail["input_total"]) == Decimal("89975806320")
+    first = detail["rows"][0]
+    assert first["raw_name"] == "عباس جهاندار ملک آبادی"
+    assert first["voucher_date"] == "1405/07/20"
+    assert first["project_code"] == "661279"  # lazy-seeded from codes.txt
+
+    page = (await client.get(PREFIX, headers=root)).json()
+    assert page["total"] == 1 and page["items"][0]["id"] == detail["id"]
+
+
+@pytest.mark.asyncio
+async def test_duplicate_upload_warns_but_succeeds(client):
+    ((root, _), _) = await make_super_admin_and_user(client)
+    first = await _upload(client, root)
+    assert first.status_code == 201
+    second = (await _upload(client, root)).json()
+    codes = [w["code"] for w in second["warnings"]]
+    assert codes == ["duplicate_upload"]
+
+
+@pytest.mark.asyncio
+async def test_invalid_file_is_400(client):
+    ((root, _), _) = await make_super_admin_and_user(client)
+    response = await _upload(client, root, data=b"definitely not excel", filename="broken.xlsx")
+    assert response.status_code == 400
+
+
+# ------------------------------------------------------------------- project codes
+
+@pytest.mark.asyncio
+async def test_project_codes_seed_create_update(client):
+    ((root, _), _) = await make_super_admin_and_user(client)
+    codes = (await client.get(f"{PREFIX}/settings/project-codes", headers=root)).json()
+    assert {c["project_name_norm"]: c["code"] for c in codes}["چنگوله"] == "661279"
+
+    created = await client.post(
+        f"{PREFIX}/settings/project-codes",
+        json={"project_name": "پروژه جدید", "code": "661999"},
+        headers=root,
+    )
+    assert created.status_code == 201
+    duplicate = await client.post(
+        f"{PREFIX}/settings/project-codes",
+        json={"project_name": "پروژه  جدید", "code": "661998"},  # same normalized name
+        headers=root,
+    )
+    assert duplicate.status_code == 409
+
+    updated = await client.put(
+        f"{PREFIX}/settings/project-codes/{created.json()['id']}", json={"enabled": False}, headers=root
+    )
+    assert updated.json()["enabled"] is False
+
+
+# ------------------------------------------------------------------- preview (matching ladder)
+
+@pytest.mark.asyncio
+async def test_preview_exact_fuzzy_and_unmatched(client, rahkaran_stub):
+    ((root, _), _) = await make_super_admin_and_user(client)
+    _batch, preview = await _upload_and_preview(client, root, rahkaran_stub)
+    rows = {r["raw_name"]: r for r in preview["rows"]}
+
+    assert rows["عباس جهاندار ملک آبادی"]["level4_code"] == "251001"
+    assert rows["عباس جهاندار ملک آبادی"]["match_source"] == "exact"
+    assert rows["عباس جهاندار ملک آبادی"]["confirmed"] is True
+
+    fuzzy = rows["غفاری-سعید"]
+    assert fuzzy["level4_code"] == "251010" and fuzzy["match_source"] == "fuzzy"
+    assert "fuzzy_match" in fuzzy["flags"] and fuzzy["confirmed"] is False
+
+    unmatched = rows["مالیات خرید سیمان"]
+    assert unmatched["level4_code"] is None and "person_unmatched" in unmatched["flags"]
+
+    company = rows["شرکت پهنه آسمان نصر"]
+    assert company["level4_code"] == "661001"  # companies ride the same path (R8)
+
+
+@pytest.mark.asyncio
+async def test_preview_llm_suggestion_stored_not_applied(client, rahkaran_stub, monkeypatch):
+    from app.providers import llm_provider as llm_module
+
+    class _Scripted:
+        async def complete(self, messages, tools=None, tool_choice="auto", response_format=None):
+            return {"content": "شرکت تولید سیمان سپهر", "tool_calls": [],
+                    "usage": {"prompt_tokens": 0, "completion_tokens": 0}}
+
+    monkeypatch.setattr(llm_module, "get_llm_provider", lambda: _Scripted())
+    ((root, _), _) = await make_super_admin_and_user(client)
+    _batch, preview = await _upload_and_preview(client, root, rahkaran_stub)
+    row = next(r for r in preview["rows"] if r["raw_name"] == "مالیات خرید سیمان")
+    assert row["suggested_level4_code"] == "661003"
+    assert row["suggested_name"] == "شرکت تولید سیمان سپهر"
+    assert row["level4_code"] is None  # proposal only — never auto-applied
+    assert "llm_match" in row["flags"] and "person_unmatched" in row["flags"]
+
+
+@pytest.mark.asyncio
+async def test_manual_fixes_survive_re_preview(client, rahkaran_stub):
+    ((root, _), _) = await make_super_admin_and_user(client)
+    batch, preview = await _upload_and_preview(client, root, rahkaran_stub)
+    row = next(r for r in preview["rows"] if r["raw_name"] == "مالیات خرید سیمان")
+
+    manual = await client.put(
+        f"{PREFIX}/{batch['id']}/rows/{row['id']}",
+        json={"level4_code": "661099", "matched_name": "سیمان کارتن", "sheba": f" {SHEBA} "},
+        headers=root,
+    )
+    assert manual.status_code == 200, manual.text
+    body = manual.json()
+    assert body["level4_code"] == "661099" and body["match_source"] == "manual"
+    assert body["sheba"] == SHEBA and body["confirmed"] is True
+
+    invalid = await client.put(
+        f"{PREFIX}/{batch['id']}/rows/{row['id']}", json={"sheba": "IR12"}, headers=root
+    )
+    assert invalid.status_code == 400
+
+    re_preview = (await client.post(f"{PREFIX}/{batch['id']}/preview", headers=root)).json()
+    again = next(r for r in re_preview["rows"] if r["raw_name"] == "مالیات خرید سیمان")
+    assert again["level4_code"] == "661099" and again["match_source"] == "manual"
+
+
+@pytest.mark.asyncio
+async def test_accept_llm_suggestion(client, rahkaran_stub, monkeypatch):
+    from app.providers import llm_provider as llm_module
+
+    class _Scripted:
+        async def complete(self, messages, tools=None, tool_choice="auto", response_format=None):
+            return {"content": "شرکت تولید سیمان سپهر", "tool_calls": [],
+                    "usage": {"prompt_tokens": 0, "completion_tokens": 0}}
+
+    monkeypatch.setattr(llm_module, "get_llm_provider", lambda: _Scripted())
+    ((root, _), _) = await make_super_admin_and_user(client)
+    batch, preview = await _upload_and_preview(client, root, rahkaran_stub)
+    row = next(r for r in preview["rows"] if r["raw_name"] == "مالیات خرید سیمان")
+
+    accepted = (
+        await client.put(f"{PREFIX}/{batch['id']}/rows/{row['id']}", json={"accept_suggestion": True}, headers=root)
+    ).json()
+    assert accepted["level4_code"] == "661003" and accepted["match_source"] == "llm"
+    assert accepted["suggested_level4_code"] is None and accepted["confirmed"] is True
+
+
+@pytest.mark.asyncio
+async def test_alias_saved_and_applied_on_re_preview(client, rahkaran_stub):
+    ((root, _), _) = await make_super_admin_and_user(client)
+    batch, preview = await _upload_and_preview(client, root, rahkaran_stub)
+    row = next(r for r in preview["rows"] if r["raw_name"] == "رضاخانی-شمس الدینی")
+    assert row["level4_code"] is None
+
+    alias = await client.post(
+        f"{PREFIX}/{batch['id']}/aliases",
+        json={"alias": "رضاخانی-شمس الدینی", "level4_code": "251099", "person_name": "رضاخانی شمس الدینی"},
+        headers=root,
+    )
+    assert alias.status_code == 201 and alias.json()["alias_norm"] == "رضاخانی شمس الدینی"
+
+    re_preview = (await client.post(f"{PREFIX}/{batch['id']}/preview", headers=root)).json()
+    again = next(r for r in re_preview["rows"] if r["raw_name"] == "رضاخانی-شمس الدینی")
+    assert (again["level4_code"], again["match_source"], again["confirmed"]) == ("251099", "alias", True)
+
+
+# ------------------------------------------------------------------- run (decision + sheba)
+
+@pytest.mark.asyncio
+async def test_run_decision_rules_flags_and_sheba(client, rahkaran_stub):
+    stub = rahkaran_stub
+    stub["balances"] = {
+        "251001": {"211238": rahkaran.MoeinBalance("211238", Decimal("8000000"), Decimal("3000000"), Decimal("5000000"))},
+        # 251002: all zero → default moein
+        "661002": {
+            "211001": rahkaran.MoeinBalance("211001", Decimal("2000000"), Decimal("10000000"), Decimal("-8000000")),
+            "211002": rahkaran.MoeinBalance("211002", Decimal("80000000"), Decimal("0"), Decimal("80000000")),
+        },  # exceptional multi-balance → largest wins + flag
+    }
+    stub["descriptions"] = {
+        "251001": [f"حساب صورت وضعیت شماره شبا {SHEBA} جهاندار"],
+        "251002": ["خرید ابزارآلات بدون شبا"],
+    }
+
+    ((root, _), _) = await make_super_admin_and_user(client)
+    batch, preview = await _upload_and_preview(client, root, stub)
+    run = await client.post(f"{PREFIX}/{batch['id']}/run", headers=root)
+    assert run.status_code == 200, run.text
+    result = run.json()
+    assert result["status"] == "ready"
+    assert result["line_count"] == 18
+    assert result["totals_match"] is True
+    assert Decimal(result["debit_total"]) == Decimal("89975806320")
+
+    detail = (await client.get(f"{PREFIX}/{batch['id']}", headers=root)).json()
+    lines = detail["lines"]
+    assert [l["line_no"] for l in lines] == list(range(1, 19))  # continuous 1..n (R2)
+    by_row = {l["row_id"]: l for l in lines}
+    rows = {r["id"]: r for r in detail["rows"]}
+
+    l = by_row[next(rid for rid, r in rows.items() if r["raw_name"] == "عباس جهاندار ملک آبادی")]
+    assert l["moein_code"] == "211238" and l["level4_code"] == "251001" and l["level5_code"] == "661279"
+    assert l["sheba"] == SHEBA
+    assert l["description"] == f"پرداخت به حساب (عباس جهاندار ملک آبادی) به شماره شبا ({SHEBA}) بابت پروژه (چنگوله)"  # R9
+    assert l["flags"] == [] and l["decision_trace"]["rules_version"]
+
+    l = by_row[next(rid for rid, r in rows.items() if r["raw_name"] == "جواد آرین خواه")]
+    assert l["moein_code"] == "111904" and "sheba_missing" in l["flags"]  # R7 fallback + R10 flag
+
+    l = by_row[next(rid for rid, r in rows.items() if r["raw_name"] == "شرکت بیستون راه ماشین")]
+    assert l["moein_code"] == "211002" and "multi_moein_balance" in l["flags"]
+
+    unmatched = by_row[next(rid for rid, r in rows.items() if r["raw_name"] == "مالیات خرید سیمان")]
+    assert unmatched["moein_code"] == "111904"  # R6
+    assert unmatched["level4_code"] is None
+    assert "person_unmatched" in unmatched["flags"]
+
+    bank_loan = by_row[next(rid for rid, r in rows.items() if r["raw_name"] == "تسهیلات بانک ملت آخرین قسط")]
+    # «تسهیلات» is not in the project mapping → empty level 5 + warning only, the line is still produced (R5).
+    assert bank_loan["level5_code"] is None
+    assert "project_no_code" in bank_loan["flags"]
+
+    batch_status = detail["status"]
+    assert batch_status == "ready"
+
+
+@pytest.mark.asyncio
+async def test_run_twice_replaces_lines(client, rahkaran_stub):
+    ((root, _), _) = await make_super_admin_and_user(client)
+    batch, _preview = await _upload_and_preview(client, root, rahkaran_stub)
+    assert (await client.post(f"{PREFIX}/{batch['id']}/run", headers=root)).status_code == 200
+    assert (await client.post(f"{PREFIX}/{batch['id']}/run", headers=root)).status_code == 200
+    detail = (await client.get(f"{PREFIX}/{batch['id']}", headers=root)).json()
+    assert detail["line_count"] == 18  # rebuilt, not appended
+
+
+# ------------------------------------------------------------------- export
+
+@pytest.mark.asyncio
+async def test_export_header_and_control_sums(client, rahkaran_stub):
+    ((root, _), _) = await make_super_admin_and_user(client)
+    batch, _preview = await _upload_and_preview(client, root, rahkaran_stub)
+    assert (await client.get(f"{PREFIX}/{batch['id']}/export", headers=root)).status_code == 400  # nothing run yet
+
+    await client.post(f"{PREFIX}/{batch['id']}/run", headers=root)
+    response = await client.get(f"{PREFIX}/{batch['id']}/export", headers=root)
+    assert response.status_code == 200
+    assert response.headers["X-Line-Count"] == "18"
+    assert Decimal(response.headers["X-Debit-Total"]) == Decimal("89975806320")
+    assert response.headers["X-Totals-Match"] == "true"
+    assert "rahkaran-voucher-dp-" in response.headers["Content-Disposition"]
+
+    ws = openpyxl.load_workbook(io.BytesIO(response.content)).active
+    assert [c.value for c in ws[1]] == SAMPLE_HEADER
+    assert [ws.cell(row=r, column=SAMPLE_HEADER.index("ردیف قلم") + 1).value for r in range(2, 20)] == list(range(1, 19))
+    debit_col = SAMPLE_HEADER.index("بدهکار") + 1
+    total = sum(ws.cell(row=r, column=debit_col).value for r in range(2, 20))
+    assert total == 89975806320  # == sum of the file's expense column (DoD #2)
+    assert ws.sheet_view.rightToLeft is True
+
+
+# ------------------------------------------------------------------- ownership / access
+
+@pytest.mark.asyncio
+async def test_batch_ownership_404_and_admin_access(client, rahkaran_stub):
+    ((root, root_id), (plain, plain_id)) = await make_super_admin_and_user(client)
+    batch, _preview = await _upload_and_preview(client, root, rahkaran_stub)
+
+    # Another user *without* accounting access → 403 at the router.
+    assert (await client.get(f"{PREFIX}/{batch['id']}", headers=plain)).status_code == 403
+
+    # Grant accounting access: now the same non-owner gets 404 (no existence leak).
+    grant = await client.put(f"/api/v1/admin/users/{plain_id}/accounting-access", json={"enabled": True}, headers=root)
+    assert grant.status_code == 200, grant.text
+    assert (await client.get(f"{PREFIX}/{batch['id']}", headers=plain)).status_code == 404
+    assert (await client.post(f"{PREFIX}/{batch['id']}/run", headers=plain)).status_code == 404
+
+    # Admin sees everything; plain non-owner list shows nothing.
+    assert (await client.get(PREFIX, headers=plain)).json()["total"] == 0
+    assert (await client.get(PREFIX, headers=root)).json()["total"] == 1
+
+
+@pytest.mark.asyncio
+async def test_unknown_batch_is_404(client):
+    ((root, _), _) = await make_super_admin_and_user(client)
+    response = await client.get(f"{PREFIX}/00000000-0000-0000-0000-000000000000", headers=root)
+    assert response.status_code == 404
