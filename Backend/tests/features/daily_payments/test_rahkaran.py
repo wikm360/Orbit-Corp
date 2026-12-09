@@ -93,8 +93,10 @@ def test_sql_placeholder_count_matches_params():
     codes = ["251001", "251002"]
     balances_sql = rahkaran.SQL_BALANCES_MANY.format(code_ph=rahkaran._in_placeholders(codes), sl_ph=rahkaran._in_placeholders(targets))
     assert balances_sql.count("%s") == len(codes) + len(targets) == len((*codes, *targets))
-    lines_sql = rahkaran.SQL_RECENT_LINES_MANY.format(code_ph=rahkaran._in_placeholders(codes), top=10)
-    assert lines_sql.count("%s") == len(codes)
+    lines_sql = rahkaran.SQL_SHEBA_LINES_MANY.format(code_ph=rahkaran._in_placeholders(codes), top=5)
+    assert lines_sql.count("%s") == len(codes)  # only the IN list; patterns are fixed literals
+    evidence_sql = rahkaran.SQL_NAME_EVIDENCE.format(top=15, conditions=" AND ".join(["CHARINDEX(%s, x) > 0"] * 3))
+    assert evidence_sql.count("%s") == 3
     assert "%s" not in rahkaran.SQL_PERSON_DL_ACCOUNTS  # whole-table fetch, no params
 
 
@@ -159,6 +161,27 @@ def test_prefix_head_is_fuzzy():
     single = [rahkaran.DlCandidate("204218", "منصور لطفعلی زاده بیدخوانی (بارنامه)")]
     outcome = rahkaran.match_person("منصور لطفعلی زاده", "منصور لطفعلی زاده", single, {})
     assert (outcome.level4_code, outcome.source, outcome.fuzzy, outcome.reason) == ("204218", "fuzzy", True, "prefix")
+
+
+def test_containment_matches_glued_and_shortened_names():
+    # File name glued/split differently from the stored title — compact containment resolves it:
+    # «رضاخانی-شمس الدینی» is a joint account stored as «مهدی رضا خانی-اصغر شمس الدینی» (real dl 200153):
+    # «رضاخانی» = «رضا»+«خانی» adjacent join → bigram coverage.
+    single = [rahkaran.DlCandidate("200153", ". مهدی رضا خانی-اصغر شمس الدینی")]
+    outcome = rahkaran.match_person("رضاخانی-شمس الدینی", "رضاخانی شمس الدینی", single, {})
+    assert (outcome.level4_code, outcome.source, outcome.reason) == ("200153", "fuzzy", "coverage")
+
+    # «محمد مهدی ولی نژاد» vs «محمدمهدی ولی نژادعرب (پمپ انتقال بتن ولی نژاد عرب)»
+    single = [rahkaran.DlCandidate("204597", "محمدمهدی ولی نژادعرب (پمپ انتقال بتن ولی نژاد عرب)")]
+    outcome = rahkaran.match_person("محمد مهدی ولی نژاد", "محمد مهدی ولی نژاد", single, {})
+    assert (outcome.level4_code, outcome.source, outcome.reason) == ("204597", "fuzzy", "containment")
+
+
+def test_short_containment_is_rejected():
+    # Too-short compact names must not containment-match everything.
+    single = [rahkaran.DlCandidate("200153", ". مهدی رضا خانی-اصغر شمس الدینی")]
+    outcome = rahkaran.match_person("رضا خانی", "رضا خانی", single, {})
+    assert outcome.level4_code is None  # «رضاخانی» compact is 7 chars → below MIN_COMPACT_LENGTH
 
 
 def test_shortlist_ranks_coverage_first():

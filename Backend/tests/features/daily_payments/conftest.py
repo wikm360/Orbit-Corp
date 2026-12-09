@@ -39,6 +39,17 @@ def _offline_llm(monkeypatch):
     monkeypatch.setattr(rahkaran, "get_match_llm_provider", lambda: _NothingProvider())
 
 
+@pytest.fixture(autouse=True)
+def _offline_evidence(monkeypatch):
+    """Voucher-evidence search hits the real SQL Server — stubbed offline (empty) unless a test scripts it."""
+    from app.features.daily_payments import rahkaran as dp_rahkaran
+
+    async def no_evidence(name_raw):
+        return []
+
+    monkeypatch.setattr(dp_rahkaran, "evidence_search", no_evidence)
+
+
 async def register(client, email: str):
     body = (await client.post("/api/v1/auth/register", json={"email": email, "password": "supersecret"})).json()
     return {"Authorization": f"Bearer {body['access_token']}"}, uuid.UUID(body["user"]["id"])

@@ -440,8 +440,40 @@ class _JobRunner:
                     + (f" — نزدیک‌ترین نامزد: {top.dl_code} «{top.dl_title}»" if top else ""),
                     {"row_no": row.row_no},
                 )
-                if settings.dp_llm_assist_enabled:
-                    llm_requests.append((row, (row.raw_name, row.name_norm, shortlist)))
+                # Evidence rung: the counterparty(ies) whose vouchers literally mention this name.
+                await self._progress(batch, 10 + int(55 * (index + 1) / total), f"جستجوی شواهد سند برای «{row.raw_name}»")
+                evidence = await rahkaran.evidence_search(row.raw_name)
+                evidence_passing = [(c, hits) for c, hits in evidence if rahkaran.fuzzy_reason(row.name_norm, c)]
+                if len(evidence_passing) == 1:
+                    candidate, hits = evidence_passing[0]
+                    row.level4_code = candidate.dl_code
+                    row.matched_name = candidate.dl_title
+                    row.match_source = "evidence"
+                    row.confirmed = False
+                    flags = [f for f in flags if f != "person_unmatched"] or []
+                    flags.append("evidence_match")
+                    await self._emit(
+                        "info",
+                        f"ردیف {row.row_no} «{row.raw_name}»: تطبیق با شواهد سند ({hits} سند حاوی نام) → {candidate.dl_code} «{candidate.dl_title}» — تأیید شما لازم است",
+                        {"row_no": row.row_no, "code": candidate.dl_code, "hits": hits},
+                    )
+                else:
+                    # Ambiguous/no evidence: rank the shortlist with evidence candidates first (hit count), then similarity.
+                    reasons = "چند نامزد هم‌شواهد" if len(evidence_passing) > 1 else "شاهدی در شرح اسناد نبود"
+                    await self._emit(
+                        "warn",
+                        f"ردیف {row.row_no} «{row.raw_name}»: شواهد سند قطعی نداشت ({reasons})"
+                        + (f" — نامزدهای شواهد: " + ", ".join(f"{c.dl_code}«{c.dl_title[:30]}»×{h}" for c, h in evidence_passing[:3]) if evidence_passing else ""),
+                        {"row_no": row.row_no},
+                    )
+                    evidence_codes = {c.dl_code for c, _h in evidence_passing}
+                    ranked = sorted(
+                        evidence_passing,
+                        key=lambda item: -item[1],
+                    )
+                    combined = [c for c, _h in ranked] + [c for c in shortlist if c.dl_code not in evidence_codes]
+                    if settings.dp_llm_assist_enabled:
+                        llm_requests.append((row, (row.raw_name, row.name_norm, combined[:10])))
             if row.project_name_norm not in project_codes:
                 flags.append("project_no_code")
             row.flags = flags
@@ -490,11 +522,12 @@ class _JobRunner:
                 observed = {sl: str(b.net) for sl, b in balances_by_code.get(code, {}).items()}
                 await self._emit("info", f"مانده‌های «{code}»: " + (", ".join(f"{sl}={net}" for sl, net in observed.items()) if observed else "بدون مانده روی کدهای هدف"))
 
-        await self._progress(batch, 25, "خواندن آخرین شرح‌های سند برای شبا")
+        await self._progress(batch, 25, "اسکن شرح‌های حاوی شبا در کل تاریخچه‌ی اشخاص")
         descriptions_by_code: dict[str, list[str]] = {code: [] for code in matched_codes}
         if matched_codes:
-            descriptions_by_code = await reader.descriptions_many(matched_codes, limit=10)
-            await self._emit("info", f"شرح‌های آخرین اسناد برای {len(matched_codes)} شخص خوانده شد")
+            descriptions_by_code = await reader.sheba_texts_many(matched_codes, limit=5)
+            found = sum(1 for texts in descriptions_by_code.values() if texts)
+            await self._emit("info", f"اسکن فیلترشده (فقط ردیف‌های حاوی شبا/IR): {found} شخص ردیف شبا‌دار داشت")
 
         await self._progress(batch, 40, "استخراج شبا از شرح‌ها (regex)")
         sheba_by_code: dict[str, str | None] = {}
@@ -509,7 +542,7 @@ class _JobRunner:
                 llm_sheba_requests.append((code, texts))
             else:
                 sheba_by_code[code] = None
-                await self._emit("warn", f"شبا «{code}» در شرح‌ها پیدا نشد" + (" (شرحی وجود نداشت)" if not texts else ""))
+                await self._emit("warn", f"شبا «{code}» در هیچ سندی از تاریخچه‌ی شخص ثبت نشده — دستی وارد کنید" + (" (شرحی وجود نداشت)" if not texts else ""))
         if llm_sheba_requests:
             await self._progress(batch, 55, f"استخراج شبا با هوش برای {len(llm_sheba_requests)} شخص (موازی)")
             await self._emit("info", f"پرسش مدل برای شبا‌ی {len(llm_sheba_requests)} شخص باقی‌مانده")

@@ -44,9 +44,11 @@ SELECT counterparty_dl_code, sl_code, total_debit, total_credit, balance_net_deb
 FROM ai.counterparty_balances
 WHERE counterparty_dl_code IN ({code_ph}) AND sl_code IN ({sl_ph})
 """
-# ai.ledger_lines: last N line/voucher descriptions per person (R10: temporary vouchers included via
-# is_valid_for_reports=1), newest first — TOP-per-group via ROW_NUMBER so one query serves the whole batch.
-SQL_RECENT_LINES_MANY = """
+# ai.ledger_lines: for sheba extraction (R10) we scan the WHOLE history of the person but only lines that
+# actually carry a sheba ('شبا' keyword or an 'IR' fragment) — the newest-N scan missed shebas recorded in
+# older vouchers (real case: هادی کریمی had the sheba 5+ vouchers back). Fixed literals only, no params for
+# the patterns; TOP-per-group via ROW_NUMBER so one query serves the whole batch.
+SQL_SHEBA_LINES_MANY = """
 SELECT counterparty_dl_code, line_description, voucher_description
 FROM (
     SELECT counterparty_dl_code, line_description, voucher_description,
@@ -54,14 +56,28 @@ FROM (
                               ORDER BY voucher_date DESC, voucher_sequence DESC, line_id DESC) AS rn
     FROM ai.ledger_lines
     WHERE counterparty_dl_code IN ({code_ph}) AND is_valid_for_reports = 1
+      AND (CHARINDEX(N'شبا', line_description + ' ' + voucher_description) > 0
+           OR line_description LIKE N'%IR%' OR voucher_description LIKE N'%IR%')
 ) ranked
 WHERE rn <= {top}
+"""
+# Voucher-description evidence for unmatched names: which counterparties appear on vouchers that mention
+# this name (e.g. the joint account «رضاخانی-شمس الدینی» → dl 200153 «مهدی رضا خانی-اصغر شمس الدینی»,
+# thousands of vouchers). ~10s per name over the 700k-row table — run only for the few unmatched rows,
+# inside the background job. Patterns are bound parameters; the counterparty dimension must be present.
+SQL_NAME_EVIDENCE = """
+SELECT TOP {top} l.counterparty_dl_code, MAX(l.counterparty_name) AS counterparty_name, COUNT_BIG(*) AS hits
+FROM ai.ledger_lines l
+WHERE l.counterparty_dl_code IS NOT NULL AND {conditions}
+GROUP BY l.counterparty_dl_code
+ORDER BY COUNT_BIG(*) DESC
 """
 
 FUZZY_RATIO_THRESHOLD = 0.9
 FUZZY_EDIT_THRESHOLD = 2
 FUZZY_COVERAGE_RATIO = 0.75  # token-subset hits must still look similar overall (blocks generic-token noise)
 MIN_PREFIX_TOKENS = 2  # «شرکت» alone must not prefix-match every company
+MIN_COMPACT_LENGTH = 8  # containment needs a reasonably long name (8+ chars compact) to mean anything
 # dl_accounts (persons + companies) is fetched whole for the matching ladder; the real company has 7k+ rows.
 _MAX_DL_ACCOUNTS = 20000
 _PAREN_RE = re.compile(r"\([^)]*\)")
@@ -104,6 +120,7 @@ class DlCandidate:
     head_norm: str = ""  # normalized title WITHOUT the parenthetical descriptor («نام (توضیح)» → «نام»)
     dl_category: str | None = None
     tokens: frozenset[str] = field(default_factory=frozenset)
+    bigrams: frozenset[str] = field(default_factory=frozenset)  # adjacent title-token joins («رضا»+«خانی»)
 
     def __post_init__(self) -> None:
         if not self.title_norm:
@@ -112,6 +129,9 @@ class DlCandidate:
             self.head_norm = norm_key(_PAREN_RE.sub(" ", self.dl_title)).strip()
         if not self.tokens:
             self.tokens = frozenset(self.title_norm.split())
+        if not self.bigrams:
+            parts = self.title_norm.split()
+            self.bigrams = frozenset(a + b for a, b in zip(parts, parts[1:]))
 
 
 @dataclass
@@ -210,12 +230,12 @@ class RahkaranReader:
                 )
         return {code: self._balances.get(code, {}) for code in dl_codes}
 
-    async def descriptions_many(self, dl_codes: list[str], limit: int = 10) -> dict[str, list[str]]:
-        """Last `limit` line/voucher descriptions per person for sheba extraction (R10) — one query."""
+    async def sheba_texts_many(self, dl_codes: list[str], limit: int = 5) -> dict[str, list[str]]:
+        """Sheba-bearing descriptions of each person's whole history (R10) — one filtered query."""
         missing = [code for code in dl_codes if code not in self._descriptions]
         if missing:
             rows = await _query(
-                SQL_RECENT_LINES_MANY.format(code_ph=_in_placeholders(missing), top=int(limit)),
+                SQL_SHEBA_LINES_MANY.format(code_ph=_in_placeholders(missing), top=int(limit)),
                 tuple(missing),
                 len(missing) * limit,
             )
@@ -257,6 +277,11 @@ def _token_ratio(a: str, b: str) -> float:
     return SequenceMatcher(None, _token_sorted(a), _token_sorted(b)).ratio()
 
 
+def compact(text: str) -> str:
+    """Space/ZWNJ-free form: «محمدمهدی ولی نژادعرب» and «محمد مهدی ولی نژاد» compare equal-headed."""
+    return text.replace(" ", "").replace("\u200c", "")
+
+
 def fuzzy_reason(name_norm: str, candidate: DlCandidate) -> str | None:
     """Why the fuzzy rung accepts this candidate (None = it does not). Single-candidate enforcement happens
     in `match_person`; these are hard signals only:
@@ -271,8 +296,8 @@ def fuzzy_reason(name_norm: str, candidate: DlCandidate) -> str | None:
     ratio = _token_ratio(name_norm, candidate.title_norm)
     if ratio >= FUZZY_RATIO_THRESHOLD:
         return "ratio"
-    compact = name_norm.replace(" ", "")
-    if edit_distance(compact, candidate.title_norm.replace(" ", "")) <= FUZZY_EDIT_THRESHOLD:
+    name_compact = compact(name_norm)
+    if edit_distance(name_compact, compact(candidate.title_norm)) <= FUZZY_EDIT_THRESHOLD:
         return "edit"
     for base in (candidate.head_norm, candidate.title_norm):
         if base.startswith(name_norm) and len(name_tokens) >= MIN_PREFIX_TOKENS:
@@ -280,6 +305,17 @@ def fuzzy_reason(name_norm: str, candidate: DlCandidate) -> str | None:
     if len(name_tokens) >= MIN_PREFIX_TOKENS and set(name_tokens) <= candidate.tokens:
         if _token_ratio(name_norm, candidate.title_norm) >= FUZZY_COVERAGE_RATIO:
             return "coverage"
+    if len(name_tokens) >= 3 and set(name_tokens) <= (candidate.tokens | candidate.bigrams):
+        # Bigram coverage: every input token matches a title token OR a join of two adjacent title
+        # tokens («رضاخانی-شمس الدینی» → «مهدی رضا خانی-اصغر شمس الدینی»), with no ratio guard —
+        # the descriptor words the candidate adds must not hide a full-token match.
+        return "coverage"
+    if len(name_tokens) >= MIN_PREFIX_TOKENS and len(name_compact) >= MIN_COMPACT_LENGTH:
+        # Compact containment (the file's name glued/shortened vs the stored title):
+        # «رضاخانی شمس الدینی» ⊆ «مهدی رضا خانی-اصغر شمس الدینی»، «محمد مهدی ولی نژاد» ⊆ «محمدمهدی ولی نژادعرب (…)».
+        for base in (candidate.head_norm, candidate.title_norm):
+            if name_compact in compact(base):
+                return "containment"
     return None
 
 
@@ -294,13 +330,19 @@ def match_person(name_raw: str, name_norm: str, candidates: list[DlCandidate], a
     if len(exact) == 1:  # rung 2: full title OR the head without the parenthetical descriptor
         return MatchOutcome(exact[0].dl_code, exact[0].dl_title, source="exact")
 
-    fuzzy = [c for c in candidates if c.title_norm != name_norm and fuzzy_reason(name_norm, c) is not None]
-    if len(exact) > 1 or len(fuzzy) > 1:
+    passing = [(c, reason) for c in candidates if c.title_norm != name_norm and (reason := fuzzy_reason(name_norm, c)) is not None]
+    # Strong signals (ratio/edit — the originally confirmed thresholds) outrank the weaker title-shape
+    # signals; when a strong pass exists the weak ones are ignored instead of creating fake ambiguity
+    # (e.g. «غفاری سعید» also token-subset-matches a joint tanhoh account — the strong hit wins).
+    strong = [(c, reason) for c, reason in passing if reason in ("ratio", "edit")]
+    if strong:
+        passing = strong
+    if len(exact) > 1 or len(passing) > 1:
         # Confirmed principle (party_duplicates): no automatic multi-candidate or chained matching.
         return MatchOutcome()
-    if len(fuzzy) == 1:  # rung 3: single candidate, hard threshold, flagged
-        reason = fuzzy_reason(name_norm, fuzzy[0])
-        return MatchOutcome(fuzzy[0].dl_code, fuzzy[0].dl_title, source="fuzzy", fuzzy=True, reason=reason)
+    if len(passing) == 1:  # rung 3: single candidate, hard threshold, flagged
+        candidate, reason = passing[0]
+        return MatchOutcome(candidate.dl_code, candidate.dl_title, source="fuzzy", fuzzy=True, reason=reason)
     return MatchOutcome()
 
 
@@ -317,6 +359,31 @@ def fuzzy_candidates(name_norm: str, candidates: list[DlCandidate], limit: int =
     """Ranked short-list handed to the LLM for unmatched/ambiguous names (closest first)."""
     ranked = sorted(candidates, key=lambda c: candidate_score(name_norm, c), reverse=True)
     return ranked[:limit]
+
+
+async def evidence_search(name_raw: str) -> list[tuple[DlCandidate, int]]:
+    """Voucher-evidence fallback for unmatched names: counterparties whose vouchers literally mention this
+    name (title/case-insensitive token ANDs). Ranked by hit count; the caller applies the same hard
+    similarity signals before trusting it. Patterns are bound parameters — the raw name never enters SQL."""
+    settings = get_settings()
+    tokens = [t for t in norm_key(name_raw).split() if len(t) >= 3][:3]
+    if len(tokens) < 2:
+        return []
+    conditions = " AND ".join(["CHARINDEX(%s, l.line_description + ' ' + l.voucher_description) > 0"] * len(tokens))
+    rows = await _query(
+        SQL_NAME_EVIDENCE.format(top=15, conditions=conditions),
+        tuple(tokens),
+        15,
+    )
+    results: list[tuple[DlCandidate, int]] = []
+    for r in rows:
+        code = r.get("counterparty_dl_code")
+        title = (r.get("counterparty_name") or "").strip()
+        if not code or not title:
+            continue
+        results.append((DlCandidate(dl_code=str(code).strip(), dl_title=title), int(r.get("hits") or 0)))
+    _ = settings
+    return results
 
 
 async def llm_suggest_person(name_raw: str, name_norm: str, candidates: list[DlCandidate]) -> tuple[str, str] | None:

@@ -54,12 +54,12 @@ def rahkaran_stub(monkeypatch):
     async def balances_many(self, dl_codes, target_codes):
         return {code: store["balances"].get(code, {}) for code in dl_codes}
 
-    async def descriptions_many(self, dl_codes, limit=10):
+    async def sheba_texts_many(self, dl_codes, limit=5):
         return {code: store["descriptions"].get(code, []) for code in dl_codes}
 
     monkeypatch.setattr(rahkaran.RahkaranReader, "candidates", candidates)
     monkeypatch.setattr(rahkaran.RahkaranReader, "balances_many", balances_many)
-    monkeypatch.setattr(rahkaran.RahkaranReader, "descriptions_many", descriptions_many)
+    monkeypatch.setattr(rahkaran.RahkaranReader, "sheba_texts_many", sheba_texts_many)
     return store
 
 
@@ -435,11 +435,11 @@ async def test_job_cancel_is_cooperative(client, rahkaran_stub, monkeypatch):
     """A slow job honouring cancel between steps: flag set mid-run → job_state cancelled + batch status cancelled."""
     import asyncio
 
-    async def slow_descriptions(self, dl_codes, limit=10):
+    async def slow_descriptions(self, dl_codes, limit=5):
         await asyncio.sleep(2)  # window where the user hits cancel
         return {code: [] for code in dl_codes}
 
-    monkeypatch.setattr(rahkaran.RahkaranReader, "descriptions_many", slow_descriptions)
+    monkeypatch.setattr(rahkaran.RahkaranReader, "sheba_texts_many", slow_descriptions)
     ((root, _), _) = await make_super_admin_and_user(client)
     batch, _preview = await _upload_and_preview(client, root, rahkaran_stub)
 
@@ -464,11 +464,11 @@ async def test_job_cancel_is_cooperative(client, rahkaran_stub, monkeypatch):
 async def test_double_start_is_conflict(client, rahkaran_stub, monkeypatch):
     import asyncio
 
-    async def slow_descriptions(self, dl_codes, limit=10):
+    async def slow_descriptions(self, dl_codes, limit=5):
         await asyncio.sleep(1.5)
         return {code: [] for code in dl_codes}
 
-    monkeypatch.setattr(rahkaran.RahkaranReader, "descriptions_many", slow_descriptions)
+    monkeypatch.setattr(rahkaran.RahkaranReader, "sheba_texts_many", slow_descriptions)
     ((root, _), _) = await make_super_admin_and_user(client)
     batch, _preview = await _upload_and_preview(client, root, rahkaran_stub)
     first = await client.post(f"{PREFIX}/{batch['id']}/run", headers=root)
@@ -476,3 +476,47 @@ async def test_double_start_is_conflict(client, rahkaran_stub, monkeypatch):
     second = await client.post(f"{PREFIX}/{batch['id']}/run", headers=root)
     assert second.status_code == 409
     await _wait_job(client, root, batch["id"])
+
+
+@pytest.mark.asyncio
+async def test_evidence_single_hit_auto_matches_with_flag(client, rahkaran_stub, monkeypatch):
+    """Unique voucher evidence (counterparty whose vouchers mention the name) → auto match, flagged for confirmation."""
+    async def evidence(name_raw):
+        if "ولی نژاد" in name_raw:
+            return [(rahkaran.DlCandidate("204597", "محمدمهدی ولی نژادعرب (پمپ انتقال بتن ولی نژاد عرب)"), 37)]
+        return []
+
+    monkeypatch.setattr(rahkaran, "evidence_search", evidence)
+    # Real shape: the plain name is NOT in dl_accounts (only the longer «ولی نژادعرب» title) → ladder misses, evidence catches.
+    async def candidates_without_plain_mohammad(self):
+        return [c for c in _candidates() if c.dl_code != "251008"]
+
+    monkeypatch.setattr(rahkaran.RahkaranReader, "candidates", candidates_without_plain_mohammad)
+    ((root, _), _) = await make_super_admin_and_user(client)
+    _batch, detail = await _upload_and_preview(client, root, rahkaran_stub)
+    row = next(r for r in detail["rows"] if r["raw_name"] == "محمد مهدی ولی نژاد")
+    assert row["level4_code"] == "204597" and row["match_source"] == "evidence"
+    assert row["confirmed"] is False and "evidence_match" in row["flags"]
+
+
+@pytest.mark.asyncio
+async def test_evidence_ambiguous_stays_for_user(client, rahkaran_stub, monkeypatch):
+    """Two evidence-backed candidates (like the two real «حسن شجاعی» accounts) → never auto."""
+    async def evidence(name_raw):
+        if "شجاعی" in name_raw:
+            return [
+                (rahkaran.DlCandidate("202252", "حسن شجاعی(بارنامه)"), 3),
+                (rahkaran.DlCandidate("204592", "حسن شجاعی (جرثقیل عدل)"), 2),
+            ]
+        return []
+
+    monkeypatch.setattr(rahkaran, "evidence_search", evidence)
+    # Remove the plain «حسن شجاعی» exact candidate: the real ambiguity is between the two descriptor titles.
+    async def candidates_without_plain(self):
+        return [c for c in _candidates() if c.dl_code != "251011"]
+
+    monkeypatch.setattr(rahkaran.RahkaranReader, "candidates", candidates_without_plain)
+    ((root, _), _) = await make_super_admin_and_user(client)
+    _batch, detail = await _upload_and_preview(client, root, rahkaran_stub)
+    row = next(r for r in detail["rows"] if r["raw_name"] == "حسن شجاعی")
+    assert row["level4_code"] is None and row["match_source"] == "unmatched"
