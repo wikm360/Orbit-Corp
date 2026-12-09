@@ -14,7 +14,7 @@ re-validated by the same regex — otherwise the sheba stays empty with a `sheba
 
 import asyncio
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from decimal import Decimal
 from difflib import SequenceMatcher
 
@@ -117,6 +117,8 @@ async def _query(sql: str, params: tuple = (), max_rows: int = 2000) -> list[dic
         raise BadRequestError("Rahkaran query timed out") from exc
     except db_executor.DbExecutionError as exc:
         raise BadRequestError(f"Rahkaran query failed: {exc.message}") from exc
+    except Exception as exc:  # connection refused / DNS — never surface a raw driver traceback as 500
+        raise BadRequestError(f"Could not reach the accounting database: {type(exc).__name__}") from exc
     return [dict(zip(columns, row)) for row in rows]
 
 
