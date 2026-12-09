@@ -36,6 +36,9 @@ class Settings(BaseSettings):
     dp_llm_disable_thinking: bool = True
     # Concurrent LLM assists inside one job (preview suggestions / sheba fallbacks run in parallel).
     dp_llm_concurrency: int = 3
+    # Wall-clock cap per LLM assist call: the provider can stall for a minute+ under load; a timed-out
+    # assist is just "no suggestion / no sheba" — the row stays for the user, never a run failure.
+    dp_llm_timeout_seconds: int = 25
     # Optional explicit Chromium/Chrome binary for the income-letter PDF renderer;
     # empty = auto-detect (system google-chrome/chromium, else Playwright's bundled Chromium).
     technical_office_chromium_path: str = ""

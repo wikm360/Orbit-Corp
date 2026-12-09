@@ -159,5 +159,8 @@ OCR و SQL از همان `LLM_API_BASE_URL`/`LLM_API_KEY` استفاده می‌
 | `DP_DEFAULT_UNMATCHED_MOEIN` | 111904 | معین پیش‌فرض برای شخص ناشناس/بدون مانده اعتباری (R6/R7) |
 | `DP_MOEIN_CREDIT_CODES` | 211238,211001,211002 | کدهای اعتباری که اول بررسی می‌شوند؛ کد دارای مانده معین همان ردیف می‌شود (R7) |
 | `DP_LLM_ASSIST_ENABLED` | true | پیشنهاد تطبیق نام و استخراج شبا با LLM (فقط رشته، با اعتبارسنجی؛ خروج PII نام به LLM — نکته S6 در flows) |
+| `DP_LLM_DISABLE_THINKING` | true | thinking مدل فقط برای این ماژول خاموش می‌شود (پاسخ‌های رده‌بندی کوچک؛ با thinking روشن ~۹ث به ازای هر فراخوانی) |
+| `DP_LLM_CONCURRENCY` | 3 | فراخوانی‌های هم‌زمان LLM داخل یک job (پیشنهاد نام‌ها / شباهای باقی‌مانده) |
+| `DP_LLM_TIMEOUT_SECONDS` | 25 | سقف زمان هر فراخوانی LLM؛ timeout = «بدون پیشنهاد/شبا» و ردیف برای کاربر می‌ماند (provider زیر بار تا دقیقه‌ها گیر می‌کند) |
 
 ← [../flows/daily-payments.md](../flows/daily-payments.md)

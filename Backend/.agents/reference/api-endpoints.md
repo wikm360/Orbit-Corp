@@ -163,8 +163,10 @@
 | `GET /{id}/review/groups?state=` · `POST /{id}/review/confirm` | تأیید/اصلاح گروهی |
 | `GET /{id}/results?group_by=holding\|company\|site&include=other,problems,nonphysical` · `GET /{id}/lines` · `GET /{id}/trace` | نتایج و drill-down |
 | `POST /{id}/publish` · `POST /{id}/reopen` · `GET /{id}/export?format=xlsx\|csv` | انتشار (قفل strict/warn)، نسخه‌ی جدید، export |
+| `GET /{id}/weekly-pack` · `POST /{id}/weekly-pack/generate` · `GET /{id}/weekly-pack/download?format=pdf\|xlsx` | بسته‌ی گزارش هفتگی خودکار (فاز ۱): وضعیت و شناسنامه‌ی زمان دریافت فایل‌ها، تولید/بازتولید دستی، دانلود PDF مدیریتی و اکسل ۵شیته؛ فقط عضو پروژه (403) |
 | `GET /catalog` | آیتم‌های فعال (هر کاربر) |
-| `GET /insights?project_id=&weeks=8\|12\|26` | داشبورد پایش سه‌سطحی (فاز ۱): چراغ‌راهنمای آخرین گزارش پایدار + روند هفتگی + بایاس پیش‌بینی + تابلوی علل؛ فقط عضو پروژه (403)؛ بدون گزارش پایدار 404 |
+| `GET /insights?project_id=&weeks=8\|12\|26` | داشبورد پایش سه‌سطحی: چراغ‌راهنمای آخرین گزارش پردازش‌شده + روند هفتگی + بایاس پیش‌بینی + تابلوی علل؛ فقط عضو پروژه (403)؛ بدون گزارش 404 |
+| `GET /suite/overview?project_id=&report_id=` | نمای کلی و موجودی داده‌ی «سوئیت آنالیز داده‌ی هلدینگ» (`analytics_suite/router.py`، ۷ ماژول تخصصی)؛ فقط عضو پروژه (403)؛ نقشه‌ی کامل در `../../Analytics-Suite/` |
 | `GET/POST/PUT /settings/{items,lexicon,companies,sites,conversions}` · `GET/POST /settings/item-rules` · `PUT/DELETE /settings/item-rules/{id}` · `GET /settings/decisions[/similar]` · `POST /settings/decisions/{id}/revoke` | تنظیمات (GET برای همه؛ نوشتن و تصمیم‌ها admin/leader) |
 | `GET /settings/thresholds` · `PUT /settings/thresholds` | آستانه‌های مدیریتی چراغ‌راهنما/هشدار (فاز ۰): GET هر کاربر لاگین‌شده؛ PUT فقط admin/leader؛ merge روی پیش‌فرض‌ها (`service.DEFAULT_THRESHOLDS`) |
 
@@ -176,8 +178,9 @@
 | `GET /contracts?project_id=&province=&employer=&contractor_company=&status=&q=` | لیست قراردادها (`q` روی contract_no/project_name/name با ilike) |
 | `POST /contracts` · `GET/PATCH/DELETE /contracts/{id}` | CRUD؛ GET جزئیات شامل `statement_count` و جمع ناخالص/خالص قطعی‌ها؛ تکراری `(contract_no, contractor_company)` 409؛ حذف cascade |
 | `GET /contracts/{id}/income-summary` | جمع‌های تجمعی درآمد (ناخالص، بستانکاری، تعداد؛ تفکیک draft/final) |
-| `GET /statements?contract_id=&type=&is_final=&q=` | لیست سراسری صورت‌وضعیت‌ها + اطلاعات والد (برای صفحه‌ی مستقل فرانت) |
-| `GET /contracts/{id}/statements` · `POST /contracts/{id}/statements` | لیست/ساخت ذیل قرارداد؛ تکراری `(contract_id, type, statement_no)` 409؛ تایید بدون تاریخ → تاریخ همان لحظه |
+| `GET /statements?contract_id=&type=&is_final=&q=&order_by=&order=` | لیست سراسری صورت‌وضعیت‌ها + اطلاعات والد (برای صفحه‌ی مستقل فرانت). `order_by` whitelist دارد: `created_at` (دیفالت) \| `statement_no` \| `amount` و `order` = `asc\|desc` (دیفالت `desc` = از آخرین به اولین)؛ مقدار نامعتبر → 400 |
+| `GET /statements/grouped?contract_id=&type=&is_final=&q=&order_by=&order=&limit=&offset=` | نمای گروهی صفحه‌ی صورت‌وضعیت‌ها: ردیف‌ها قراردادهای دارای حداقل یک صورت‌وضعیتِ منطبق‌اند (صفحه‌بندی روی قرارداد، `total` = تعداد قرارداد) و هر ردیف `contract` + `statement_count` + `statements_amount` + `statements` (فقط منطبق‌ها، با ترتیب انتخابی) دارد. فیلد `summary` جمع/تعدادِ **کلِ مجموعه‌ی فیلترشده** (مستقل از limit/offset) است: تفکیک قطعی/غیرقطعی + `by_type` (هر سه نوع همیشه حاضرند) |
+| `GET /contracts/{id}/statements?type=&is_final=&q=&order_by=&order=` · `POST /contracts/{id}/statements` | لیست/ساخت ذیل قرارداد؛ لیست دیفالتش از آخرین به اولین است؛ تکراری `(contract_id, type, statement_no)` 409؛ تایید بدون تاریخ → تاریخ همان لحظه |
 | `PATCH/DELETE /statements/{id}` | ویرایش/حذف صورت‌وضعیت |
 | `GET /incomes?statement_id=&contract_id=&workflow_status=&q=` | لیست سراسری ثبت درآمد + اطلاعات والد |
 | `GET /statements/{id}/incomes` · `POST /statements/{id}/incomes` | لیست/ساخت نامه؛ مبلغ کسرها محاسبه/override می‌شوند؛ `cumulative_gross_before` اسنپ‌شات ساخت |
@@ -199,10 +202,12 @@
 | `POST /` (multipart) | آپلود + پارس + ذخیره ردیف‌ها (batch=`draft`)؛ `content_hash` تکراری → batch جدید با هشدار `duplicate_upload`؛ اختلاف جمع → هشدار `total_mismatch` |
 | `GET /` | فهرست batchها (`limit/offset`، `{items,total}`)؛ ادمین همه، بقیه فقط مال خودشان |
 | `GET /{id}` | جزئیات: ردیف‌ها (با وضعیت تطبیق/پرچم‌ها/`project_code`)، اقلام سند، پرچم‌ها و `decision_trace` |
-| `POST /{id}/preview` | نردبان تطبیق نام (alias→دقیق→فازی تک‌نامزد→پیشنهاد LLM) + کد پروژه؛ ذخیره روی ردیف‌ها، بدون اقلام سند |
+| `POST /{id}/preview` → **202** | شروع job پس‌زمینه‌ی تطبیق (alias→دقیق→head دقیق→فازی تک‌نامزد prefix/coverage→پیشنهاد LLM موازی) + کد پروژه؛ پیشرفت با `GET /{id}/job` |
+| `GET /{id}/job?after_seq=` | وضعیت job (نوع/حالت/درصد/مرحله/فلگ لغو/last_run) + لاگ گام‌به‌گام incremental — رفرش‌مقاوم |
+| `POST /{id}/cancel` | لغو تعاونی job در حال اجرا (بین گام‌ها چک می‌شود → وضعیت `cancelled`) |
 | `PUT /{id}/rows/{row_id}` | اصلاح دستی: کد سطح ۴ (`match_source=manual`)، پذیرش پیشنهاد LLM (`accept_suggestion`)، ویرایش/تأیید شبا (فرمت نامعتبر → 400) و شرح، `confirm_match` |
 | `POST /{id}/aliases` | ذخیره alias تأییدشده در حافظه‌ی تطبیق (`dp_person_aliases`) |
-| `POST /{id}/run` | اجرای نهایی: مانده/شبا از راهکاران (کش درون‌اجرایی) + موتور تصمیم + ذخیره اقلام 1..n؛ پاسخ `{line_count, debit_total, totals_match}` |
+| `POST /{id}/run` → **202** | شروع job پس‌زمینه‌ی ساخت سند: مانده/شبا **دسته‌ای** از راهکاران + موتور تصمیم + اقلام 1..n؛ نتیجه در `last_run` (خطای هم‌زمانی: job در حال اجرا → 409) |
 | `GET /{id}/export?format=xlsx` | فایل ۵۰ ستونی سند راهکاران؛ جمع کنترلی در هدرهای `X-Line-Count/X-Debit-Total/X-Totals-Match`؛ بدون اقلام → 400 |
 | `GET/POST/PUT /settings/project-codes[/{id}]` | نگاشت نام پروژه → کد سطح ۵ (seed اولیه lazy از codes.txt؛ تکراری 409) |
 

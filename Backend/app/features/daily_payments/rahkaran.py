@@ -328,7 +328,7 @@ async def llm_suggest_person(name_raw: str, name_norm: str, candidates: list[DlC
         {"role": "system", "content": PERSON_MATCH_SYSTEM},
         {"role": "user", "content": f"نام ردیف: {name_raw}\n\nنامزدها:\n{listing}\n\nپاسخ:"},
     ]
-    result = await get_match_llm_provider().complete(messages)
+    result = await _complete_capped(messages)
     answer = (result.get("content") or "").strip().strip("`\"'")
     if not answer or "nothing" in answer.lower():
         return None
@@ -384,8 +384,18 @@ async def extract_sheba_llm(texts: list[str]) -> str | None:
         {"role": "system", "content": SHEBA_EXTRACT_SYSTEM},
         {"role": "user", "content": sample},
     ]
-    result = await get_match_llm_provider().complete(messages)
+    result = await _complete_capped(messages)
     answer = (result.get("content") or "").strip()
     cleaned = _SHEBA_JUNK_RE.sub("", answer.translate(_PERSIAN_DIGITS))
     match = _SHEBA_RE.search(cleaned)
     return match.group().upper() if match else None
+
+
+async def _complete_capped(messages: list[dict]) -> dict:
+    """One assist call with a wall-clock cap (`DP_LLM_TIMEOUT_SECONDS`): a stalled provider is treated as
+    "no answer" instead of blocking the job — the row just stays for the user."""
+    timeout = get_settings().dp_llm_timeout_seconds
+    try:
+        return await asyncio.wait_for(get_match_llm_provider().complete(messages), timeout=timeout)
+    except asyncio.TimeoutError:
+        return {"content": "", "tool_calls": [], "usage": {"prompt_tokens": 0, "completion_tokens": 0}}
