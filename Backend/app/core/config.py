@@ -17,6 +17,20 @@ class Settings(BaseSettings):
     debug: bool = True
     api_prefix: str = "/api/v1"
     technical_office_enabled: bool = False
+
+    # Daily payments module (app/features/daily_payments): payment sheet → Rahkaran voucher draft.
+    # Off = no router at all is registered (same switch pattern as technical_office/volume_report).
+    daily_payments_enabled: bool = False
+    # Row cap of one uploaded sheet.
+    dp_max_rows: int = 1000
+    # Wall-clock cap per Rahkaran query of this module (executor's own socket timeout stays 60s).
+    dp_query_timeout_seconds: int = 30
+    # Moein for unmatched persons / persons with no credit-code balance (R6/R7).
+    dp_default_unmatched_moein: str = "111904"
+    # Credit codes probed first; the one with a balance becomes the moein (R7).
+    dp_moein_credit_codes: Annotated[list[str], NoDecode] = ["211238", "211001", "211002"]
+    # LLM assists (person suggestions, sheba extraction) — names/strings only, never codes or amounts.
+    dp_llm_assist_enabled: bool = True
     # Optional explicit Chromium/Chrome binary for the income-letter PDF renderer;
     # empty = auto-detect (system google-chrome/chromium, else Playwright's bundled Chromium).
     technical_office_chromium_path: str = ""
@@ -39,7 +53,7 @@ class Settings(BaseSettings):
         "http://45.95.65.134",
     ]
 
-    @field_validator("cors_origins", "llm_strip_content_tags", mode="before")
+    @field_validator("cors_origins", "llm_strip_content_tags", "dp_moein_credit_codes", mode="before")
     @classmethod
     def _parse_str_list(cls, v: Union[str, list[str]]) -> list[str]:
         if isinstance(v, str):

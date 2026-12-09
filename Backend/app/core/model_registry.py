@@ -9,6 +9,7 @@ from app.features.access_control import models as _access_control_models  # noqa
 from app.features.auth import models as _auth_models  # noqa: F401
 from app.features.branding import models as _branding_models  # noqa: F401
 from app.features.chat import models as _chat_models  # noqa: F401
+from app.features.daily_payments import models as _daily_payments_models  # noqa: F401
 from app.features.db_connector import models as _db_connector_models  # noqa: F401
 from app.features.documents import models as _documents_models  # noqa: F401
 from app.features.memory import models as _memory_models  # noqa: F401

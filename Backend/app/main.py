@@ -135,6 +135,10 @@ if settings.volume_report_enabled:
     app.include_router(volume_report_router, prefix=settings.api_prefix)
 if settings.technical_office_enabled:
     app.include_router(technical_office_router, prefix=settings.api_prefix)
+if settings.daily_payments_enabled:
+    from app.features.daily_payments.router import router as daily_payments_router
+
+    app.include_router(daily_payments_router, prefix=settings.api_prefix)
 
 setup_admin_panel(app)
 
