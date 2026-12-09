@@ -27,6 +27,7 @@
 | تیم، پروژه، عضویت، قطع دسترسی | [flows/teams-projects-membership.md](flows/teams-projects-membership.md) + [03](03-access-control.md) |
 | آپلود سند، OCR، chunk، embedding، worker | [flows/document-ingestion.md](flows/document-ingestion.md) |
 | گزارش حجم عملیات (volume_report، در حال توسعه) | [flows/volume-report.md](flows/volume-report.md) |
+| پرداختی‌های روزانه → سند حسابداری راهکاران | [flows/daily-payments.md](flows/daily-payments.md) |
 | دفتر فنی، قرارداد، صورت‌وضعیت و درآمد | [flows/technical-office.md](flows/technical-office.md) |
 | انتقال دیتای گزارش‌های حجم از سیستم لوکال به سرور | [ops/vr-data-promotion.md](ops/vr-data-promotion.md) |
 | برنامه و وضعیت تحلیل عملکرد/هزینه‌ی گزارش‌های حجم | [volume-analytics-plan.md](volume-analytics-plan.md) |

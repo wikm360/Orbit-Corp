@@ -123,3 +123,7 @@
 
 ## `app/features/technical_office/`
 زنجیرهٔ قرارداد → صورت‌وضعیت → ثبت درآمد (با import/excel و خروجی CSV/XLSX/PDF برای هر سه)؛ `models.py`, `schemas.py`, `service.py` (منطق و commit؛ اسنپ‌شات تجمعی و کسرهای overrideشدنی), `router.py` (باریک), `calculation.py` (محاسبهٔ خالص Decimal/ROUND_HALF_UP), `extraction.py` (پارسر خالص CSV/XLSX ایمپورت), `export.py` (CSV با BOM / XLSX RTL هم‌قالب ایمپورت), `jalali.py` (تبدیل تاریخ شمسی), `letter.py` + `letter_template/` (قالب Jinja2 RTL کاربرگ ثبت درآمد با فونت Vazirmatn در `letter_template/fonts/`) · migration `0039_technical_office` + `0040_technical_office_seed` (seed پروفایل‌های شش شرکت) · endpointهای admin واگذاری دسترسی در `admin/router.py` · فرانت `Frontend/src/features/technical-office/` با سه زیرمنو ← [../flows/technical-office.md](../flows/technical-office.md).
+
+
+## `app/features/daily_payments/` (فقط با `DAILY_PAYMENTS_ENABLED=true`)
+آپلود پرداختی‌های روز → تطبیق شخص/پروژه → سند حسابداری راهکاران (فایل ۵۰ ستونی؛ هیچ چیزی در راهکاران نوشته نمی‌شود). `models.py` (۵ جدول `dp_*`، migration `0047_daily_payments`) · `parser.py` (پارسر خالص اکسل، تشخیص ستون برچسب‌محور) · `rahkaran.py` (سه SELECT ثابت روی viewهای `ai` با اتصال مشترک `executor` + نردبان تطبیق نام + regex/LLM شبا) · `decision.py` (موتور معین، تابع خالص با `rules_version`) · `export.py` (قالب سند، formula-injection guard) · `service.py`/`router.py` (الگوی استاندارد feature؛ دسترسی `can_use_accounting` + مالکیت سازنده/ادمین) · `seed_data.py` (seed نگاشت پروژه از codes.txt) ← [../flows/daily-payments.md](../flows/daily-payments.md).

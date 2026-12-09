@@ -191,6 +191,21 @@
 ### واگذاری دسترسی (در router ادمین)
 `PUT /admin/users/{user_id}/technical-office-access` با بدنه `{enabled}` — فقط super_admin (الگوی `accounting-access`): هدف super_admin → 400؛ `granted_by/at` ست/پاک می‌شود؛ پاسخ `UserRead` شامل `technical_office_access` و `technical_office_access_granted_at`. فلگ در `/auth/me` هم برمی‌گردد.
 
+## daily-payments (فقط با `DAILY_PAYMENTS_ENABLED=true`)
+پیشوند `/api/v1/daily-payments`؛ **همه** مسیرها `Depends(require_accounting_access)` دارند (دسترسی مالی `can_use_accounting`؛ در service هم دوباره چک می‌شود) و batch فقط برای سازنده و ادمین‌هاست (غیرمالک = 404). با فلگ خاموش کل router ثبت نمی‌شود (404). جزئیات و قواعد R1–R12: [../flows/daily-payments.md](../flows/daily-payments.md).
+
+| مسیر | شرح |
+|---|---|
+| `POST /` (multipart) | آپلود + پارس + ذخیره ردیف‌ها (batch=`draft`)؛ `content_hash` تکراری → batch جدید با هشدار `duplicate_upload`؛ اختلاف جمع → هشدار `total_mismatch` |
+| `GET /` | فهرست batchها (`limit/offset`، `{items,total}`)؛ ادمین همه، بقیه فقط مال خودشان |
+| `GET /{id}` | جزئیات: ردیف‌ها (با وضعیت تطبیق/پرچم‌ها/`project_code`)، اقلام سند، پرچم‌ها و `decision_trace` |
+| `POST /{id}/preview` | نردبان تطبیق نام (alias→دقیق→فازی تک‌نامزد→پیشنهاد LLM) + کد پروژه؛ ذخیره روی ردیف‌ها، بدون اقلام سند |
+| `PUT /{id}/rows/{row_id}` | اصلاح دستی: کد سطح ۴ (`match_source=manual`)، پذیرش پیشنهاد LLM (`accept_suggestion`)، ویرایش/تأیید شبا (فرمت نامعتبر → 400) و شرح، `confirm_match` |
+| `POST /{id}/aliases` | ذخیره alias تأییدشده در حافظه‌ی تطبیق (`dp_person_aliases`) |
+| `POST /{id}/run` | اجرای نهایی: مانده/شبا از راهکاران (کش درون‌اجرایی) + موتور تصمیم + ذخیره اقلام 1..n؛ پاسخ `{line_count, debit_total, totals_match}` |
+| `GET /{id}/export?format=xlsx` | فایل ۵۰ ستونی سند راهکاران؛ جمع کنترلی در هدرهای `X-Line-Count/X-Debit-Total/X-Totals-Match`؛ بدون اقلام → 400 |
+| `GET/POST/PUT /settings/project-codes[/{id}]` | نگاشت نام پروژه → کد سطح ۵ (seed اولیه lazy از codes.txt؛ تکراری 409) |
+
 ### artifact چت: `volume_table` (ابزار `get_volume_report`)
 ```json
 {"type":"volume_table","version":1,"report_id":"<uuid>","title":"…","period":"شهریور 1405",

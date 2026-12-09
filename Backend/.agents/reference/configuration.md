@@ -149,3 +149,15 @@ OCR و SQL از همان `LLM_API_BASE_URL`/`LLM_API_KEY` استفاده می‌
 | `TECHNICAL_OFFICE_CHROMIUM_PATH` | خالی | مسیر صریح Chrome/Chromium برای رندر PDF «کاربرگ ثبت درآمد»؛ خالی = ترتیب خودکار (google-chrome/chromium سیستم، سپس Chromium خود Playwright) |
 
 قالب و فونت: `app/features/technical_office/letter_template/letter.html` + `letter_template/fonts/Vazirmatn-{Regular,Bold}.ttf` (داخل مخزن؛ به‌صورت data-URI تزریق می‌شوند). لوگوی شرکت‌ها از ستون `to_company_profiles.logo_path` (مسیر فایل؛ نبود → سربرگ فقط‌متن). ← [../flows/technical-office.md](../flows/technical-office.md)
+
+## Daily payments (`daily_payments`)
+| متغیر | پیش‌فرض | کار |
+|---|---|---|
+| `DAILY_PAYMENTS_ENABLED` | false | سوییچ اصلی: با false هیچ routerای از `/daily-payments` ثبت نمی‌شود (تست زیرفرآیندی این را اثبات می‌کند) |
+| `DP_MAX_ROWS` | 1000 | سقف ردیف یک فایل آپلودی؛ عبور → 400 |
+| `DP_QUERY_TIMEOUT_SECONDS` | 30 | سقف زمان wall-clock هر کوئری راهکاران این ماژول (روی اتصال مشترک `rahkaran_ai_reader`) |
+| `DP_DEFAULT_UNMATCHED_MOEIN` | 111904 | معین پیش‌فرض برای شخص ناشناس/بدون مانده اعتباری (R6/R7) |
+| `DP_MOEIN_CREDIT_CODES` | 211238,211001,211002 | کدهای اعتباری که اول بررسی می‌شوند؛ کد دارای مانده معین همان ردیف می‌شود (R7) |
+| `DP_LLM_ASSIST_ENABLED` | true | پیشنهاد تطبیق نام و استخراج شبا با LLM (فقط رشته، با اعتبارسنجی؛ خروج PII نام به LLM — نکته S6 در flows) |
+
+← [../flows/daily-payments.md](../flows/daily-payments.md)
