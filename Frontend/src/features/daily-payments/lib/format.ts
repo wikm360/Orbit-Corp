@@ -53,4 +53,5 @@ export const FLAG_LABEL: Record<string, string> = {
   multi_moein_balance: "چند مانده",
   evidence_match: "تطبیق با شواهد سند",
   moein_split: "تقسیم معین (تسویه + پیش‌پرداخت)",
+  tanhoh_moein: "حساب تنخواه‌گردان",
 };
