@@ -79,6 +79,13 @@ SELECT dl_code, dl_title
 FROM ai.dl_accounts
 WHERE dl_type_id = 4 AND dl_code LIKE '66%' AND is_active = 1
 """
+# Petty-cash custodian accounts (تنخواه‌گردان): the semantic view lists every dl account that is a
+# tanhoh holder — payments to them book on DP_TANHOH_MOEIN (111003), never the 211/111904 flow.
+SQL_TANHOH_CODES = """
+SELECT counterparty_dl_code
+FROM ai.petty_cash_balances
+WHERE counterparty_dl_code IS NOT NULL
+"""
 # Voucher-description evidence for unmatched names: which counterparties appear on vouchers that mention
 # this name (e.g. the joint account «رضاخانی-شمس الدینی» → dl 200153 «مهدی رضا خانی-اصغر شمس الدینی»,
 # thousands of vouchers). ~10s per name over the 700k-row table — run only for the few unmatched rows,
@@ -215,6 +222,7 @@ class RahkaranReader:
     def __init__(self) -> None:
         self._candidates: list[DlCandidate] | None = None
         self._project_centers: list[DlCandidate] | None = None
+        self._tanhoh_codes: set[str] | None = None
         self._balances: dict[str, dict[str, MoeinBalance]] = {}
         self._descriptions: dict[str, list[str]] = {}
 
@@ -251,6 +259,13 @@ class RahkaranReader:
                     Decimal(str(r["balance_net_debit"] or 0)),
                 )
         return {code: self._balances.get(code, {}) for code in dl_codes}
+
+    async def tanhoh_codes(self) -> set[str]:
+        """dl codes of petty-cash custodian accounts (تنخواه‌گردان), cached per run (~23 in the real DB)."""
+        if self._tanhoh_codes is None:
+            rows = await _query(SQL_TANHOH_CODES, max_rows=200)
+            self._tanhoh_codes = {str(r["counterparty_dl_code"]).strip() for r in rows if r.get("counterparty_dl_code")}
+        return self._tanhoh_codes
 
     async def project_centers(self) -> list[DlCandidate]:
         """Active 66xxxx contract cost-centers, cached per run — the search space for unmapped projects."""

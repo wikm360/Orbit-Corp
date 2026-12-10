@@ -24,6 +24,7 @@ FLAG_PERSON_UNMATCHED = "person_unmatched"
 FLAG_MULTI_MOEIN = "multi_moein_balance"
 FLAG_PROJECT_NO_CODE = "project_no_code"
 FLAG_MOEIN_SPLIT = "moein_split"
+FLAG_TANHOH_MOEIN = "tanhoh_moein"
 
 
 @dataclass
@@ -32,6 +33,7 @@ class DecisionInput:
     balances: dict[str, Decimal] = field(default_factory=dict)  # sl_code → net balance of the matched person
     project_code: str | None = None
     amount: Decimal = Decimal("0")  # the row's payment amount (needed by the settlement-split rule)
+    is_tanhoh: bool = False  # matched person is a petty-cash custodian → fixed tanhoh moein, no settlement flow
 
 
 @dataclass
@@ -46,9 +48,19 @@ class Decision:
     splits: list[tuple[str, Decimal]] = field(default_factory=list)
 
 
-def decide(data: DecisionInput, credit_codes: list[str], default_moein: str) -> Decision:
+def decide(data: DecisionInput, credit_codes: list[str], default_moein: str, tanhoh_moein: str = "111003") -> Decision:
     flags: list[str] = []
     trace: dict = {"rules_version": RULES_VERSION, "credit_codes": list(credit_codes)}
+
+    if data.level4_code and data.is_tanhoh:
+        # Petty-cash custodian: replenishing their tanhoh books on the tanhoh moein — never a 211
+        # settlement or a 111904 prepayment, regardless of any balances the person also carries.
+        flags.append(FLAG_TANHOH_MOEIN)
+        trace["rule"] = "tanhoh_account_fixed_moein"
+        trace["selected_moein"] = tanhoh_moein
+        splits = [(tanhoh_moein, data.amount)]
+        trace["splits"] = [[tanhoh_moein, str(data.amount)]]
+        return _finish(tanhoh_moein, data.level4_code, data.project_code, flags, trace, splits)
 
     if not data.level4_code:
         # R6: unmatched person → default moein, empty level 4, everything else still filled.

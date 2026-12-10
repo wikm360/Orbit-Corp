@@ -596,11 +596,13 @@ class _JobRunner:
         await self._commit()
 
         project_codes = await _project_code_map(self.session)
+        reader = rahkaran.RahkaranReader()
+        tanhoh_codes = await reader.tanhoh_codes()
+        await self._emit("info", f"{len(tanhoh_codes)} حساب تنخواه‌گردان از ai.petty_cash_balances خوانده شد (معین {settings.dp_tanhoh_moein})")
         project_centers: list[rahkaran.DlCandidate] | None = None  # lazy: only when a project is unmapped
         project_search: dict[str, str | None] = {}
         project_discovered: dict[str, tuple[str, str]] = {}
         matched_codes = list(dict.fromkeys(row.level4_code for row in rows if row.level4_code))
-        reader = rahkaran.RahkaranReader()
 
         await self._progress(batch, _pct(0.10), f"خواندن مانده‌ی {len(matched_codes)} شخص از راهکاران")
         balances_by_code: dict[str, dict[str, rahkaran.MoeinBalance]] = {code: {} for code in matched_codes}
@@ -702,9 +704,11 @@ class _JobRunner:
                     balances=balances,
                     project_code=project_code,
                     amount=row.amount,
+                    is_tanhoh=row.level4_code in tanhoh_codes,
                 ),
                 credit_codes,
                 default_moein,
+                tanhoh_moein=settings.dp_tanhoh_moein,
             )
             sheba_display = rahkaran.format_sheba(sheba) if sheba else ""
             description = row.description or (

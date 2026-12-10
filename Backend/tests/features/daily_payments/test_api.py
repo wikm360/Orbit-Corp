@@ -60,6 +60,9 @@ def rahkaran_stub(monkeypatch):
     async def project_centers(self):
         return []
 
+    async def tanhoh_codes(self):
+        return set()  # offline default: no tanhoh custodians (tests opt in explicitly)
+
     monkeypatch.setattr(rahkaran.RahkaranReader, "candidates", candidates)
     monkeypatch.setattr(rahkaran.RahkaranReader, "balances_many", balances_many)
     monkeypatch.setattr(rahkaran.RahkaranReader, "sheba_texts_many", sheba_texts_many)
@@ -677,3 +680,27 @@ async def test_joint_tanhoh_name_resolved_by_voucher_mentions(client, rahkaran_s
     # Both candidates pass string signals → ambiguous pool → voucher counts pick the joint account.
     assert row["level4_code"] == "201967" and row["matched_name"] == "تنخواه-حسین غفاری-محمد سعید"
     assert row["match_source"] == "evidence" and row["confirmed"] is False
+
+
+@pytest.mark.asyncio
+async def test_tanhoh_holder_books_on_tanhoh_moein(client, rahkaran_stub, monkeypatch):
+    """هادی کریمی is in the tanhoh-custodian set → moein 111003, single line, no settlement split."""
+    async def tanhoh_codes(self):
+        return {"251004"}  # the stub's «هادی کریمی» code
+
+    monkeypatch.setattr(rahkaran.RahkaranReader, "tanhoh_codes", tanhoh_codes)
+    stub = rahkaran_stub
+    stub["balances"] = {
+        "251004": {"211238": rahkaran.MoeinBalance("211238", Decimal("8000000"), Decimal("3000000"), Decimal("-900000000"))},
+    }
+    stub["descriptions"] = {"251004": [f"پرداخت به حساب شبا {SHEBA}"]}
+
+    ((root, _), _) = await make_super_admin_and_user(client)
+    batch, _preview = await _upload_and_preview(client, root, stub)
+    state = await _start_and_wait(client, root, batch["id"], "run")
+    assert state["job_state"] == "done"
+    detail = (await client.get(f"{PREFIX}/{batch['id']}", headers=root)).json()
+    lines = [l for l in detail["lines"] if l["level4_code"] == "251004"]
+    assert lines and all(l["moein_code"] == "111003" for l in lines)
+    assert all("tanhoh_moein" in l["flags"] for l in lines)
+    assert sum(Decimal(l["debit"]) for l in lines) == Decimal("465000000")  # the row amount, conserved

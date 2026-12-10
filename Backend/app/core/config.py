@@ -27,6 +27,9 @@ class Settings(BaseSettings):
     dp_query_timeout_seconds: int = 30
     # Moein for unmatched persons / persons with no credit-code balance (R6/R7).
     dp_default_unmatched_moein: str = "111904"
+    # Moein for petty-cash custodian accounts (تنخواه‌گردان): a matched person that appears in
+    # ai.petty_cash_balances is a tanhoh holder — their payment books on this moein, never 211/111904.
+    dp_tanhoh_moein: str = "111003"
     # Credit codes probed first; the one with a balance becomes the moein (R7).
     dp_moein_credit_codes: Annotated[list[str], NoDecode] = ["211238", "211001", "211002"]
     # LLM assists (person suggestions, sheba extraction) — names/strings only, never codes or amounts.

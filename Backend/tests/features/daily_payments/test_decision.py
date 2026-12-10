@@ -123,3 +123,31 @@ def test_split_sums_always_equal_amount():
         DEFAULT,
     )
     assert sum(a for _m, a in result.splits) == D("999999999999")
+
+
+# ---------------------------------------------------------------- tanhoh (petty-cash custodian)
+
+def test_tanhoh_holder_gets_fixed_moein_and_skips_settlement_flow():
+    """A matched petty-cash custodian books on 111003 regardless of any 211 balances."""
+    result = decide(
+        DecisionInput("200153", {"211238": Decimal("-2110000000")}, "661265", amount=Decimal("5000000"), is_tanhoh=True),
+        CREDIT,
+        DEFAULT,
+        tanhoh_moein="111003",
+    )
+    assert result.moein_code == "111003"
+    assert result.splits == [("111003", Decimal("5000000"))]
+    assert "tanhoh_moein" in result.flags and "moein_split" not in result.flags
+    assert result.trace["rule"] == "tanhoh_account_fixed_moein"
+    assert result.level4_code == "200153" and result.level5_code == "661265"
+
+
+def test_non_tanhoh_person_ignores_tanhoh_moein():
+    result = decide(
+        DecisionInput("251001", {"211238": Decimal("-2110000000")}, None, amount=Decimal("21100000000"), is_tanhoh=False),
+        CREDIT,
+        DEFAULT,
+        tanhoh_moein="111003",
+    )
+    assert result.moein_code == "211238"  # regular settlement flow unchanged
+    assert [m for m, _a in result.splits] == ["211238", "111904"]
