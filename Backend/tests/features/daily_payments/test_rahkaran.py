@@ -179,11 +179,12 @@ def test_containment_matches_glued_and_shortened_names():
     assert (outcome.level4_code, outcome.source, outcome.reason) == ("204597", "fuzzy", "containment")
 
 
-def test_short_containment_is_rejected():
-    # Too-short compact names must not containment-match everything.
+def test_two_token_subset_coverage_is_allowed():
+    # 2-token names CAN full-token-coverage-match (the dual-name tanhoh case) — containment stays
+    # rejected for short compacts, but the token-subset signal is what finds joint accounts.
     single = [rahkaran.DlCandidate("200153", ". مهدی رضا خانی-اصغر شمس الدینی")]
     outcome = rahkaran.match_person("رضا خانی", "رضا خانی", single, {})
-    assert outcome.level4_code is None  # «رضاخانی» compact is 7 chars → below MIN_COMPACT_LENGTH
+    assert (outcome.level4_code, outcome.source, outcome.reason) == ("200153", "fuzzy", "coverage")
 
 
 def test_shortlist_ranks_coverage_first():

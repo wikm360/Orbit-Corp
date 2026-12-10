@@ -643,3 +643,37 @@ async def test_unmapped_project_not_found_stays_empty(client, rahkaran_stub, mon
     detail = (await client.get(f"{PREFIX}/{batch['id']}", headers=root)).json()
     line = next(l for l in detail["lines"] if "تسهیلات" in l["description"])
     assert line["level5_code"] is None and "project_no_code" in line["flags"]
+
+
+@pytest.mark.asyncio
+async def test_joint_tanhoh_name_resolved_by_voucher_mentions(client, rahkaran_stub, monkeypatch):
+    """The exact real-world case: «غفاری-سعید» string-matches the unrelated «غفاری مسعود» (edit ≤ 2)
+    AND the true joint account «تنخواه-حسین غفاری-محمد سعید» (token coverage). Voucher-mention counts
+    (4026 vs 0) break the tie in favour of the joint account."""
+    async def candidates_ghoffari(self):
+        base = [c for c in _candidates() if c.dl_code != "251010"]
+        return base + [
+            rahkaran.DlCandidate("250419", "غفاری مسعود"),
+            rahkaran.DlCandidate("201967", "تنخواه-حسین غفاری-محمد سعید"),
+        ]
+
+    async def evidence(name_raw):
+        if "غفاری" in name_raw and "سعید" in name_norm_of(name_raw):
+            return [
+                (rahkaran.DlCandidate("250419", "غفاری مسعود"), 2),
+                (rahkaran.DlCandidate("201967", "تنخواه-حسین غفاری-محمد سعید"), 4026),
+            ]
+        return []
+
+    def name_norm_of(raw):
+        from app.core.text_normalization import norm_key
+        return norm_key(raw)
+
+    monkeypatch.setattr(rahkaran.RahkaranReader, "candidates", candidates_ghoffari)
+    monkeypatch.setattr(rahkaran, "evidence_search", evidence)
+    ((root, _), _) = await make_super_admin_and_user(client)
+    _batch, detail = await _upload_and_preview(client, root, rahkaran_stub)
+    row = next(r for r in detail["rows"] if r["raw_name"] == "غفاری-سعید")
+    # Both candidates pass string signals → ambiguous pool → voucher counts pick the joint account.
+    assert row["level4_code"] == "201967" and row["matched_name"] == "تنخواه-حسین غفاری-محمد سعید"
+    assert row["match_source"] == "evidence" and row["confirmed"] is False

@@ -33,6 +33,12 @@ from .models import JobState
 
 logger = logging.getLogger(__name__)
 
+# Voucher-mention dominance for ambiguous pools: a candidate with 10x (and ≥5) more name-mentioning
+# vouchers than the runner-up is THE payee (4026 vs 2 = the dual-name tanhoh case); close counts (3 vs 2,
+# the two real «حسن شجاعی» accounts) stay with the user.
+EVIDENCE_DOMINANCE_FACTOR = 10
+EVIDENCE_MIN_TOP_HITS = 5
+
 WARNING_DUPLICATE = "duplicate_upload"
 WARNING_TOTAL_MISMATCH = "total_mismatch"
 FLAG_FUZZY = "fuzzy_match"
@@ -471,6 +477,38 @@ class _JobRunner:
                     )
                 elif evidence_passing:
                     pool = evidence_passing
+                if not row.level4_code and pool:
+                    # Voucher-mention disambiguation (first tiebreaker): how many vouchers of each candidate
+                    # literally mention this name? A unique candidate with mentions wins — the joint dual-name
+                    # tanhoh case: «غفاری-سعید» matches two accounts by string signals, but only the true
+                    # «تنخواه-حسین غفاری-محمد سعید» has thousands of mentioning vouchers.
+                    ev_map = {c.dl_code: h for c, h in evidence}
+                    counted = [(c, ev_map.get(c.dl_code, h if h else 0)) for c, h in pool]
+                    mention_positive = sorted([(c, h) for c, h in counted if h > 0], key=lambda item: -item[1])
+                    dominant = (
+                        len(mention_positive) > 1
+                        and mention_positive[0][1] >= max(EVIDENCE_MIN_TOP_HITS, EVIDENCE_DOMINANCE_FACTOR * mention_positive[1][1])
+                    )
+                    if len(mention_positive) == 1 or dominant:
+                        candidate, hits = mention_positive[0]
+                        row.level4_code = candidate.dl_code
+                        row.matched_name = candidate.dl_title
+                        row.match_source = "evidence"
+                        row.confirmed = False
+                        flags = [f for f in flags if f != "person_unmatched"] or []
+                        flags.append("evidence_match")
+                        dominance_note = (
+                            f" (تسلط اسناد: {hits} در برابر {mention_positive[1][1]})"
+                            if dominant and len(mention_positive) > 1
+                            else ""
+                        )
+                        await self._emit(
+                            "info",
+                            f"ردیف {row.row_no} «{row.raw_name}»: بین {len(pool)} نامزد، «{candidate.dl_title}» ({candidate.dl_code}) با {hits} سندِ حاوی این نام انتخاب شد{dominance_note}؛ تأیید شما لازم است",
+                            {"row_no": row.row_no, "code": candidate.dl_code, "hits": hits},
+                        )
+                    elif len(mention_positive) > 1:
+                        pool = mention_positive  # narrowed for the project-activity tiebreaker below
                 if not row.level4_code and pool:
                     # Project-activity disambiguation: which candidate actually has vouchers on THIS row's
                     # project? Unique active candidate → auto (flagged); otherwise the counts go to the log.

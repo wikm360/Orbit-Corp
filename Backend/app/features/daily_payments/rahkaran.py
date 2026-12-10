@@ -353,10 +353,11 @@ def fuzzy_reason(name_norm: str, candidate: DlCandidate) -> str | None:
     if len(name_tokens) >= MIN_PREFIX_TOKENS and set(name_tokens) <= candidate.tokens:
         if _token_ratio(name_norm, candidate.title_norm) >= FUZZY_COVERAGE_RATIO:
             return "coverage"
-    if len(name_tokens) >= 3 and set(name_tokens) <= (candidate.tokens | candidate.bigrams):
-        # Bigram coverage: every input token matches a title token OR a join of two adjacent title
-        # tokens («رضاخانی-شمس الدینی» → «مهدی رضا خانی-اصغر شمس الدینی»), with no ratio guard —
-        # the descriptor words the candidate adds must not hide a full-token match.
+    if len(name_tokens) >= MIN_PREFIX_TOKENS and set(name_tokens) <= (candidate.tokens | candidate.bigrams):
+        # Full-token coverage (bigram-aware): every input token matches a title token OR a join of two
+        # adjacent title tokens, regardless of the ratio guard — the descriptor words the candidate adds
+        # («تنخواه حسین … محمد …», «… اصغر …») must not hide a joint/dual-name account. Real cases:
+        # «رضاخانی-شمس الدینی» → «مهدی رضا خانی-اصغر شمس الدینی»، «غفاری-سعید» → «تنخواه-حسین غفاری-محمد سعید».
         return "coverage"
     if len(name_tokens) >= MIN_PREFIX_TOKENS and len(name_compact) >= MIN_COMPACT_LENGTH:
         # Compact containment (the file's name glued/shortened vs the stored title):
@@ -381,15 +382,12 @@ def match_person(name_raw: str, name_norm: str, candidates: list[DlCandidate], a
         return MatchOutcome(ambiguous=[(c, "exact") for c in exact])
 
     passing = [(c, reason) for c in candidates if c.title_norm != name_norm and (reason := fuzzy_reason(name_norm, c)) is not None]
-    # Strong signals (ratio/edit — the originally confirmed thresholds) outrank the weaker title-shape
-    # signals; when a strong pass exists the weak ones are ignored instead of creating fake ambiguity
-    # (e.g. «غفاری سعید» also token-subset-matches a joint tanhoh account — the strong hit wins).
-    strong = [(c, reason) for c, reason in passing if reason in ("ratio", "edit")]
-    if strong:
-        passing = strong
     if len(passing) > 1:
-        # Confirmed principle (party_duplicates): no automatic multi-candidate matching — the pool is
-        # returned for project-activity disambiguation / the user's decision.
+        # Confirmed principle (party_duplicates): no automatic multi-candidate matching. ALL passing
+        # candidates — strong (ratio/edit) and title-shape (prefix/coverage/containment) alike — form the
+        # ambiguity pool: the job layer breaks the tie by voucher-mention counts / project activity, and
+        # otherwise the user decides with the full picture (an edit≤2 coincidence like «غفاری-سعید» →
+        # «غفاری مسعود» must not silently outrank the true joint account «تنخواه-حسین غفاری-محمد سعید»).
         return MatchOutcome(ambiguous=passing)
     if len(passing) == 1:  # rung 3: single candidate, hard threshold, flagged
         candidate, reason = passing[0]
