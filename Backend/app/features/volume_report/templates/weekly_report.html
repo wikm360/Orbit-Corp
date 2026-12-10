@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<title>{{ title }}</title>
+<style>
+  {% if font_regular %}
+  @font-face {
+    font-family: "Vazirmatn";
+    src: url("{{ font_regular }}") format("truetype");
+    font-weight: 400;
+    font-style: normal;
+  }
+  {% endif %}
+  {% if font_bold %}
+  @font-face {
+    font-family: "Vazirmatn";
+    src: url("{{ font_bold }}") format("truetype");
+    font-weight: 700;
+    font-style: normal;
+  }
+  {% endif %}
+
+  @page {
+    size: A4 landscape;
+    margin: 12mm 12mm 14mm 12mm;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Vazirmatn", Tahoma, sans-serif;
+    color: #0f172a;
+    background: #ffffff;
+    font-size: 9.5pt;
+    line-height: 1.5;
+  }
+
+  .header {
+    background: linear-gradient(135deg, #163b48 0%, #252850 100%);
+    color: #ffffff;
+    border-radius: 10px;
+    padding: 12px 18px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+  }
+  .header-title { font-size: 14pt; font-weight: 700; margin: 0; }
+  .header-sub { font-size: 9pt; opacity: 0.88; margin-top: 2px; }
+  .header-meta { text-align: left; font-size: 8.5pt; opacity: 0.92; }
+  .badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 8pt;
+    font-weight: 700;
+  }
+  .badge-light { background: rgba(255, 255, 255, 0.18); color: #ffffff; }
+
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .kpi {
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 8px 12px;
+    background: #f8fafc;
+  }
+  .kpi-label { font-size: 8pt; color: #475569; margin: 0; }
+  .kpi-value {
+    font-size: 14pt;
+    font-weight: 700;
+    margin: 2px 0 0 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .kpi-hint { font-size: 7.5pt; color: #64748b; margin: 2px 0 0 0; }
+
+  .dot {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    vertical-align: middle;
+  }
+  .dot-red { background: #dc2626; }
+  .dot-yellow { background: #d97706; }
+  .dot-green { background: #059669; }
+  .dot-none { background: #94a3b8; }
+
+  .chip {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 5px;
+    font-size: 7.5pt;
+    font-weight: 700;
+    border: 1px solid transparent;
+    white-space: nowrap;
+  }
+  .chip-red { background: #fee2e2; color: #991b1b; border-color: #fecaca; }
+  .chip-yellow { background: #fef3c7; color: #92400e; border-color: #fde68a; }
+  .chip-green { background: #d1fae5; color: #065f46; border-color: #a7f3d0; }
+  .chip-none { background: #f1f5f9; color: #64748b; border-color: #e2e8f0; }
+
+  .section-title {
+    font-size: 10.5pt;
+    font-weight: 700;
+    color: #1e293b;
+    margin: 10px 0 6px 0;
+    padding-bottom: 3px;
+    border-bottom: 2px solid #e2e8f0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .section-note { font-size: 7.5pt; font-weight: 400; color: #64748b; }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 8.5pt;
+    margin-bottom: 10px;
+  }
+  th {
+    background: #163b48;
+    color: #ffffff;
+    font-weight: 700;
+    padding: 5px 6px;
+    text-align: right;
+    border: 1px solid #163b48;
+  }
+  td {
+    padding: 4.5px 6px;
+    border: 1px solid #e2e8f0;
+    vertical-align: middle;
+  }
+  tbody tr:nth-child(even) { background: #f8fafc; }
+  tr.total-row td {
+    background: #fef9c3;
+    font-weight: 700;
+    border-top: 2px solid #94a3b8;
+  }
+  .num { text-align: left; direction: ltr; white-space: nowrap; }
+  .neg { color: #b91c1c; font-weight: 700; }
+  .pos { color: #047857; font-weight: 700; }
+  .muted { color: #64748b; font-size: 7.5pt; }
+
+  .two-col {
+    display: grid;
+    grid-template-columns: 1fr 1.35fr;
+    gap: 12px;
+    margin-top: 8px;
+  }
+  .box {
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 8px 10px;
+    background: #ffffff;
+  }
+  .box-title { font-size: 9pt; font-weight: 700; color: #1e293b; margin: 0 0 6px 0; }
+  .pill-row { display: flex; flex-wrap: wrap; gap: 5px; }
+  .pill {
+    border: 1px solid #cbd5e1;
+    background: #f8fafc;
+    border-radius: 999px;
+    padding: 2px 8px;
+    font-size: 8pt;
+  }
+
+  .company-banner {
+    border-right: 5px solid #252850;
+    background: #f8fafc;
+    border-radius: 6px;
+    padding: 7px 12px;
+    margin: 10px 0 8px 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .company-name { font-size: 11.5pt; font-weight: 700; margin: 0; }
+  .company-stats { display: flex; gap: 10px; align-items: center; font-size: 8.5pt; }
+
+  .color-swatch {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+    margin-left: 5px;
+    vertical-align: middle;
+  }
+
+  .note-list { margin: 4px 0 0 0; padding: 0; list-style: none; }
+  .note-list li {
+    padding: 3px 6px;
+    border: 1px solid #e2e8f0;
+    border-radius: 5px;
+    margin-bottom: 3px;
+    font-size: 8pt;
+    background: #ffffff;
+  }
+  .alert-bar {
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    color: #92400e;
+    border-radius: 6px;
+    padding: 4px 8px;
+    font-size: 8pt;
+    margin-bottom: 6px;
+  }
+
+  .page-break { page-break-before: always; }
+  .avoid-break { page-break-inside: avoid; }
+
+  .footer {
+    margin-top: 10px;
+    padding-top: 6px;
+    border-top: 1px solid #e2e8f0;
+    font-size: 7.5pt;
+    color: #64748b;
+    display: flex;
+    justify-content: space-between;
+  }
+</style>
+</head>
+<body>
+
+<!-- ==================== صفحه ۱: خلاصه‌ی یک‌صفحه‌ای مدیریت هلدینگ ==================== -->
+<div class="header">
+  <div>
+    <h1 class="header-title">گزارش هفتگی عملکرد هلدینگ — {{ report.title }}</h1>
+    <div class="header-sub">
+      دوره: {{ report.period_label }} (از {{ period_start_fa }} تا {{ period_end_fa }})
+      &nbsp;|&nbsp;
+      <span class="badge badge-light">{{ status_label }}</span>
+    </div>
+  </div>
+  <div class="header-meta">
+    <div>تاریخ تولید گزارش: <strong>{{ generated_at_fa }}</strong></div>
+    <div>آستانه‌های چراغ‌راهنما: قرمز &lt; {{ thresholds.spi_red_fa }} · زرد &lt; {{ thresholds.spi_yellow_fa }}</div>
+  </div>
+</div>
+
+<div class="kpi-grid">
+  <div class="kpi">
+    <p class="kpi-label">SPI هلدینگ (ΣEV ÷ ΣPV)</p>
+    <p class="kpi-value">
+      <span>{{ holding.spi_fa }}</span>
+      <span class="dot dot-{{ holding.spi_status or 'none' }}"></span>
+    </p>
+    <p class="kpi-hint">پیشرفت برنامه‌ای کل هلدینگ</p>
+  </div>
+  <div class="kpi">
+    <p class="kpi-label">CPI هلدینگ (Σev ÷ ΣAC)</p>
+    <p class="kpi-value">
+      <span>{{ holding.cpi_fa }}</span>
+      <span class="dot dot-{{ holding.cpi_status or 'none' }}"></span>
+    </p>
+    <p class="kpi-hint">بازده هزینه‌ی کل هلدینگ</p>
+  </div>
+  <div class="kpi">
+    <p class="kpi-label">حاشیه سود هلدینگ (EV − AC)</p>
+    <p class="kpi-value">
+      <span class="{% if holding.margin_state == 'red' %}neg{% elif holding.margin_state == 'green' %}pos{% endif %}">{{ holding.margin_fa }}</span>
+      <span class="dot dot-{{ holding.margin_state or 'none' }}"></span>
+    </p>
+    <p class="kpi-hint">میلیارد ریال (نبود داده ≠ صفر)</p>
+  </div>
+  <div class="kpi">
+    <p class="kpi-label">پروژه‌های قرمز (SPI یا CPI)</p>
+    <p class="kpi-value">
+      <span>{{ red_projects_fa }} از {{ total_projects_fa }}</span>
+    </p>
+    <p class="kpi-hint">{{ companies_count_fa }} شرکت · {{ files_count_fa }} فایل دریافتی</p>
+  </div>
+</div>
+
+<div class="section-title">
+  <span>خلاصه‌ی عملکرد شرکت‌ها و هلدینگ (EVM)</span>
+  <span class="section-note">مبالغ به میلیارد ریال · نبود داده با «—» نمایش داده شده است</span>
+</div>
+
+{% if companies %}
+<table>
+  <thead>
+    <tr>
+      <th>شرکت</th>
+      <th>پروژه‌ها</th>
+      <th>PV</th>
+      <th>EV</th>
+      <th>ev (خالص)</th>
+      <th>AC</th>
+      <th>حاشیه (EV−AC)</th>
+      <th>SPI</th>
+      <th>CPI</th>
+      <th>بایاس پیش‌بینی</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for c in companies %}
+    <tr>
+      <td><span class="color-swatch" style="background: {{ c.color }}"></span><strong>{{ c.company }}</strong></td>
+      <td class="num">{{ c.total.projects_fa }}</td>
+      <td class="num">{{ c.total.pv_fa }}</td>
+      <td class="num">{{ c.total.ev_fa }}</td>
+      <td class="num">{{ c.total.ev_net_fa }}</td>
+      <td class="num">{{ c.total.ac_fa }}</td>
+      <td class="num {% if c.total.margin_state == 'red' %}neg{% elif c.total.margin_state == 'green' %}pos{% endif %}">{{ c.total.margin_fa }}</td>
+      <td><span class="chip chip-{{ c.total.spi_status or 'none' }}">{{ c.total.spi_fa }}</span></td>
+      <td><span class="chip chip-{{ c.total.cpi_status or 'none' }}">{{ c.total.cpi_fa }}</span></td>
+      <td class="num">{{ c.accuracy.bias_fa }}</td>
+    </tr>
+    {% endfor %}
+    <tr class="total-row">
+      <td>جمع هلدینگ</td>
+      <td class="num">{{ holding.projects_fa }}</td>
+      <td class="num">{{ holding.pv_fa }}</td>
+      <td class="num">{{ holding.ev_fa }}</td>
+      <td class="num">{{ holding.ev_net_fa }}</td>
+      <td class="num">{{ holding.ac_fa }}</td>
+      <td class="num {% if holding.margin_state == 'red' %}neg{% elif holding.margin_state == 'green' %}pos{% endif %}">{{ holding.margin_fa }}</td>
+      <td><span class="chip chip-{{ holding.spi_status or 'none' }}">{{ holding.spi_fa }}</span></td>
+      <td><span class="chip chip-{{ holding.cpi_status or 'none' }}">{{ holding.cpi_fa }}</span></td>
+      <td class="num">—</td>
+    </tr>
+  </tbody>
+</table>
+{% else %}
+<div class="box muted">داده‌ی EVM برای این گزارش ثبت نشده است.</div>
+{% endif %}
+
+<div class="two-col">
+  <div class="box">
+    <p class="box-title">پارتوی علل تأخیر و توقف (یادداشت مدیران)</p>
+    {% if holding_causes.pareto %}
+    <div class="pill-row">
+      {% for item in holding_causes.pareto %}
+      <span class="pill">{{ item.category }}: <strong>{{ item.count_fa }}</strong></span>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="muted" style="margin:0;">یادداشت مدیریتی برای این هفته ثبت نشده است.</p>
+    {% endif %}
+  </div>
+
+  <div class="box">
+    <p class="box-title">شناسنامه‌ی نسخه‌ی داده (تاریخ و ساعت دریافت فایل‌ها)</p>
+    {% if files_snapshot %}
+    <table style="margin-bottom:0; font-size:7.8pt;">
+      <thead>
+        <tr>
+          <th>شرکت</th>
+          <th>فایل</th>
+          <th>زمان دریافت</th>
+          <th>هشدار</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for f in files_snapshot %}
+        <tr>
+          <td>{{ f.company }}</td>
+          <td>{{ f.filename }}</td>
+          <td class="num">{{ f.received_at_fa }}</td>
+          <td class="num">{{ f.warning_count_fa }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="muted" style="margin:0;">فایلی ثبت نشده است.</p>
+    {% endif %}
+  </div>
+</div>
+
+<!-- ==================== صفحات بعدی: گزارش هر شرکت با جدول پروژه‌ها ==================== -->
+{% if companies %}
+<div class="page-break"></div>
+<div class="section-title">
+  <span>گزارش تفصیلی شرکت‌ها و کارت امتیاز پروژه‌ها</span>
+  <span class="section-note">{{ report.period_label }} · مقادیر مالی به میلیارد ریال</span>
+</div>
+
+{% for c in companies %}
+<div class="avoid-break">
+  <div class="company-banner" style="border-right-color: {{ c.color }}">
+    <h2 class="company-name">{{ c.company }}</h2>
+    <div class="company-stats">
+      <span>SPI: <span class="chip chip-{{ c.total.spi_status or 'none' }}">{{ c.total.spi_fa }}</span></span>
+      <span>CPI: <span class="chip chip-{{ c.total.cpi_status or 'none' }}">{{ c.total.cpi_fa }}</span></span>
+      <span>حاشیه: <strong>{{ c.total.margin_fa }}</strong></span>
+      <span>بایاس پیش‌بینی: <strong>{{ c.accuracy.bias_fa }}</strong> (MAE: {{ c.accuracy.mae_fa }})</span>
+    </div>
+  </div>
+
+  {% if c.accuracy.streak_message %}
+  <div class="alert-bar">⚠ {{ c.accuracy.streak_message }}</div>
+  {% endif %}
+
+  <table>
+    <thead>
+      <tr>
+        <th>پروژه</th>
+        <th>PV</th>
+        <th>EV</th>
+        <th>ev</th>
+        <th>AC</th>
+        <th>حاشیه</th>
+        <th>SPI</th>
+        <th>CPI</th>
+        <th>چراغ‌ها</th>
+        <th>منبع PV</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for p in c.projects %}
+      <tr>
+        <td><strong>{{ p.project or "—" }}</strong></td>
+        <td class="num">{{ p.pv_fa }}</td>
+        <td class="num">{{ p.ev_fa }}</td>
+        <td class="num">{{ p.ev_net_fa }}</td>
+        <td class="num">{{ p.ac_fa }}</td>
+        <td class="num {% if p.margin_state == 'red' %}neg{% elif p.margin_state == 'green' %}pos{% endif %}">{{ p.margin_fa }}</td>
+        <td class="num">{{ p.spi_fa }}</td>
+        <td class="num">{{ p.cpi_fa }}</td>
+        <td>
+          <span class="chip chip-{{ p.spi_status or 'none' }}">پیشرفت</span>
+          <span class="chip chip-{{ p.cpi_status or 'none' }}">هزینه</span>
+          <span class="chip chip-{{ p.margin_state or 'none' }}">سود</span>
+        </td>
+        <td class="muted">{{ p.pv_source_label or "—" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  {% if c.causes.notes %}
+  <ul class="note-list">
+    {% for n in c.causes.notes %}
+    <li><span class="chip chip-none">{{ n.category }}</span> {{ n.text }}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</div>
+{% endfor %}
+{% endif %}
+
+<!-- ==================== خلاصه‌ی احجام عملیات هلدینگ ==================== -->
+{% if holding_volumes %}
+<div class="avoid-break">
+  <div class="section-title">
+    <span>خلاصه‌ی احجام عملیات هلدینگ</span>
+    <span class="section-note">جمع کل آیتم‌های تأییدشده و اندازه‌گیری‌شده‌ی دوره</span>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th>آیتم</th>
+        <th>مقدار</th>
+        <th>واحد</th>
+        <th>تعداد ردیف</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for v in holding_volumes %}
+      <tr>
+        <td><strong>{{ v.item }}</strong></td>
+        <td class="num">{{ v.qty_fa }}</td>
+        <td>{{ v.unit }}</td>
+        <td class="num">{{ v.n_lines_fa }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<div class="footer">
+  <span>تولید خودکار از موتور شاخص مرکزی Orbit · اعداد داشبورد، پرزنتیشن و این گزارش از یک منبع محاسبه می‌شوند.</span>
+  <span>هزینه‌ی شیت هفتگی جایگزین دفتر مالی راهکاران نیست؛ معنای EV در برخی شرکت‌ها درآمد هفتگی است.</span>
+</div>
+</body>
+</html>

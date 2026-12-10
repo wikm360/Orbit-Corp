@@ -1,9 +1,9 @@
 import { API_BASE_URL, ApiError, apiRequest, authorizedFetch, parseErrorMessage } from "@/shared/lib/apiClient";
 
 import type {
-  AnswerPayload, AnalyticsResponse, CatalogItem, InsightsResponse, Company, CompanyNarrative, ConfirmItem, Conversion, DecisionRow, ExpensesResponse, FileSelection, ItemRule, ItemRuleWrite, LexiconEntry, LineRow, Question,
+  AnswerPayload, AnalyticsResponse, CatalogItem, InsightsResponse, InsightThresholds, Company, CompanyNarrative, ConfirmItem, Conversion, DecisionRow, ExpensesResponse, FileSelection, ItemRule, ItemRuleWrite, LexiconEntry, LineRow, Question,
   ReportCreate, ReportDetail, ReportStatus, ReportSummary, ResultScope, ResultsResponse, PreviousActualsResponse, ReviewGroup, SelectedFile, SettingsItem,
-  SettingsItemWrite, Site, SiteConfirmItem, SiteKind, SitePreview, SourceInfo, ProgressResponse, GateCause, ActivityResponse, PlanVsActual, EvmResponse, PvEntry, PvMode,
+  SettingsItemWrite, Site, SiteConfirmItem, SiteKind, SitePreview, SourceInfo, ProgressResponse, GateCause, ActivityResponse, PlanVsActual, EvmResponse, PvEntry, PvMode, WeeklyPackStatus,
 } from "../types";
 
 const BASE = "/volume-reports";
@@ -64,6 +64,20 @@ export const volumeReportApi = {
   publish: (id: string) => send<ReportSummary>(`/${id}/publish`, "POST"),
   reopen: (id: string) => send<ReportSummary>(`/${id}/reopen`, "POST"),
 
+  weeklyPack: (id: string) => apiRequest<WeeklyPackStatus>(`${BASE}/${id}/weekly-pack`),
+  generateWeeklyPack: (id: string) => send<WeeklyPackStatus>(`/${id}/weekly-pack/generate`, "POST"),
+
+  async downloadWeeklyPack(id: string, format: "pdf" | "xlsx"): Promise<void> {
+    const response = await authorizedFetch(`${BASE}/${id}/weekly-pack/download${qs({ format })}`);
+    if (!response.ok) throw new ApiError(response.status, await parseErrorMessage(response));
+    const url = URL.createObjectURL(await response.blob());
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `weekly-report-${id.slice(0, 8)}.${format}`;
+    link.click();
+    URL.revokeObjectURL(url);
+  },
+
   async downloadExport(id: string, format: ExportFormat): Promise<void> {
     const response = await authorizedFetch(`${BASE}/${id}/export${qs({ format })}`);
     if (!response.ok) throw new ApiError(response.status, await parseErrorMessage(response));
@@ -77,10 +91,14 @@ export const volumeReportApi = {
 
   settings: {
     companies: () => apiRequest<Company[]>(`${BASE}/settings/companies`),
-    createCompany: (name: string) => send<Company>("/settings/companies", "POST", { name, aliases: [], is_active: true }),
+    createCompany: (name: string, visual?: { color?: string | null; logo_url?: string | null }) =>
+      send<Company>("/settings/companies", "POST", { name, aliases: [], is_active: true, ...visual }),
     updateCompany: (id: string, company: Omit<Company, "id">) => send<Company>(`/settings/companies/${id}`, "PUT", company),
     sites: (companyId?: string) => apiRequest<Site[]>(`${BASE}/settings/sites${qs({ company_id: companyId })}`),
-    updateSite: (id: string, patch: { kind?: SiteKind; kind_confirmed?: boolean; is_active?: boolean }) => send<Site>(`/settings/sites/${id}`, "PUT", patch),
+    updateSite: (id: string, patch: { kind?: SiteKind; kind_confirmed?: boolean; project_code?: string | null; is_active?: boolean }) =>
+      send<Site>(`/settings/sites/${id}`, "PUT", patch),
+    thresholds: () => apiRequest<InsightThresholds>(`${BASE}/settings/thresholds`),
+    updateThresholds: (patch: Partial<InsightThresholds>) => send<InsightThresholds>("/settings/thresholds", "PUT", patch),
     conversions: () => apiRequest<Conversion[]>(`${BASE}/settings/conversions`),
     saveConversion: (payload: { key: string; item_key?: string | null; site_id?: string | null; value: number; unit: string; note?: string | null }) =>
       send<Conversion>("/settings/conversions", "PUT", payload),

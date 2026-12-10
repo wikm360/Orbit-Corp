@@ -290,6 +290,8 @@ async def _agent_and_finish(db: AsyncSession, report: Report, lexicon) -> None:
     await activity.log_activity(db, report.id, "done", f"پردازش پایان یافت: {outcome}" + (f" — {open_q} سؤال باز" if open_q else ""), kind="success",
                                 detail={"status": report.status.value, "open_questions": open_q or 0}, commit=False)
     await db.commit()
+    if report.status == ReportStatus.READY:
+        service._enqueue_weekly_pack(report.id, "auto")
 
 
 async def _continue(db: AsyncSession, report: Report) -> None:

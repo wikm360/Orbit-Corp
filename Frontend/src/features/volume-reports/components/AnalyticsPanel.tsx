@@ -77,6 +77,10 @@ export function AnalyticsPanel({ reportId, refreshKey }: { reportId: string; ref
   const [expenses, setExpenses] = useState<ExpensesResponse | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [loading, setLoading] = useState(true);
+  // Explicit expansion controls (audit A8): nothing is silently truncated without a total count and toggle.
+  const [showAllAchievement, setShowAllAchievement] = useState(false);
+  const [showAllPrices, setShowAllPrices] = useState(false);
+  const [expandedSheets, setExpandedSheets] = useState<Record<string, boolean>>({});
   const load = useCallback(async () => {
     setLoading(true); setError(null);
     try {
@@ -115,14 +119,17 @@ export function AnalyticsPanel({ reportId, refreshKey }: { reportId: string; ref
     <Card title="برنامه در برابر مقدار واقعی" actions={<span className="text-[11px] text-slate-500">{toFa(attention.length)} علامت داده‌ای</span>}>
       {!data.achievement.length ? <EmptyState title="داده‌ی برنامه/واقعی برای این گزارش نداریم" /> : <div className="overflow-x-auto"><table className="w-full min-w-[720px] text-xs">
         <thead className="bg-slate-50 text-slate-600"><tr>{["شرکت / کارگاه", "آیتم", "برنامه", "واقعی", "تحقق", "وضعیت"].map((label) => <th key={label} className="px-3 py-2 text-start font-medium">{label}</th>)}</tr></thead>
-        <tbody>{data.achievement.slice(0, 80).map((row, index) => <tr key={`${row.company}-${row.site}-${row.item}-${index}`} className="border-t border-slate-100">
+        <tbody>{(showAllAchievement ? data.achievement : data.achievement.slice(0, 80)).map((row, index) => <tr key={`${row.company}-${row.site}-${row.item}-${index}`} className="border-t border-slate-100">
           <td className="px-3 py-2">{row.company} · {row.site}</td><td className="px-3 py-2">{row.item}</td>
           <td className="px-3 py-2">{formatQuantity(row.planned, 2)} {row.unit}</td><td className="px-3 py-2">{formatQuantity(row.actual, 2)} {row.unit}</td>
           <td className="px-3 py-2">{row.ach_pct === null ? "—" : `${toFa(row.ach_pct.toLocaleString("en-US", { maximumFractionDigits: 1 }))}٪`}
             {row.ach_pct !== null && <div className="mt-1 h-1.5 w-24 rounded-full bg-slate-100"><div className={`h-full rounded-full ${ratioTone(row.ach_pct)}`} style={{ width: `${Math.min(row.ach_pct, 100)}%` }} /></div>}
           </td><td className="px-3 py-2"><div className="flex flex-wrap gap-1">{row.stale_plan && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-amber-800">برنامه بدون تغییر</span>}{row.missing_actual && <span className="rounded-full bg-rose-100 px-2 py-0.5 text-rose-800">بدون مقدار واقعی</span>}{!row.stale_plan && !row.missing_actual && <span className="text-slate-400">—</span>}</div></td>
         </tr>)}</tbody>
-      </table>{data.achievement.length > 80 && <p className="p-2 text-center text-[11px] text-slate-500">نمایش ۸۰ ردیف نخست از {toFa(data.achievement.length)} ردیف.</p>}</div>}
+      </table>{data.achievement.length > 80 && <div className="flex items-center justify-center gap-3 p-2 text-[11px] text-slate-500">
+        <span>نمایش {toFa(showAllAchievement ? data.achievement.length : 80)} از {toFa(data.achievement.length)} ردیف</span>
+        <button type="button" onClick={() => setShowAllAchievement((v) => !v)} className="font-medium text-teal-700 hover:underline">{showAllAchievement ? "نمایش کمتر" : "نمایش همه"}</button>
+      </div>}</div>}
       <p className="mt-2 text-[10px] text-slate-400">تحقق بالاتر از ۱۰۰٪ به‌تنهایی نشانه‌ی عملکرد بهتر نیست؛ برنامه‌ی کپی‌شده یا تفاوت در ثبت هفتگی می‌تواند آن را بزرگ‌نمایی کند.</p>
     </Card>
     <EvmTrend series={data.evm_series} />
@@ -144,26 +151,41 @@ export function AnalyticsPanel({ reportId, refreshKey }: { reportId: string; ref
       </Card>
     </div>
     {expenses?.sheets.length ? <Card title="منبع ریزهزینه‌ها">
-      <div className="space-y-3">{expenses.sheets.map((sheet, index) => <details key={`${sheet.sheet_name}-${index}`} className="rounded-xl border border-slate-100 p-3">
-        <summary className="cursor-pointer text-xs font-medium text-slate-800">{sheet.company} · {sheet.site ?? sheet.sheet_name} <span className="font-normal text-slate-500">— {sheet.filename} / {sheet.sheet_name}</span></summary>
-        <div className="mt-3 grid gap-3 md:grid-cols-2">
-          <div><p className="mb-1 text-[11px] font-medium text-slate-600">ماشین‌آلات ({toFa(sheet.machines.length)})</p><ul className="space-y-1 text-[11px] text-slate-600">{sheet.machines.slice(0, 20).map((machine, i) => <li key={`${machine.code}-${i}`} className="flex justify-between gap-2"><span>ردیف {toFa(machine.row_no)} · {machine.name ?? machine.code ?? "ماشین بدون نام"} · {machine.description ?? ""}</span><span>{machine.hours === null ? "—" : `${toFa(machine.hours)} ساعت`} · {formatBillionRial(machine.cost === null ? null : String(machine.cost))}</span></li>)}</ul></div>
-          <div><p className="mb-1 text-[11px] font-medium text-slate-600">نیروی انسانی و اقلام هزینه</p><p className="text-[11px] text-slate-600">نفرات: {sheet.labor?.headcount == null ? "—" : toFa(sheet.labor.headcount)} · هزینه: {formatBillionRial(sheet.labor?.cost == null ? null : String(sheet.labor.cost))} میلیارد ریال</p>
-            <ul className="mt-1 space-y-1 text-[11px] text-slate-600">{sheet.items.slice(0, 20).map((item, i) => <li key={`${item.name}-${i}`} className="flex justify-between gap-2"><span>ردیف {toFa(item.row_no)} · {item.name}</span><span>{formatBillionRial(item.cost === null ? null : String(item.cost))}</span></li>)}</ul></div>
-        </div>
-      </details>)}</div>
+      <div className="space-y-3">{expenses.sheets.map((sheet, index) => {
+        const sheetKey = `${sheet.filename}-${sheet.sheet_name}-${index}`;
+        const expanded = !!expandedSheets[sheetKey];
+        const machinesToShow = expanded ? sheet.machines : sheet.machines.slice(0, 20);
+        const itemsToShow = expanded ? sheet.items : sheet.items.slice(0, 20);
+        const hasMore = sheet.machines.length > 20 || sheet.items.length > 20;
+        return <details key={sheetKey} className="rounded-xl border border-slate-100 p-3">
+          <summary className="cursor-pointer text-xs font-medium text-slate-800">
+            {sheet.company} · {sheet.site ?? sheet.sheet_name}
+            {!sheet.site && sheet.raw_site_name && <span className="ms-1.5 rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-normal text-amber-800">عنوان خام: {sheet.raw_site_name} (بدون تطبیق کارگاه)</span>}
+            <span className="font-normal text-slate-500"> — {sheet.filename} / {sheet.sheet_name}</span>
+          </summary>
+          <div className="mt-3 grid gap-3 md:grid-cols-2">
+            <div><p className="mb-1 text-[11px] font-medium text-slate-600">ماشین‌آلات ({toFa(machinesToShow.length)} از {toFa(sheet.machines.length)})</p><ul className="space-y-1 text-[11px] text-slate-600">{machinesToShow.map((machine, i) => <li key={`${machine.code}-${i}`} className="flex justify-between gap-2"><span>ردیف {toFa(machine.row_no)} · {machine.name ?? machine.code ?? "ماشین بدون نام"} · {machine.description ?? ""}</span><span>{machine.hours === null ? "—" : `${toFa(machine.hours)} ساعت`} · {formatBillionRial(machine.cost === null ? null : String(machine.cost))}</span></li>)}</ul></div>
+            <div><p className="mb-1 text-[11px] font-medium text-slate-600">نیروی انسانی و اقلام هزینه ({toFa(itemsToShow.length)} از {toFa(sheet.items.length)})</p><p className="text-[11px] text-slate-600">نفرات: {sheet.labor?.headcount == null ? "—" : toFa(sheet.labor.headcount)} · هزینه: {formatBillionRial(sheet.labor?.cost == null ? null : String(sheet.labor.cost))} میلیارد ریال</p>
+              <ul className="mt-1 space-y-1 text-[11px] text-slate-600">{itemsToShow.map((item, i) => <li key={`${item.name}-${i}`} className="flex justify-between gap-2"><span>ردیف {toFa(item.row_no)} · {item.name}</span><span>{formatBillionRial(item.cost === null ? null : String(item.cost))}</span></li>)}</ul></div>
+          </div>
+          {hasMore && <div className="mt-2 text-center"><button type="button" onClick={() => setExpandedSheets((prev) => ({ ...prev, [sheetKey]: !expanded }))} className="text-[11px] font-medium text-teal-700 hover:underline">{expanded ? "نمایش کمتر (۲۰ ردیف اول)" : `نمایش همه‌ی ردیف‌ها (${toFa(sheet.machines.length)} ماشین · ${toFa(sheet.items.length)} قلم)`}</button></div>}
+        </details>;
+      })}</div>
     </Card> : null}
     {expenses?.line_prices?.length ? <Card title="قیمت واحد و ارزش ردیف‌های صورت‌وضعیت">
       <p className="mb-3 text-[11px] text-slate-500">قیمت‌ها از شیت‌های درآمدی قابل‌خواندن آمده‌اند و جدا از کمیت عملیاتی نگهداری می‌شوند.</p>
       <div className="overflow-x-auto rounded-xl border border-slate-100"><table className="w-full min-w-[900px] text-xs">
         <thead className="bg-slate-50 text-slate-600"><tr>{["منبع", "شرح", "مقدار", "قیمت واحد (ریال)", "مبلغ پایه (میلیارد ریال)", "با ضرایب (میلیارد ریال)"].map((label) => <th key={label} className="px-3 py-2 text-start font-medium">{label}</th>)}</tr></thead>
-        <tbody>{expenses.line_prices.slice(0, 200).map((row, index) => <tr key={`${row.filename}-${row.sheet_name}-${row.row_no}-${index}`} className="border-t border-slate-100">
+        <tbody>{(showAllPrices ? expenses.line_prices : expenses.line_prices.slice(0, 200)).map((row, index) => <tr key={`${row.filename}-${row.sheet_name}-${row.row_no}-${index}`} className="border-t border-slate-100">
           <td className="px-3 py-2">{row.company} · {row.sheet_name} · ردیف {toFa(row.row_no)}{row.kind === "lump" ? " · مقطوع" : ""}</td>
           <td className="px-3 py-2">{row.description ?? "—"}</td><td className="px-3 py-2">{row.quantity === null ? "—" : `${formatQuantity(row.quantity, 2)} ${row.unit ?? ""}`}</td>
           <td className="px-3 py-2">{formatQuantity(row.unit_price, 2)}</td><td className="px-3 py-2">{formatBillionRial(row.base_total)}</td><td className="px-3 py-2">{formatBillionRial(row.adjusted_total)}</td>
         </tr>)}</tbody>
       </table></div>
-      {expenses.line_prices.length > 200 && <p className="mt-2 text-center text-[11px] text-slate-500">نمایش ۲۰۰ ردیف نخست از {toFa(expenses.line_prices.length)} ردیف.</p>}
+      {expenses.line_prices.length > 200 && <div className="mt-2 flex items-center justify-center gap-3 text-[11px] text-slate-500">
+        <span>نمایش {toFa(showAllPrices ? expenses.line_prices.length : 200)} از {toFa(expenses.line_prices.length)} ردیف</span>
+        <button type="button" onClick={() => setShowAllPrices((v) => !v)} className="font-medium text-teal-700 hover:underline">{showAllPrices ? "نمایش کمتر" : "نمایش همه"}</button>
+      </div>}
     </Card> : null}
   </div>;
 }

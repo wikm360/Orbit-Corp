@@ -12,6 +12,7 @@ import type {
   ImportReport,
   Page,
   Statement,
+  StatementGroupPage,
   StatementInput,
   StatementType,
 } from "../types";
@@ -27,11 +28,16 @@ export interface ContractFilters {
   offset?: number;
 }
 
+export type StatementOrderField = "created_at" | "statement_no" | "amount";
+export type OrderDirection = "asc" | "desc";
+
 export interface StatementFilters {
   contract_id?: string;
   type?: StatementType;
   is_final?: boolean;
   q?: string;
+  order_by?: StatementOrderField;
+  order?: OrderDirection;
   limit?: number;
   offset?: number;
 }
@@ -72,8 +78,13 @@ export const technicalOfficeApi = {
   // ------------------------------------------------------------ statements
   listStatements: (filters: StatementFilters = {}) =>
     apiRequest<Page<Statement>>(`/technical-office/statements${query({ ...filters })}`),
-  listContractStatements: (contractId: string) =>
-    apiRequest<Statement[]>(`/technical-office/contracts/${contractId}/statements`),
+  /** Grouped view: contract rows with nested statements + whole-filtered-set summary. */
+  listStatementsGrouped: (filters: StatementFilters = {}) =>
+    apiRequest<StatementGroupPage>(`/technical-office/statements/grouped${query({ ...filters })}`),
+  listContractStatements: (
+    contractId: string,
+    filters: Omit<StatementFilters, "contract_id" | "limit" | "offset"> = {},
+  ) => apiRequest<Statement[]>(`/technical-office/contracts/${contractId}/statements${query({ ...filters })}`),
   createStatement: (contractId: string, input: StatementInput) =>
     apiRequest<Statement>(`/technical-office/contracts/${contractId}/statements`, { method: "POST", body: input }),
   updateStatement: (id: string, input: Partial<StatementInput>) =>

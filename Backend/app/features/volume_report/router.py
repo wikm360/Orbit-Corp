@@ -18,9 +18,11 @@ from app.features.volume_report.schemas import (
     ThresholdsUpdate,
 )
 from app.features.volume_report.extraction.normalize import normalize_text
+from app.features.volume_report.analytics_suite.router import suite_router
 from app.features.volume_report.seed import bump_catalog_version, ensure_seeded
 
 router = APIRouter(prefix="/volume-reports", tags=["volume-reports"])
+router.include_router(suite_router)
 
 _XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -91,10 +93,17 @@ async def update_lexicon(token: str, payload: LexiconWrite, context: UserContext
     return await service.upsert_lexicon(db, payload, token)
 
 
+def _company_read(c: Company) -> dict:
+    return {
+        "id": c.id, "name": c.name, "aliases": c.aliases,
+        "color": c.color, "logo_url": c.logo_url, "is_active": c.is_active,
+    }
+
+
 @router.get("/settings/companies")
 async def list_companies(context: UserContext = Depends(get_current_user_context), db: AsyncSession = Depends(get_db)):
     rows = (await db.execute(select(Company).order_by(Company.name))).scalars()
-    return [{"id": c.id, "name": c.name, "aliases": c.aliases, "is_active": c.is_active} for c in rows]
+    return [_company_read(c) for c in rows]
 
 
 @router.post("/settings/companies", status_code=201)
@@ -105,7 +114,7 @@ async def create_company(payload: CompanyWrite, context: UserContext = Depends(g
     company = Company(**payload.model_dump())
     db.add(company)
     await db.commit()
-    return {"id": company.id, "name": company.name, "aliases": company.aliases, "is_active": company.is_active}
+    return _company_read(company)
 
 
 @router.put("/settings/companies/{company_id}")
@@ -114,9 +123,14 @@ async def update_company(company_id: uuid.UUID, payload: CompanyWrite, context: 
     company = await db.get(Company, company_id)
     if company is None:
         raise NotFoundError("Company not found")
+    data = payload.model_dump(exclude_unset=True)
     company.name, company.aliases, company.is_active = payload.name, payload.aliases, payload.is_active
+    if "color" in data:
+        company.color = data["color"]
+    if "logo_url" in data:
+        company.logo_url = data["logo_url"]
     await db.commit()
-    return {"id": company.id, "name": company.name, "aliases": company.aliases, "is_active": company.is_active}
+    return _company_read(company)
 
 
 def _site_read(s: Site) -> dict:
@@ -548,3 +562,34 @@ async def export_report(format: str = Query("xlsx", pattern="^(xlsx|csv)$"), rep
         media = _XLSX
     return Response(content=body, media_type=media, headers={
         "Content-Disposition": f'attachment; filename="volume-report-{str(report.id)[:8]}.{format}"', "Cache-Control": "no-store"})
+
+
+@router.get("/{report_id}/weekly-pack")
+async def weekly_pack_status(report: Report = Depends(get_report_for_member), db: AsyncSession = Depends(get_db)):
+    """Status of the auto-generated weekly executive pack (PDF + summary XLSX) and the source-file receipt log."""
+    from app.features.volume_report import weekly_pack
+
+    return await weekly_pack.get_pack_status(db, report)
+
+
+@router.post("/{report_id}/weekly-pack/generate")
+async def generate_weekly_pack(report: Report = Depends(get_report_for_member), db: AsyncSession = Depends(get_db)):
+    """Generates or refreshes the Persian executive PDF and multi-sheet summary XLSX on demand."""
+    from app.features.volume_report import weekly_pack
+
+    return await weekly_pack.generate_weekly_pack(db, report, trigger="manual", include_pdf=True)
+
+
+@router.get("/{report_id}/weekly-pack/download")
+async def download_weekly_pack(
+    format: str = Query("pdf", pattern="^(pdf|xlsx)$"),
+    report: Report = Depends(get_report_for_member),
+    db: AsyncSession = Depends(get_db),
+):
+    """Downloads the weekly executive PDF or multi-sheet XLSX, generating/refreshing automatically if absent or stale."""
+    from app.features.volume_report import weekly_pack
+
+    body, media, filename = await weekly_pack.ensure_pack_file(db, report, format)
+    return Response(content=body, media_type=media, headers={
+        "Content-Disposition": f'attachment; filename="{filename}"', "Cache-Control": "no-store",
+    })

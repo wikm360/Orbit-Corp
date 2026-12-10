@@ -7,13 +7,14 @@ import {
   SUMMARY_CANVAS_H,
   SUMMARY_CANVAS_W,
   computeOverviewRadarLayout,
+  countOverviewMotherProjects,
   getCompanyColor,
   isExcludedFromOverviewRing,
   matchCompanyLogo,
-} from "@/features/volume-reports/lib/presentation";
+} from "../lib/presentation";
 
-export function CompanyMark({ name, size }: { name: string; size: number }) {
-  const logo = matchCompanyLogo(name);
+export function CompanyMark({ name, size, logoUrl }: { name: string; size: number; logoUrl?: string | null }) {
+  const logo = matchCompanyLogo(name, logoUrl);
   if (logo) {
     // Plain <img>: next/image can defer or skip loading in print, which left the logos blank in the PDF.
     return (
@@ -42,6 +43,8 @@ export interface HoldingCompanyOverviewItem {
   id: string;
   name: string;
   projectCount: number;
+  color?: string | null;
+  logoUrl?: string | null;
 }
 
 const RADAR_H = SUMMARY_CANVAS_H - 5;
@@ -54,25 +57,35 @@ const RADAR_H = SUMMARY_CANVAS_H - 5;
 export function HoldingRadialOverview({
   companies,
   totalProjects,
+  motherProjectCount,
 }: {
   companies: HoldingCompanyOverviewItem[];
   totalProjects?: number;
+  motherProjectCount?: number;
 }) {
+  const logoById = useMemo(
+    () => new Map(companies.map((c) => [c.id, c.logoUrl ?? null])),
+    [companies],
+  );
   const layout = useMemo(() => {
     const inputs = companies
       .filter((company) => !isExcludedFromOverviewRing(company.name))
       .map((company, idx) => ({
         id: company.id,
         name: company.name,
-        color: getCompanyColor(company.name, idx),
+        color: getCompanyColor(company.name, idx, company.color),
         projectCount: company.projectCount,
         sublabel: company.projectCount > 0 ? `${toFa(company.projectCount)} پروژه` : "عضو هلدینگ",
       }));
     return computeOverviewRadarLayout(inputs, SUMMARY_CANVAS_W, RADAR_H);
   }, [companies]);
 
+  const resolvedMotherProjectCount =
+    motherProjectCount ?? countOverviewMotherProjects(companies);
+
   const resolvedProjectTotal =
-    totalProjects ?? layout.nodes.reduce((sum, node) => sum + node.projectCount, 0);
+    totalProjects ??
+    resolvedMotherProjectCount + layout.nodes.reduce((sum, node) => sum + node.projectCount, 0);
 
   return (
     <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden" dir="ltr">
@@ -153,7 +166,7 @@ export function HoldingRadialOverview({
           >
             <div className="h-1.5 w-full" style={{ backgroundColor: node.color }} />
             <div className="flex flex-col items-center px-3 py-2.5 text-center">
-              <CompanyMark name={node.name} size={node.logoSizePx} />
+              <CompanyMark name={node.name} size={node.logoSizePx} logoUrl={logoById.get(node.id)} />
               <p
                 dir="rtl"
                 className="mt-1.5 w-full font-black leading-[1.25] text-[#252850]"
@@ -196,8 +209,14 @@ export function HoldingRadialOverview({
             <h3 className="mt-1 text-[18px] font-black leading-tight text-[#252850]">
               شرکت محور گستر نصر
             </h3>
-            <span className="mt-0.5 text-[12px] font-semibold text-slate-500">
-              هلدینگ تخصصی عمرانی
+            <span
+              className={`mt-1.5 inline-block rounded-full border px-3.5 py-0.5 text-[13px] font-bold tabular-nums ${
+                resolvedMotherProjectCount > 0
+                  ? "border-[#fed836]/70 bg-[#fed836]/25 text-[#252850]"
+                  : "border-slate-200 bg-slate-100 text-slate-600"
+              }`}
+            >
+              {`${toFa(resolvedMotherProjectCount)} پروژه`}
             </span>
           </div>
         </div>

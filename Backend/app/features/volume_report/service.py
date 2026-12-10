@@ -27,7 +27,7 @@ from app.features.volume_report.extraction.period_range import find_period_range
 from app.features.volume_report.models import (
     Classification, ClassificationSource, Company, Conversion, Decision, EvmRow, ExpenseRow, FileStatus, EvmExclusion, IncomeTotal, ItemRule, LinePrice, PvPlanRow, PvOverride, RawSheet, DecisionSource, Disposition, Effect,
     Dimension, ExcludeReason, Item, Line, LexiconKind, LineResult, Question, QuestionStatus, Report, ReportFile, ReportStatus, Result,
-    ResultScope, Role, Setting, Site, SiteKind, Snapshot, LexiconEntry,
+    ResultScope, Role, Setting, Site, SiteKind, Snapshot, WeeklyPack, LexiconEntry,
 )
 from app.features.volume_report.schemas import ConfirmItem, FileSelection, ReportCreate
 from app.features.volume_report.seed import bump_catalog_version, current_catalog_version, ensure_seeded
@@ -328,6 +328,12 @@ def _enqueue(report_id: uuid.UUID, mode: str = "full", user_id: uuid.UUID | None
 
     queue = Queue(settings.vr_queue_name, connection=Redis.from_url(settings.redis_url))  # lazy: never at import time
     queue.enqueue("app.features.volume_report.pipeline.run_report_sync", report_id, mode, user_id, job_timeout=settings.vr_job_timeout_seconds)
+
+
+def _enqueue_weekly_pack(report_id: uuid.UUID, trigger: str = "auto") -> None:
+    from app.features.volume_report import weekly_pack
+
+    weekly_pack.enqueue_weekly_pack(report_id, trigger)
 
 
 async def request_run(db: AsyncSession, report: Report, mode: str = "full", user_id: uuid.UUID | None = None) -> Report:
@@ -1200,7 +1206,7 @@ async def get_evm(db: AsyncSession, report: Report) -> dict:
     (a forecast file of this report whose title names this period, else the previous report's forecast), the monthly PV plan
     (its share by days), else what the file itself prints. No forecast EVM is reported: forecasts only supply PV."""
     rows = (await db.execute(
-        select(EvmRow, ReportFile, Company.name)
+        select(EvmRow, ReportFile, Company)
         .join(ReportFile, ReportFile.id == EvmRow.report_file_id).join(Company, Company.id == ReportFile.company_id)
         .where(ReportFile.report_id == report.id).order_by(Company.name, ReportFile.created_at, EvmRow.sheet_name, EvmRow.row_no)
     )).all()
@@ -1305,14 +1311,18 @@ async def get_evm(db: AsyncSession, report: Report) -> dict:
             figures = lambda r: sum(v is not None for v in (r.pv, r.ev, r.ev_net, r.ac))  # noqa: E731
             if key not in best or figures(row) > figures(best[key]):
                 best[key] = row
-    for row, f, company_name in rows:
+    for row, f, company_obj in rows:
         if row.basis != "actual":
             continue
         if not row.is_total and row.project_name and (f.company_id, normalize_text(row.project_name)) in excluded:
             continue  # removed from this report by the user
         if not row.is_total and row.project_name and best[(f.company_id, normalize_text(row.project_name))] is not row:
             continue
-        company = companies.setdefault(f.company_id, {"company_id": f.company_id, "company": company_name, "projects": [], "_rows": [], "_reported": []})
+        company = companies.setdefault(f.company_id, {
+            "company_id": f.company_id, "company": company_obj.name,
+            "color": company_obj.color, "logo_url": company_obj.logo_url,
+            "projects": [], "_rows": [], "_reported": [],
+        })
         if row.is_total:
             company["_reported"].append(row)
             continue
@@ -1508,6 +1518,7 @@ async def publish(db: AsyncSession, context: UserContext, report: Report) -> Rep
     report.published_at, report.published_by = datetime.now(timezone.utc), context.id
     await db.commit()
     await db.refresh(report)
+    _enqueue_weekly_pack(report.id, "auto")
     return report
 
 
@@ -1902,6 +1913,9 @@ async def get_insights(db: AsyncSession, context: UserContext, project_id: uuid.
 
     await check_project_access(db, context, project_id)
     thresholds = await get_thresholds(db)
+    # Match _attach_company_ev_history / PortfolioAnalyticsScreen: prefer a READY/PUBLISHED report, and fall back to
+    # the newest processed report (needs_review / awaiting_user) so real weekly reports still show up before publish.
+    processed = (ReportStatus.PUBLISHED, ReportStatus.READY, ReportStatus.NEEDS_REVIEW, ReportStatus.AWAITING_USER)
     report = (await db.execute(
         select(Report).where(
             Report.project_id == project_id,
@@ -1909,7 +1923,14 @@ async def get_insights(db: AsyncSession, context: UserContext, project_id: uuid.
         ).order_by(Report.period_start.desc(), Report.version.desc(), Report.created_at.desc())
     )).scalars().first()
     if report is None:
-        raise NotFoundError("No stable weekly report for this project yet")
+        report = (await db.execute(
+            select(Report).where(
+                Report.project_id == project_id,
+                Report.status.in_(processed),
+            ).order_by(Report.period_start.desc(), Report.version.desc(), Report.created_at.desc())
+        )).scalars().first()
+    if report is None:
+        raise NotFoundError("No processed weekly report for this project yet")
 
     evm = metrics.decorate_evm(await get_evm(db, report), thresholds)
 
@@ -1920,7 +1941,7 @@ async def get_insights(db: AsyncSession, context: UserContext, project_id: uuid.
         .join(Company, Company.id == ReportFile.company_id)
         .where(
             Report.project_id == project_id,
-            Report.status.in_((ReportStatus.READY, ReportStatus.PUBLISHED)),
+            Report.status.in_(processed),
             EvmRow.is_total.is_(False),
             EvmRow.project_name.is_not(None),
         )
@@ -2009,6 +2030,8 @@ async def get_insights(db: AsyncSession, context: UserContext, project_id: uuid.
         companies_out.append({
             "company_id": company["company_id"],
             "company": company["company"],
+            "color": company.get("color"),
+            "logo_url": company.get("logo_url"),
             "total": company["total"],
             "projects": company["projects"],
             "forecast_accuracy": accuracy_by_company.get(company_id) or metrics.forecast_accuracy([]),

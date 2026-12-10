@@ -1,3 +1,4 @@
+import re
 import uuid
 from decimal import Decimal
 from datetime import date, datetime
@@ -6,6 +7,8 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.features.volume_report.models import ExcludeReason, PeriodType, ReportStatus, SiteKind
+
+_HEX_COLOR_RE = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
 
 
 class ReportCreate(BaseModel):
@@ -106,7 +109,33 @@ class ConfirmRequest(BaseModel):
 class CompanyWrite(BaseModel):
     name: str = Field(min_length=1, max_length=255)
     aliases: list[str] = []
+    color: str | None = Field(default=None, max_length=20)
+    logo_url: str | None = Field(default=None, max_length=500)
     is_active: bool = True
+
+    @field_validator("color")
+    @classmethod
+    def _validate_color(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned:
+            return None
+        if not _HEX_COLOR_RE.match(cleaned):
+            raise ValueError("Color must be a valid hex code like #d97706")
+        return cleaned.lower()
+
+    @field_validator("logo_url")
+    @classmethod
+    def _validate_logo_url(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned:
+            return None
+        if ".." in cleaned or not (cleaned.startswith("/") or cleaned.startswith("https://") or cleaned.startswith("http://")):
+            raise ValueError("Logo URL must be a safe root-relative path or http(s) URL")
+        return cleaned
 
 
 class SiteUpdate(BaseModel):

@@ -39,6 +39,14 @@ export const WARNING_LABELS: Record<string, string> = {
   period_label_mismatch: "ماه عنوان شیت با دوره‌ی واردشده نمی‌خواند", unit_missing: "ردیف بدون واحد", cached_values_missing: "مقدار فرمول‌ها ذخیره نشده است",
   unreadable_pdf_font: "متن این PDF قابل‌خواندن نیست (فونت خراب). فایل Excel همین گزارش را بدهید یا PDF را دوباره از Excel بسازید",
   budget_template_pv_spi_skipped: "قالب بودجه‌ی سالانه: فقط EV، ev، AC و CPI خوانده شد (PV و SPI در این قالب معتبر نیست)",
+  excel_formula_error: "خطای فرمول در شیت اکسل پیدا شد",
+  evm_total_mismatch: "مغایرت جمع ستون با ردیف «جمع» در جدول EVM",
+  evm_negative_value: "مقدار منفی در جدول EVM",
+  expense_machine_rows_unreadable: "ردیف‌های ماشینِ بدون عدد/تخت‌شده در شیت هزینه کنار گذاشته شدند",
+  expense_month_total_missing: "«جمع کل هزینه‌ها ماه» در شیت هزینه پیدا نشد",
+  expense_layout_unknown: "چیدمان جدول شیت هزینه قابل‌خواندن نبود",
+  expense_parse_failed: "خواندن شیت هزینه با خطا مواجه شد",
+  analytics_store_failed: "ذخیره‌ی داده‌های تحلیلی هزینه/قیمت با خطا مواجه شد",
 };
 
 export const STEP_LABELS: Record<string, string> = {

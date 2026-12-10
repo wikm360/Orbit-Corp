@@ -9,6 +9,18 @@ export const COMBINED_COAT_TITLE = "پریمکت و تک‌کت";
 export const COAT_SOURCE_KEYS = new Set(["prime_coat", "tack_coat"]);
 export const PRESENTATION_EXCLUDED_KEYS = new Set(["asphalt_binder", "asphalt_topka", "prime_coat", "tack_coat"]);
 
+const SUMMARY_METRIC_TITLES: Record<string, string> = {
+  asphalt_total: "آسفالت",
+  rebar: "آرماتور بندی",
+  formwork: "قالب بندی",
+  mining_load: "بارگیری و حمل ماده معدنی و باطله",
+};
+
+/** Returns the display title for a metric card on the «خلاصه عملکرد هلدینگ» summary slide. */
+export function formatSummaryMetricTitle(item: Pick<CatalogItem, "key" | "title_fa">): string {
+  return SUMMARY_METRIC_TITLES[item.key] ?? item.title_fa;
+}
+
 export const SUMMARY_CANVAS_W = 1472; // 1536 - 2*32 horizontal padding
 export const SUMMARY_CANVAS_H = 699; // 864 - header - footer - vertical padding
 export const SUMMARY_GAP = 16;
@@ -692,8 +704,11 @@ const COMPANY_FALLBACK_COLORS = [
   "#16a34a",
 ];
 
-/** Finds matching static logo metadata for a subsidiary company name. */
-export function matchCompanyLogo(name: string): CompanyLogoAsset | undefined {
+/** Finds logo metadata for a subsidiary company: configured master-data `logo_url` wins over the static fallback. */
+export function matchCompanyLogo(name: string, configuredLogoUrl?: string | null): CompanyLogoAsset | undefined {
+  if (configuredLogoUrl && configuredLogoUrl.trim()) {
+    return { match: [], src: configuredLogoUrl.trim(), label: name };
+  }
   const normalized = name.toLocaleLowerCase("fa");
   return COMPANY_LOGOS.find((logo) => logo.match.some((part) => normalized.includes(part)));
 }
@@ -707,13 +722,19 @@ function normalizeCompanyMatchKey(name: string): string {
     .replace(/[\s\u200c\u200f\-_()（）]+/g, "");
 }
 
+/** Identifies Mehvar Gostar Nasr, which renders as Slide 2's top-center mother hub card. */
+export function isMotherOverviewCompany(name: string): boolean {
+  const compact = normalizeCompanyMatchKey(name);
+  return compact.includes("محورگستر") || compact.includes("mehvar");
+}
+
 /**
  * Excludes entities that must not render in Slide 2's outer ring:
  * Mehvar Gostar Nasr (shown in the center hub) and Jihad Nasr Kerman (removed from overview).
  */
 export function isExcludedFromOverviewRing(name: string): boolean {
+  if (isMotherOverviewCompany(name)) return true;
   const compact = normalizeCompanyMatchKey(name);
-  if (compact.includes("محورگستر") || compact.includes("mehvar")) return true;
   if (compact.includes("جهادنصر") && compact.includes("کرمان")) return true;
   if (compact.includes("jihad") && compact.includes("kerman")) return true;
   return false;
@@ -723,6 +744,13 @@ export interface OverviewHoldingCompanyInput {
   id: string;
   name: string;
   projectCount: number;
+}
+
+/** Counts projects belonging to Slide 2's mother hub company (Mehvar Gostar Nasr). */
+export function countOverviewMotherProjects(reportCompanies: OverviewHoldingCompanyInput[]): number {
+  return reportCompanies
+    .filter((company) => isMotherOverviewCompany(company.name))
+    .reduce((sum, company) => sum + company.projectCount, 0);
 }
 
 function isTezheCompany(name: string): boolean {
@@ -759,8 +787,9 @@ export function buildOverviewWheelCompanies(
   return filtered.sort((a, b) => a.name.localeCompare(b.name, "fa"));
 }
 
-/** Returns the consistent brand color assigned to a subsidiary across all presentation slides. */
-export function getCompanyColor(name: string, index = 0): string {
+/** Returns the consistent brand color assigned to a subsidiary: configured master-data `color` wins over the fallback palette. */
+export function getCompanyColor(name: string, index = 0, configuredColor?: string | null): string {
+  if (configuredColor && configuredColor.trim()) return configuredColor.trim();
   const normalized = name.toLocaleLowerCase("fa");
   const found = COMPANY_COLOR_PALETTE.find((item) => item.match.some((part) => normalized.includes(part)));
   return found?.color ?? COMPANY_FALLBACK_COLORS[index % COMPANY_FALLBACK_COLORS.length]!;

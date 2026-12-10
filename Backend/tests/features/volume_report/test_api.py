@@ -183,6 +183,7 @@ def _env(monkeypatch, tmp_path):
     monkeypatch.setattr(get_settings(), "upload_dir", str(tmp_path))
     queued = []
     monkeypatch.setattr(service, "_enqueue", lambda report_id, mode="full", user_id=None: queued.append(report_id))
+    monkeypatch.setattr(service, "_enqueue_weekly_pack", lambda report_id, trigger="auto": None)
     from app.features.volume_report import memory
     from tests.conftest import _StubEmbeddingProvider
     monkeypatch.setattr(memory, "get_embedding_provider", lambda: _StubEmbeddingProvider())

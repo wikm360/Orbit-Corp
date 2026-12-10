@@ -10,10 +10,11 @@ import { runSoon } from "../lib/defer";
 import { formatJalaliDateTime, toFa } from "../lib/jalali";
 import { ROLE_LABELS, SITE_KIND_LABELS } from "../lib/status";
 import { UNIT_LABELS } from "../lib/format";
-import type { Company, Conversion, DecisionRow, ItemRule, LexiconEntry, SettingsItem, Site, SiteKind } from "../types";
+import { getCompanyColor } from "../lib/presentation";
+import type { Company, Conversion, DecisionRow, InsightThresholds, ItemRule, LexiconEntry, SettingsItem, Site, SiteKind } from "../types";
 import { Card, EmptyState, ErrorBox, fieldClass, LoadingBlock, Tabs } from "./common";
 
-type Section = "items" | "lexicon" | "conversions" | "rules" | "sites" | "decisions";
+type Section = "items" | "lexicon" | "conversions" | "rules" | "sites" | "thresholds" | "decisions";
 
 function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
   const [data, setData] = useState<T | null>(null);
@@ -350,53 +351,205 @@ function SitesSection({ editable }: { editable: boolean }) {
   const { data, error, reload } = useLoad(async () => ({ companies: await volumeReportApi.settings.companies(), sites: await volumeReportApi.settings.sites() }), []);
   const [notice, setNotice] = useState<string | null>(null);
   const [newCompany, setNewCompany] = useState("");
+  const [editingCompany, setEditingCompany] = useState<string | null>(null);
+  const [companyDraft, setCompanyDraft] = useState<{ color: string; logo_url: string }>({ color: "", logo_url: "" });
+  const [codeDrafts, setCodeDrafts] = useState<Record<string, string>>({});
 
   async function setKind(site: Site, kind: SiteKind) {
     try { await volumeReportApi.settings.updateSite(site.id, { kind }); setNotice("نوع کارگاه تأیید شد؛ گزارش‌های قبلی را دوباره اجرا کنید."); reload(); }
     catch (e) { setNotice(friendlyErrorMessage(e, "ذخیره ناموفق بود.")); }
+  }
+  async function saveSiteCode(site: Site) {
+    const raw = codeDrafts[site.id] ?? site.project_code ?? "";
+    try {
+      await volumeReportApi.settings.updateSite(site.id, { project_code: raw.trim() });
+      setNotice(raw.trim() ? `کد پروژه واحد «${raw.trim()}» ذخیره شد.` : "کد پروژه پاک شد.");
+      setCodeDrafts((prev) => omit(prev, site.id));
+      reload();
+    } catch (e) { setNotice(friendlyErrorMessage(e, "ذخیره‌ی کد پروژه ناموفق بود.")); }
   }
   async function addCompany() {
     try { await volumeReportApi.settings.createCompany(newCompany.trim()); setNewCompany(""); reload(); }
     catch (e) { setNotice(friendlyErrorMessage(e, "افزودن ناموفق بود.")); }
   }
   async function toggleCompany(c: Company) {
-    try { await volumeReportApi.settings.updateCompany(c.id, { name: c.name, aliases: c.aliases, is_active: !c.is_active }); reload(); }
+    try { await volumeReportApi.settings.updateCompany(c.id, { name: c.name, aliases: c.aliases, color: c.color ?? null, logo_url: c.logo_url ?? null, is_active: !c.is_active }); reload(); }
     catch (e) { setNotice(friendlyErrorMessage(e, "ذخیره ناموفق بود.")); }
+  }
+  async function saveCompanyVisual(c: Company) {
+    try {
+      await volumeReportApi.settings.updateCompany(c.id, {
+        name: c.name, aliases: c.aliases, is_active: c.is_active,
+        color: companyDraft.color.trim() || null,
+        logo_url: companyDraft.logo_url.trim() || null,
+      });
+      setEditingCompany(null);
+      setNotice(`مشخصات نمایشی «${c.name}» ذخیره شد.`);
+      reload();
+    } catch (e) { setNotice(friendlyErrorMessage(e, "ذخیره‌ی رنگ/لوگو ناموفق بود.")); }
   }
   if (error) return <ErrorBox error={error} onRetry={reload} />;
   if (!data) return <LoadingBlock />;
   return (
     <div className="space-y-4">
       <Notice message={notice} />
-      <Card title="شرکت‌ها">
+      <Card title="شرکت‌ها (رنگ و لوگو)">
         <ul className="divide-y divide-slate-100 text-sm">
-          {data.companies.map((c) => (
-            <li key={c.id} className="flex items-center justify-between py-2">
-              <span className={c.is_active ? "" : "text-slate-400 line-through"}>{c.name}</span>
-              {editable && <Button size="sm" variant="ghost" onClick={() => void toggleCompany(c)}>{c.is_active ? "غیرفعال" : "فعال‌سازی"}</Button>}
-            </li>
-          ))}
+          {data.companies.map((c, idx) => {
+            const swatch = getCompanyColor(c.name, idx, c.color);
+            const isEditing = editingCompany === c.id;
+            return (
+              <li key={c.id} className="space-y-2 py-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="flex items-center gap-2">
+                    <span className="inline-block h-3.5 w-3.5 rounded-sm border border-black/10" style={{ backgroundColor: swatch }} title={c.color ? `رنگ تنظیم‌شده: ${c.color}` : "رنگ پیش‌فرض"} />
+                    <span className={c.is_active ? "" : "text-slate-400 line-through"}>{c.name}</span>
+                    {c.logo_url && <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-500" dir="ltr">{c.logo_url}</span>}
+                  </span>
+                  {editable && (
+                    <span className="flex items-center gap-1">
+                      <Button size="sm" variant="ghost" onClick={() => {
+                        if (isEditing) { setEditingCompany(null); return; }
+                        setEditingCompany(c.id);
+                        setCompanyDraft({ color: c.color ?? swatch, logo_url: c.logo_url ?? "" });
+                      }}>{isEditing ? "انصراف" : "رنگ و لوگو"}</Button>
+                      <Button size="sm" variant="ghost" onClick={() => void toggleCompany(c)}>{c.is_active ? "غیرفعال" : "فعال‌سازی"}</Button>
+                    </span>
+                  )}
+                </div>
+                {editable && isEditing && (
+                  <div className="flex flex-wrap items-center gap-2 rounded-xl bg-slate-50 p-2.5 text-xs">
+                    <label className="flex items-center gap-1.5 text-slate-600">
+                      رنگ برند:
+                      <input type="color" aria-label={`انتخاب رنگ ${c.name}`} value={/^#[0-9a-fA-F]{6}$/.test(companyDraft.color) ? companyDraft.color : swatch}
+                        onChange={(e) => setCompanyDraft((d) => ({ ...d, color: e.target.value }))} className="h-7 w-9 cursor-pointer rounded border border-slate-200 bg-white" />
+                      <input aria-label={`کد رنگ ${c.name}`} dir="ltr" value={companyDraft.color} placeholder="#d97706"
+                        onChange={(e) => setCompanyDraft((d) => ({ ...d, color: e.target.value }))} className={`${fieldClass} w-24`} />
+                    </label>
+                    <label className="flex flex-1 items-center gap-1.5 text-slate-600">
+                      مسیر لوگو:
+                      <input aria-label={`مسیر لوگوی ${c.name}`} dir="ltr" value={companyDraft.logo_url} placeholder="/volume-reports/logo_abadgaran.png"
+                        onChange={(e) => setCompanyDraft((d) => ({ ...d, logo_url: e.target.value }))} className={`${fieldClass} min-w-[200px]`} />
+                    </label>
+                    <Button size="sm" onClick={() => void saveCompanyVisual(c)}>ذخیره</Button>
+                  </div>
+                )}
+              </li>
+            );
+          })}
           {data.companies.length === 0 && <li className="py-3 text-center text-xs text-slate-400">شرکتی ثبت نشده است.</li>}
         </ul>
         {editable && <div className="mt-3 flex gap-2"><input aria-label="نام شرکت" value={newCompany} onChange={(e) => setNewCompany(e.target.value)} placeholder="نام شرکت جدید" className={fieldClass} /><Button disabled={!newCompany.trim()} onClick={() => void addCompany()}>افزودن</Button></div>}
       </Card>
-      <Card title="کارگاه‌ها و نوع آن‌ها">
+      <Card title="کارگاه‌ها، نوع و کد پروژه واحد">
         {data.sites.length === 0 ? <EmptyState title="کارگاهی هنوز شناسایی نشده است" hint="پس از اولین اجرا، کارگاه‌ها از روی عنوان شیت‌ها ساخته می‌شوند." /> : (
           <ul className="divide-y divide-slate-100 text-sm">
-            {data.sites.map((s) => (
-              <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                <span>{s.name}<span className="ms-2 text-xs text-slate-400">{data.companies.find((c) => c.id === s.company_id)?.name}</span></span>
-                <span className="flex items-center gap-2">
-                  {!s.kind_confirmed && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-800">تأییدنشده</span>}
-                  <select aria-label={`نوع ${s.name}`} disabled={!editable} value={s.kind} onChange={(e) => void setKind(s, e.target.value as SiteKind)} className={`${fieldClass} w-32`}>
-                    {(Object.keys(SITE_KIND_LABELS) as SiteKind[]).map((k) => <option key={k} value={k}>{SITE_KIND_LABELS[k]}</option>)}
-                  </select>
-                  {editable && !s.kind_confirmed && <Button size="sm" variant="secondary" onClick={() => void setKind(s, s.kind)}>تأیید</Button>}
-                </span>
-              </li>
-            ))}
+            {data.sites.map((s) => {
+              const draftCode = codeDrafts[s.id] ?? s.project_code ?? "";
+              const codeDirty = draftCode.trim() !== (s.project_code ?? "");
+              return (
+                <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <span>
+                    {s.name}
+                    <span className="ms-2 text-xs text-slate-400">{data.companies.find((c) => c.id === s.company_id)?.name}</span>
+                    {!editable && s.project_code && <span className="ms-2 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-600" dir="ltr">{s.project_code}</span>}
+                  </span>
+                  <span className="flex flex-wrap items-center gap-2">
+                    {editable && (
+                      <span className="flex items-center gap-1">
+                        <input aria-label={`کد پروژه ${s.name}`} dir="ltr" value={draftCode} placeholder="کد پروژه (مثلاً PRJ-01)"
+                          onChange={(e) => setCodeDrafts((prev) => ({ ...prev, [s.id]: e.target.value }))} className={`${fieldClass} w-36 text-xs`} />
+                        {codeDirty && <Button size="sm" variant="secondary" onClick={() => void saveSiteCode(s)}>ثبت کد</Button>}
+                      </span>
+                    )}
+                    {!s.kind_confirmed && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-800">تأییدنشده</span>}
+                    <select aria-label={`نوع ${s.name}`} disabled={!editable} value={s.kind} onChange={(e) => void setKind(s, e.target.value as SiteKind)} className={`${fieldClass} w-32`}>
+                      {(Object.keys(SITE_KIND_LABELS) as SiteKind[]).map((k) => <option key={k} value={k}>{SITE_KIND_LABELS[k]}</option>)}
+                    </select>
+                    {editable && !s.kind_confirmed && <Button size="sm" variant="secondary" onClick={() => void setKind(s, s.kind)}>تأیید</Button>}
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         )}
+      </Card>
+    </div>
+  );
+}
+
+const THRESHOLD_FIELDS: { key: keyof InsightThresholds; label: string; hint: string; step: string; min: number; max: number }[] = [
+  { key: "spi_red_below", label: "آستانه‌ی قرمز SPI (کمتر از)", hint: "مقدار پیش‌فرض: ۰٫۹", step: "0.05", min: 0.05, max: 1.95 },
+  { key: "spi_yellow_below", label: "آستانه‌ی زرد SPI (کمتر از)", hint: "بین قرمز و این عدد زرد، بالاتر سبز (پیش‌فرض: ۱٫۱)", step: "0.05", min: 0.05, max: 1.95 },
+  { key: "cpi_red_below", label: "آستانه‌ی قرمز CPI (کمتر از)", hint: "مقدار پیش‌فرض: ۰٫۹", step: "0.05", min: 0.05, max: 1.95 },
+  { key: "cpi_yellow_below", label: "آستانه‌ی زرد CPI (کمتر از)", hint: "بین قرمز و این عدد زرد، بالاتر سبز (پیش‌فرض: ۱٫۱)", step: "0.05", min: 0.05, max: 1.95 },
+  { key: "bias_alert_pct", label: "آستانه‌ی هشدار بایاس پیش‌بینی (%)", hint: "عبور قدر مطلق خطا از این درصد (پیش‌فرض: ۱۵٪)", step: "1", min: 1, max: 100 },
+  { key: "bias_streak_weeks", label: "تعداد هفته‌ی پیاپی برای هشدار بایاس", hint: "تعداد هفته‌های متوالی فراتر از آستانه (پیش‌فرض: ۳)", step: "1", min: 1, max: 12 },
+  { key: "forecast_vs_realization_pct", label: "اختلاف مجاز پیش‌بینی با تحقق ۴ هفته (%)", hint: "برای قواعد هشدار زودهنگام (پیش‌فرض: ۳۰٪)", step: "1", min: 1, max: 200 },
+  { key: "machine_broken_share_pct", label: "آستانه‌ی سهم ساعت خرابی ماشین‌آلات (%)", hint: "برای هشدار نگهداری (پیش‌فرض: ۲۰٪)", step: "1", min: 1, max: 100 },
+  { key: "ev_weekly_drop_pct", label: "آستانه‌ی سقوط هفتگی EV (%)", hint: "کاهش نسبت به هفته‌ی قبل (پیش‌فرض: ۳۰٪)", step: "1", min: 1, max: 100 },
+];
+
+function ThresholdsSection({ editable }: { editable: boolean }) {
+  const { data, error, reload } = useLoad(() => volumeReportApi.settings.thresholds(), []);
+  const [draft, setDraft] = useState<Partial<Record<keyof InsightThresholds, string>>>({});
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  async function save() {
+    if (!data) return;
+    setSaving(true);
+    setNotice(null);
+    try {
+      const patch: Partial<InsightThresholds> = {};
+      for (const f of THRESHOLD_FIELDS) {
+        const text = draft[f.key];
+        if (text === undefined) continue;
+        const n = toLatinNumber(text);
+        if (!Number.isFinite(n)) throw new Error(`مقدار «${f.label}» معتبر نیست.`);
+        patch[f.key] = (f.key === "bias_streak_weeks" ? Math.round(n) : n) as never;
+      }
+      await volumeReportApi.settings.updateThresholds(patch);
+      setDraft({});
+      setNotice("آستانه‌های مدیریتی ذخیره شد؛ داشبورد، گزارش هفتگی و هشدارها بلافاصله از مقادیر جدید استفاده می‌کنند.");
+      reload();
+    } catch (e) {
+      setNotice(friendlyErrorMessage(e, "ذخیره‌ی آستانه‌ها ناموفق بود."));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (error) return <ErrorBox error={error} onRetry={reload} />;
+  if (!data) return <LoadingBlock />;
+  const hasChanges = Object.keys(draft).length > 0;
+  return (
+    <div className="space-y-4">
+      <Notice message={notice} />
+      <Card title="آستانه‌های چراغ‌راهنما و هشدارهای مدیریتی" actions={editable ? <Button size="sm" disabled={!hasChanges} isLoading={saving} onClick={() => void save()}>ذخیره‌ی تغییرات</Button> : undefined}>
+        <p className="mb-3 text-xs text-slate-500">این مقادیر در کل سیستم (داشبورد پایش، گزارش هفتگی خودکار و قواعد هشدار) به‌عنوان پارامتر مرکزی اعمال می‌شوند.</p>
+        <div className="grid gap-3 md:grid-cols-2">
+          {THRESHOLD_FIELDS.map((f) => {
+            const val = draft[f.key] ?? String(data[f.key]);
+            return (
+              <label key={f.key} className="block rounded-xl border border-slate-100 bg-slate-50/60 p-3 text-xs">
+                <span className="font-medium text-slate-800">{f.label}</span>
+                <span className="mt-0.5 block text-[10px] text-slate-500">{f.hint}</span>
+                <input
+                  type="number"
+                  step={f.step}
+                  min={f.min}
+                  max={f.max}
+                  dir="ltr"
+                  disabled={!editable}
+                  value={val}
+                  onChange={(e) => setDraft((prev) => ({ ...prev, [f.key]: e.target.value }))}
+                  className={`${fieldClass} mt-1.5`}
+                />
+              </label>
+            );
+          })}
+        </div>
       </Card>
     </div>
   );
@@ -452,6 +605,7 @@ export function SettingsPanel({ canEdit }: { canEdit: boolean }) {
   const [section, setSection] = useState<Section>("items");
   const tabs: { id: Section; label: string }[] = [
     { id: "items", label: "کاتالوگ آیتم‌ها" }, { id: "lexicon", label: "واژگان" }, { id: "conversions", label: "پارامترهای تبدیل" }, { id: "rules", label: "قوانین آیتم" }, { id: "sites", label: "کارگاه‌ها و شرکت‌ها" },
+    { id: "thresholds", label: "آستانه‌های مدیریتی" },
     ...(canEdit ? [{ id: "decisions" as const, label: "حافظه‌ی تصمیم‌ها" }] : []),
   ];
   return (
@@ -463,6 +617,7 @@ export function SettingsPanel({ canEdit }: { canEdit: boolean }) {
       {section === "conversions" && <ConversionsSection editable={canEdit} />}
       {section === "rules" && <RulesSection editable={canEdit} />}
       {section === "sites" && <SitesSection editable={canEdit} />}
+      {section === "thresholds" && <ThresholdsSection editable={canEdit} />}
       {section === "decisions" && canEdit && <DecisionsSection />}
     </div>
   );

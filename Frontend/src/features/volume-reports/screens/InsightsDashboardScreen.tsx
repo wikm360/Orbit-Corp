@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { ApiError } from "@/shared/lib/apiClient";
 import { Card, EmptyState, ErrorBox, LoadingBlock, ReportStatusBadge } from "../components/common";
 import { useVolumeEnabled } from "../hooks/useVolumeEnabled";
 import { useWorkspaceProjects } from "../hooks/useWorkspaceProjects";
@@ -176,8 +177,9 @@ function TrendsChart({ series, companyFilter }: { series: InsightsResponse["tren
 }
 
 /** Pure dashboard body (renders the API payload): the screen wrapper only picks the project and fetches. */
-export function InsightsDashboard({ data, weeks, onWeeksChange }: {
+export function InsightsDashboard({ data, weeks, onWeeksChange, onDownloadPack, downloadingFormat }: {
   data: InsightsResponse; weeks: number; onWeeksChange: (weeks: number) => void;
+  onDownloadPack?: (format: "pdf" | "xlsx") => void; downloadingFormat?: "pdf" | "xlsx" | null;
 }) {
   const [selectedCompany, setSelectedCompany] = useState<string | null>(null);
   const active = data.companies.find((company) => company.company_id === selectedCompany) ?? data.companies[0] ?? null;
@@ -192,7 +194,17 @@ export function InsightsDashboard({ data, weeks, onWeeksChange }: {
           آخرین گزارش پایدار: {data.report.period_label} ({formatJalaliDate(data.report.period_start)} تا {formatJalaliDate(data.report.period_end)})
         </p>
       </div>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        {onDownloadPack && <>
+          <button type="button" disabled={downloadingFormat !== null && downloadingFormat !== undefined} onClick={() => onDownloadPack("pdf")}
+            className="rounded-lg bg-[#163b48] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#102d37] disabled:opacity-50">
+            {downloadingFormat === "pdf" ? "در حال ساخت PDF…" : "گزارش هفتگی PDF"}
+          </button>
+          <button type="button" disabled={downloadingFormat !== null && downloadingFormat !== undefined} onClick={() => onDownloadPack("xlsx")}
+            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+            {downloadingFormat === "xlsx" ? "در حال ساخت Excel…" : "گزارش هفتگی Excel"}
+          </button>
+        </>}
         <label htmlFor="insights-weeks" className="text-xs text-slate-500">بازه روند</label>
         <select id="insights-weeks" value={weeks} onChange={(event) => onWeeksChange(Number(event.target.value))}
           className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs">
@@ -201,6 +213,14 @@ export function InsightsDashboard({ data, weeks, onWeeksChange }: {
         <ReportStatusBadge status={data.report.status as ReportStatus} />
       </div>
     </div>
+
+    {(data.report.status === "needs_review" || data.report.status === "awaiting_user") && (
+      <p className="rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2 text-xs text-amber-900">
+        داده‌های فعلی از جدیدترین گزارش پردازش‌شده (در حال بازبینی) خوانده شده‌اند و هنوز منتشر نشده‌اند.
+        {" "}
+        <Link href={`/volume-reports/${data.report.id}`} className="font-medium underline">باز کردن گزارش</Link>
+      </p>
+    )}
 
     <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
       <KpiCard title="SPI هلدینگ (ΣEV÷ΣPV)" value={formatRatio(data.holding?.spi ?? null)} status={data.holding?.spi_status ?? null} hint="پیشرفت برنامه‌ای کل هلدینگ" />
@@ -212,9 +232,9 @@ export function InsightsDashboard({ data, weeks, onWeeksChange }: {
     <Card title="نقشه‌ی حرارتی پروژه‌ها (SPI × CPI)">
       <p className="mb-2 text-[11px] text-slate-400">رنگ هر خانه از بدترینِ دو شاخص می‌آید؛ با کلیک، کارت امتیاز شرکت باز می‌شود.</p>
       {data.companies.length ? <div className="space-y-2">
-        {data.companies.map((company) => <div key={company.company_id} className="flex flex-wrap items-start gap-2">
+        {data.companies.map((company, idx) => <div key={company.company_id} className="flex flex-wrap items-start gap-2">
           <button type="button" onClick={() => setSelectedCompany(company.company_id)}
-            className="min-w-[8rem] rounded-lg px-2 py-1 text-start text-xs font-semibold text-white" style={{ backgroundColor: getCompanyColor(company.company) }}>
+            className="min-w-[8rem] rounded-lg px-2 py-1 text-start text-xs font-semibold text-white" style={{ backgroundColor: getCompanyColor(company.company, idx, company.color) }}>
             {company.company}
           </button>
           <div className="flex flex-1 flex-wrap gap-1.5">
@@ -256,6 +276,8 @@ export function InsightsDashboard({ data, weeks, onWeeksChange }: {
   </div>;
 }
 
+const PROCESSED_STATUSES = new Set(["published", "ready", "needs_review", "awaiting_user"]);
+
 export function InsightsDashboardScreen() {
   const enabled = useVolumeEnabled();
   const { projects, loading: workspaceLoading } = useWorkspaceProjects();
@@ -264,10 +286,46 @@ export function InsightsDashboardScreen() {
   const [data, setData] = useState<InsightsResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const [downloadingFormat, setDownloadingFormat] = useState<"pdf" | "xlsx" | null>(null);
+  const [downloadError, setDownloadError] = useState<unknown>(null);
+
+  const handleDownloadPack = useCallback(async (format: "pdf" | "xlsx") => {
+    if (!data?.report.id) return;
+    setDownloadingFormat(format);
+    setDownloadError(null);
+    try {
+      await volumeReportApi.downloadWeeklyPack(data.report.id, format);
+    } catch (cause) {
+      setDownloadError(cause);
+    } finally {
+      setDownloadingFormat(null);
+    }
+  }, [data]);
 
   useEffect(() => {
-    if (!projectId && projects.length) runSoon(() => setProjectId(projects[0]!.id));
-  }, [projects, projectId]);
+    if (projectId || !projects.length || !enabled) return;
+    let live = true;
+    const cancel = runSoon(() => {
+      void (async () => {
+        // Pick the first project that actually has a processed weekly report so users with multiple workspace
+        // projects (e.g. a dedicated «گزارشات» project) do not land on an empty 404 by default.
+        const checks = await Promise.all(
+          projects.map(async (p) => {
+            try {
+              const reports = await volumeReportApi.list(p.id);
+              return reports.some((r) => PROCESSED_STATUSES.has(r.status)) ? p.id : null;
+            } catch {
+              return null;
+            }
+          }),
+        );
+        if (!live) return;
+        const withReports = checks.find((id): id is string => id !== null);
+        setProjectId(withReports ?? projects[0]!.id);
+      })();
+    });
+    return () => { live = false; cancel(); };
+  }, [projects, projectId, enabled]);
 
   const load = useCallback(async (id: string, span: number) => {
     setLoading(true);
@@ -291,6 +349,8 @@ export function InsightsDashboardScreen() {
   if (workspaceLoading) return <LoadingBlock label="در حال خواندن پروژه‌ها" />;
   if (!projects.length) return <EmptyState title="پروژه‌ای در دسترس نیست" hint="داشبورد پایش به یک پروژه‌ی فضای کاری و گزارش‌های هفتگی آن نیاز دارد." />;
 
+  const noReportYet = error instanceof ApiError && error.status === 404;
+
   return <div className="space-y-4">
     <div className="flex flex-wrap items-center gap-2">
       <label htmlFor="insights-project" className="text-xs text-slate-500">پروژه</label>
@@ -301,8 +361,17 @@ export function InsightsDashboardScreen() {
       <Link href="/volume-reports" className="text-xs text-teal-700 hover:underline">گزارش‌ها</Link>
       <Link href="/volume-reports/analytics" className="text-xs text-teal-700 hover:underline">نمای سبد</Link>
     </div>
-    {error ? <ErrorBox error={error} onRetry={() => projectId && void load(projectId, weeks)} /> : null}
+    {noReportYet ? (
+      <EmptyState
+        title="برای این پروژه هنوز گزارش هفتگی پردازش‌شده‌ای وجود ندارد"
+        hint="از فهرست بالا پروژه‌ای را انتخاب کنید که گزارش هفتگی در آن اجرا شده باشد، یا در بخش گزارش حجم عملیات یک گزارش بسازید."
+        action={<Link href="/volume-reports" className="inline-flex items-center rounded-xl bg-[#163b48] px-4 py-2 text-xs font-medium text-white hover:bg-[#102d37]">رفتن به گزارش حجم عملیات</Link>}
+      />
+    ) : error ? (
+      <ErrorBox error={error} onRetry={() => projectId && void load(projectId, weeks)} />
+    ) : null}
+    {downloadError ? <ErrorBox error={downloadError} fallback="دانلود گزارش هفتگی ناموفق بود." /> : null}
     {loading && <LoadingBlock label="در حال محاسبه‌ی شاخص‌ها" />}
-    {!loading && !error && data && <InsightsDashboard data={data} weeks={weeks} onWeeksChange={setWeeks} />}
+    {!loading && !error && data && <InsightsDashboard data={data} weeks={weeks} onWeeksChange={setWeeks} onDownloadPack={(f) => void handleDownloadPack(f)} downloadingFormat={downloadingFormat} />}
   </div>;
 }

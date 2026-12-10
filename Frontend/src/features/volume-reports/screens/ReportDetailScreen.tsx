@@ -26,7 +26,7 @@ import { useRunProgress } from "../hooks/useRunProgress";
 import { runSoon } from "../lib/defer";
 import { formatJalaliDate, formatJalaliDateTime, toFa } from "../lib/jalali";
 import { GATE_HINTS, PERIOD_LABELS, gateLabel, parseGateError } from "../lib/status";
-import type { CatalogItem, GateCause, Progress, ReportDetail, SourceInfo } from "../types";
+import type { CatalogItem, GateCause, Progress, ReportDetail, SourceInfo, WeeklyPackStatus } from "../types";
 
 type TabId = "results" | "evm" | "analytics" | "plan" | "narratives" | "review" | "sources" | "activity";
 
@@ -44,6 +44,7 @@ export function ReportDetailScreen({ reportId }: { reportId: string }) {
   const [gate, setGate] = useState<GateCause[] | null>(null);
   const [filesModalOpen, setFilesModalOpen] = useState(false);
   const [removingFileId, setRemovingFileId] = useState<string | null>(null);
+  const [weeklyPack, setWeeklyPack] = useState<WeeklyPackStatus | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -52,6 +53,11 @@ export function ReportDetailScreen({ reportId }: { reportId: string }) {
       setCatalog(items);
       setProgress(detail.progress);
       setOpenQuestions((await volumeReportApi.questions(reportId, "open").catch(() => [])).length);
+      if (detail.status !== "draft" && detail.status !== "processing") {
+        setWeeklyPack(await volumeReportApi.weeklyPack(reportId).catch(() => null));
+      } else {
+        setWeeklyPack(null);
+      }
       setError(null);
     } catch (e) {
       setError(e);
@@ -102,6 +108,12 @@ export function ReportDetailScreen({ reportId }: { reportId: string }) {
   async function download(format: ExportFormat) {
     await act(`export-${format}`, () => volumeReportApi.downloadExport(reportId, format));
   }
+  async function downloadWeekly(format: "pdf" | "xlsx") {
+    await act(`pack-${format}`, async () => {
+      await volumeReportApi.downloadWeeklyPack(reportId, format);
+      setWeeklyPack(await volumeReportApi.weeklyPack(reportId).catch(() => null));
+    });
+  }
   async function handleRemoveSource(source: SourceInfo) {
     if (source.status === "parsed" && !window.confirm(`فایل «${source.filename}» قبلاً خوانده شده است. از گزارش حذف شود؟ (پس از حذف باید یک دور جدید اجرا کنید.)`)) {
       return;
@@ -140,6 +152,11 @@ export function ReportDetailScreen({ reportId }: { reportId: string }) {
             <span>{formatJalaliDate(report.period_start)} تا {formatJalaliDate(report.period_end)}</span>
             <span>نسخه‌ی {toFa(report.version)}</span>
             {published && <span>منتشر در {formatJalaliDateTime(report.published_at)}</span>}
+            {weeklyPack?.generated_at_fa && (
+              <span title="بسته‌ی گزارش هفتگی خودکار (PDF و اکسل خلاصه)">
+                · گزارش هفتگی: {weeklyPack.generated_at_fa}{weeklyPack.stale ? " (نیازمند به‌روزرسانی)" : ""}
+              </span>
+            )}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -167,7 +184,9 @@ export function ReportDetailScreen({ reportId }: { reportId: string }) {
             <Link href={`/volume-reports/${report.id}/presentation`} className="inline-flex items-center rounded-xl bg-[#252850] px-4 py-2 text-sm font-medium text-white hover:bg-[#1e2246]">
               پرزنتیشن مدیریتی
             </Link>
-            <Button size="sm" variant="ghost" isLoading={busy === "export-xlsx"} onClick={() => void download("xlsx")}>Excel</Button>
+            <Button size="sm" variant="secondary" isLoading={busy === "pack-pdf"} onClick={() => void downloadWeekly("pdf")}>گزارش هفتگی PDF</Button>
+            <Button size="sm" variant="secondary" isLoading={busy === "pack-xlsx"} onClick={() => void downloadWeekly("xlsx")}>گزارش هفتگی Excel</Button>
+            <Button size="sm" variant="ghost" isLoading={busy === "export-xlsx"} onClick={() => void download("xlsx")}>اکسل احجام</Button>
             <Button size="sm" variant="ghost" isLoading={busy === "export-csv"} onClick={() => void download("csv")}>CSV</Button>
           </>}
           {editable && ["ready", "needs_review", "awaiting_user"].includes(report.status) && <Button size="sm" isLoading={busy === "publish"} onClick={() => void publish()}>انتشار</Button>}

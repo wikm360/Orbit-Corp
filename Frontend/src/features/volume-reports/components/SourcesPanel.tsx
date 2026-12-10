@@ -15,6 +15,20 @@ export const describeWarning = (w: SourceWarning): string => {
   const base = WARNING_LABELS[w.code] ?? w.code;
   if (w.code === "period_label_mismatch") return `${base} (شیت: ${(w.found ?? []).join("، ")} — واردشده: ${(w.expected ?? []).join("، ")})`;
   if (w.code === "unit_missing") return `${base} (ردیف ${toFa(w.row ?? 0)})`;
+  if (w.code === "excel_formula_error") {
+    const sample = typeof w.sample === "string" ? w.sample : "";
+    const cells = (w.cells ?? []).join("، ");
+    return `${base}${sample ? ` (${sample}${cells ? ` در ${cells}` : ""})` : ""}`;
+  }
+  if (w.code === "evm_total_mismatch") {
+    return `${base}: ${w.label ?? w.field ?? ""}${w.declared_total && w.rows_sum ? ` (اعلامی: ${toFa(w.declared_total)} · جمع ردیف‌ها: ${toFa(w.rows_sum)})` : ""}`;
+  }
+  if (w.code === "evm_negative_value") {
+    return `${base}: ${w.label ?? w.field ?? ""}${w.count ? ` (${toFa(w.count)} ردیف)` : ""}`;
+  }
+  if (w.code === "expense_machine_rows_unreadable" && w.count) {
+    return `${base} (${toFa(w.count)} ردیف)`;
+  }
   return base;
 };
 

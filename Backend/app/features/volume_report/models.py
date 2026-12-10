@@ -172,6 +172,10 @@ class Company(Base):
     id: Mapped[uuid.UUID] = _uuid_pk()
     name: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
     aliases: Mapped[list] = mapped_column(JSONB, default=list, nullable=False)
+    # Visual master data (فاز ۱): brand hex color (e.g. "#d97706") and logo path/URL (e.g. "/volume-reports/logo_abadgaran.png").
+    # NULL falls back to the frontend's default palette/logos so existing companies keep working seamlessly.
+    color: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    logo_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = _now()
 
@@ -704,3 +708,26 @@ class RawSheet(Base):
     rows: Mapped[list] = mapped_column(JSONB, default=list, nullable=False)
     truncated: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     created_at: Mapped[datetime] = _now()
+
+
+class WeeklyPack(Base):
+    """Auto-generated weekly executive pack (فاز ۱: گزارش هفتگی خودکار): Persian management PDF + multi-sheet
+    summary XLSX + the exact receipt timestamps of the source files used to build it."""
+
+    __tablename__ = "vr_weekly_packs"
+    __table_args__ = (UniqueConstraint("report_id", name="uq_vr_weekly_packs_report"),)
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    report_id: Mapped[uuid.UUID] = _fk("vr_reports", "CASCADE")
+    # generating | ready | failed
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="generating", server_default="generating")
+    # auto (triggered on READY/PUBLISHED) | manual (user requested generate/download)
+    trigger: Mapped[str] = mapped_column(String(16), nullable=False, default="manual", server_default="manual")
+    generated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Relative paths under `settings.upload_dir` (e.g. "vr_packs/<report_id>/weekly-report.pdf").
+    pdf_path: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    xlsx_path: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    files_snapshot: Mapped[list] = mapped_column(JSONB, default=list, nullable=False, server_default=text("'[]'::jsonb"))
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+

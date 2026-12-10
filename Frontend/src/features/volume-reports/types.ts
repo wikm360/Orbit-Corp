@@ -65,7 +65,10 @@ export interface SheetLogEntry {
   site_name?: string; rows_total?: number; rows_nonzero?: number; rows_nonphysical?: number; evm_rows?: number; header_row?: number | null;
   layout_unknown?: boolean; basis?: "actual" | "planned"; continuation?: boolean;
 }
-export interface SourceWarning { code: string; sheet?: string; row?: number; found?: string[]; expected?: string[]; rows?: number }
+export interface SourceWarning {
+  code: string; sheet?: string; row?: number; found?: string[]; expected?: string[]; rows?: number;
+  cells?: string[]; sample?: unknown; field?: string; label?: string; declared_total?: string; rows_sum?: string; count?: number;
+}
 /** What the run managed to read from one file, per basis (actual = this period, planned = forecast for the next). */
 export interface SourceReads {
   income: { actual: number; planned: number };
@@ -142,7 +145,7 @@ export interface ExpenseLinePrice {
   unit_price: string | null; base_total: string | null; adjusted_total: string | null;
 }
 export interface ExpenseSheet {
-  filename: string; company: string; sheet_name: string; site: string | null;
+  filename: string; company: string; sheet_name: string; site: string | null; raw_site_name?: string | null;
   machines: ExpenseMachine[]; items: ExpenseItem[];
   labor: { headcount: number | null; cost: number | null } | null;
   totals: Record<string, number | null>; section_totals?: Record<string, number | null>;
@@ -202,8 +205,8 @@ export interface Question {
 }
 export interface AnswerPayload { choice_keys: string[]; number?: number | null; text?: string | null; remember_scope: RememberScope }
 
-export interface Company { id: string; name: string; aliases: string[]; is_active: boolean }
-export interface Site { id: string; company_id: string; name: string; kind: SiteKind; kind_confirmed: boolean; aliases: string[]; is_active: boolean }
+export interface Company { id: string; name: string; aliases: string[]; color?: string | null; logo_url?: string | null; is_active: boolean }
+export interface Site { id: string; company_id: string; name: string; kind: SiteKind; kind_confirmed: boolean; project_code?: string | null; aliases: string[]; is_active: boolean }
 export interface SiteSuggestion { site_id: string; site_name: string; method: "exact" | "paren" | "canonical" | "prefix"; score: number }
 export interface SitePreviewEntry {
   company_id: string; company: string; name: string; name_norm: string; kind: string;
@@ -270,7 +273,7 @@ export interface EvmHistoryPoint {
 }
 
 export interface EvmCompany {
-  company_id: string; company: string; projects: EvmProject[]; total: EvmTotal; income: EvmIncome | null;
+  company_id: string; company: string; color?: string | null; logo_url?: string | null; projects: EvmProject[]; total: EvmTotal; income: EvmIncome | null;
   /** The "جمع" row the file itself printed (only when exactly one file of the company has it). */
   reported_total: (EvmFigures & { projects: number; project: string | null }) | null;
   ev_history?: EvmHistoryPoint[];
@@ -305,7 +308,7 @@ export interface ForecastAccuracy {
 export interface CauseNote { company?: string; text: string; category: string }
 export interface CauseBoard { total: number; categories: Record<string, number>; pareto: { category: string; count: number }[]; notes: CauseNote[] }
 export interface InsightsCompany {
-  company_id: string; company: string; total: InsightsLevel; projects: InsightsProject[];
+  company_id: string; company: string; color?: string | null; logo_url?: string | null; total: InsightsLevel; projects: InsightsProject[];
   forecast_accuracy: ForecastAccuracy; causes: CauseBoard;
 }
 export interface InsightsTrendPoint { period_end: string; pv: string | null; ev: string | null; ev_net: string | null; ac: string | null; cpi: number | null; spi: number | null; ev_is_period_income: boolean | null }
@@ -316,4 +319,23 @@ export interface InsightsResponse {
   holding: InsightsLevel | null;
   companies: InsightsCompany[];
   trends: { weeks: number; series: InsightsTrendSeries[] };
+}
+
+// ---- بسته‌ی گزارش هفتگی خودکار (فاز ۱: PDF + XLSX + شناسنامه فایل‌ها) ----------------------------------------
+
+export interface WeeklyPackFileSnapshot {
+  file_id: string; filename: string; company: string; kind: string; kind_label: string; status: string;
+  content_hash: string; received_at: string | null; received_at_fa: string; warning_count: number; warning_count_fa: string;
+}
+export interface WeeklyPackStatus {
+  report_id: string;
+  status: "not_generated" | "generating" | "ready" | "failed";
+  trigger: "auto" | "manual" | null;
+  generated_at: string | null;
+  generated_at_fa: string | null;
+  stale: boolean;
+  has_pdf: boolean;
+  has_xlsx: boolean;
+  files_snapshot: WeeklyPackFileSnapshot[];
+  error_message: string | null;
 }

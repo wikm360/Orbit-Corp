@@ -20,6 +20,7 @@ import { formatJalaliDate, formatWeekLabel, toFa } from "@/features/volume-repor
 import {
   addDecimalStrings,
   buildOverviewWheelCompanies,
+  countOverviewMotherProjects,
   formatCompanyScorecardPeriodNote,
   getCanonicalCompanyName,
   getCompanyColor,
@@ -197,19 +198,32 @@ export function PresentationScreen({ reportId }: { reportId: string }) {
       }
       sites.add(siteKey);
     }
+    const configuredById = new Map(settingsCompanies.map((c) => [c.id, c]));
+    const colorOf = (id: string, name: string, idx: number) =>
+      getCompanyColor(name, idx, configuredById.get(id)?.color);
+    const overviewCompanyCounts = companies.map((company) => ({
+      id: company.id,
+      name: company.name,
+      projectCount: (companySites.get(company.id) ?? companySites.get(company.name))?.size ?? 0,
+    }));
     const overviewCompanies = buildOverviewWheelCompanies(
-      companies.map((company) => ({
-        id: company.id,
-        name: company.name,
-        projectCount: (companySites.get(company.id) ?? companySites.get(company.name))?.size ?? 0,
-      })),
+      overviewCompanyCounts,
       settingsCompanies,
-    );
+    ).map((c) => ({
+      ...c,
+      color: configuredById.get(c.id)?.color ?? null,
+      logoUrl: configuredById.get(c.id)?.logo_url ?? null,
+    }));
+    const motherProjectCount = countOverviewMotherProjects(overviewCompanyCounts);
     result.push({
       key: "overview",
       render: (page) => (
         <Slide title="نمای کلی گزارش" subtitle={period} page={page} period={period}>
-          <HoldingRadialOverview companies={overviewCompanies} totalProjects={projects.length} />
+          <HoldingRadialOverview
+            companies={overviewCompanies}
+            totalProjects={projects.length}
+            motherProjectCount={motherProjectCount}
+          />
         </Slide>
       ),
     });
@@ -327,7 +341,7 @@ export function PresentationScreen({ reportId }: { reportId: string }) {
               companyName: comp.name,
               qty,
               pct: 0,
-              color: getCompanyColor(comp.name, cIdx),
+              color: colorOf(comp.id, comp.name, cIdx),
             });
           }
         }
@@ -371,7 +385,7 @@ export function PresentationScreen({ reportId }: { reportId: string }) {
           <span key={comp.id} className="flex items-center gap-2">
             <span
               className="h-3 w-3 shrink-0 rounded-full shadow-sm"
-              style={{ backgroundColor: getCompanyColor(comp.name, idx) }}
+              style={{ backgroundColor: colorOf(comp.id, comp.name, idx) }}
             />
             <span className="whitespace-nowrap">{comp.name}</span>
           </span>

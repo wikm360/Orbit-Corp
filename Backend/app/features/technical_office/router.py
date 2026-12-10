@@ -30,6 +30,7 @@ from .schemas import (
     IncomeUpdate,
     ImportReport,
     StatementCreate,
+    StatementGroupPage,
     StatementPage,
     StatementRead,
     StatementUpdate,
@@ -125,10 +126,35 @@ async def list_statements(
     type: str | None = None,
     is_final: bool | None = None,
     q: str | None = None,
+    order_by: str | None = None,
+    order: str | None = None,
     limit: int = Query(50, ge=1, le=500),
     offset: int = Query(0, ge=0),
 ):
-    return await service.list_statements(db, contract_id=contract_id, type=type, is_final=is_final, q=q, limit=limit, offset=offset)
+    return await service.list_statements(
+        db, contract_id=contract_id, type=type, is_final=is_final, q=q,
+        order_by=order_by, order=order, limit=limit, offset=offset,
+    )
+
+
+@router.get("/statements/grouped", response_model=StatementGroupPage)
+async def list_statements_grouped(
+    db: AsyncSession = Depends(get_db),
+    contract_id: uuid.UUID | None = None,
+    type: str | None = None,
+    is_final: bool | None = None,
+    q: str | None = None,
+    order_by: str | None = None,
+    order: str | None = None,
+    limit: int = Query(25, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+):
+    """Grouped view of the statements page: contract rows, nested matching statements,
+    plus `summary` totals over the whole filtered set (not only the visible page)."""
+    return await service.list_statements_grouped(
+        db, contract_id=contract_id, type=type, is_final=is_final, q=q,
+        order_by=order_by, order=order, limit=limit, offset=offset,
+    )
 
 
 @router.get("/statements/export")
@@ -147,8 +173,18 @@ async def export_statements(
 
 
 @router.get("/contracts/{contract_id}/statements", response_model=list[StatementRead])
-async def list_contract_statements(contract_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
-    return await service.list_contract_statements(db, contract_id)
+async def list_contract_statements(
+    contract_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    type: str | None = None,
+    is_final: bool | None = None,
+    q: str | None = None,
+    order_by: str | None = None,
+    order: str | None = None,
+):
+    return await service.list_contract_statements(
+        db, contract_id, type=type, is_final=is_final, q=q, order_by=order_by, order=order,
+    )
 
 
 @router.post("/contracts/{contract_id}/statements", response_model=StatementRead, status_code=201)

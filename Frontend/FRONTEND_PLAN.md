@@ -124,4 +124,14 @@ BROWSER_CHANNEL=chrome npm run test:browser
 - **کارت امتیاز شرکت:** جدول پروژه‌ها (PV/EV/AC میلیارد ریال، SPI/CPI، حاشیه علامت‌دار) با سه چیپ چراغ (پیشرفت/هزینه/سود) و برچسب منبع PV؛ زیر آن دو پنل: **دقت پیش‌بینی** (بایاس علامت‌دار با جهت خوش‌بین/بدبین، MAE، هشدار «بایاس N هفته‌ی پیاپی») و **تابلوی علل** (دسته‌های قطعی بک‌اند + پارتو + متن یادداشت کنار دسته‌اش).
 - **روند هفتگی SPI/CPI:** نمودار ECharts (میانگین ساده‌ی پروژه‌های شرکت انتخابی در هر هفته؛ محور ۰–۲)، انتخاب بازه‌ی ۸/۱۲/۲۶ هفته.
 
-قواعد همان قواعد ماژول حجم است: اعداد exact رشته‌ای و میلیارد ریال با `formatBillionRial`، تاریخ شمسی، نبود داده ≠ صفر، state در effect با `runSoon`. تست قرارداد: رندر داشبورد با fixture (KPI، خانه‌ی حرارتی، چیپ‌های چراغ، بایاس، علل، شمار قرمز) و تست خالص `worseStatus` — در `tests/volume-reports-contract.test.cjs`.
+قواعد همان قواعد ماژول حجم است: اعداد exact رشته‌ای و میلیارد ریال با `formatBillionRial`، تاریخ شمسی، نبود داده ≠ صفر، state در effect با `runSoon`. تست قرارداد: رندر داشبورد با fixture (KPI، خانه‌ی حرارتی، چیپ‌های چراغ، بایاس، علل، شمار قرمز)، رنگ/لوگوی master data، برچسب هشدارهای فاز ۰ و دکمه‌های گزارش هفتگی — در `tests/volume-reports-contract.test.cjs` (۷۱/۷۱).
+
+### تکمیل فاز ۱ (آذر ۱۴۰۵)
+- **گزارش هفتگی خودکار:** دکمه‌های «گزارش هفتگی PDF» و «گزارش هفتگی Excel» در هدر `ReportDetailScreen.tsx` (همراه تاریخ و ساعت شمسی آخرین تولید خودکار بسته و نشان `stale`) و در هدر `InsightsDashboardScreen.tsx` — متصل به `/volume-reports/{id}/weekly-pack*`.
+- **Master data شرکت‌ها:** `getCompanyColor` و `matchCompanyLogo` در هر دو کپی `presentation.ts` اول `color`/`logo_url` ذخیره‌شده در DB را استفاده می‌کنند و در صورت NULL به پالت/لوگوهای ثابت fallback می‌کنند (`InsightsDashboardScreen`، `PresentationScreen`، `HoldingRadialOverview`).
+- **تنظیمات و کیفیت داده:** در `SettingsPanel.tsx` ویرایش رنگ/لوگوی شرکت‌ها، `project_code` (کد پروژه واحد) کارگاه‌ها و تب جدید «آستانه‌های مدیریتی» (`/settings/thresholds`) اضافه شد؛ در `SourcesPanel.tsx` و `lib/status.ts` برچسب و جزئیات فارسی هشدارهای validator فاز ۰ اضافه شد؛ در `AnalyticsPanel.tsx` عنوان خام شیت‌های هزینه‌ی بی‌کارگاه (`raw_site_name`، A5) و دکمه‌های «نمایش همه / نمایش کمتر» همراه شمارش کل (رفع A8) اضافه شدند.
+
+### شیفت به پوسته‌ی چندصفحه‌ای «آزمایشگاه آنالیز داده» (فاز ۰ سوئیت آنالیز — آذر ۱۴۰۵)
+- مستندات و نقشه‌ی ۵فازه‌ی کامل در ریشه‌ی مخزن: `../Analytics-Suite/README.md` و وضعیت زنده در `../Analytics-Suite/progress/STATUS.md`.
+- ماژول اختصاصی `src/features/analytics-suite/` (`SuiteShell.tsx`, `PhasePlaceholder.tsx`, `lib/modules.ts`, `api/analyticsSuiteApi.ts`, `types.ts`) و پوسته‌ی مشترک `src/app/(main)/volume-reports/insights/layout.tsx` برای ۷ زیرمسیر تخصصی: `/audit`, `/fleet`, `/evm-risk`, `/revenue`, `/costs`, `/forecasting`, `/portfolio` (در کنار نمای کلی فعلی در `/volume-reports/insights`).
+- برچسب منوی کنار در `AppSidebar.tsx` به «آزمایشگاه آنالیز داده» تغییر یافت و `isActive` برای تفکیک `/volume-reports` و `/volume-reports/insights/*` اصلاح شد. تست قرارداد: ۷۲/۷۲ passed.

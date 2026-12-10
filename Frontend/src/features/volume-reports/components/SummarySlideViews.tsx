@@ -7,13 +7,14 @@ import { unitLabel } from "../lib/format";
 import { toFa } from "../lib/jalali";
 import {
   formatPresentationQuantity,
+  formatSummaryMetricTitle,
   planSymmetricBentoGrid,
   type BentoCellPlan,
 } from "../lib/presentation";
 import type { CatalogItem, ResultRow } from "../types";
 
 function formatMetricTitle(item: CatalogItem): string {
-  return item.key === "asphalt_total" ? "آسفالت" : item.title_fa;
+  return formatSummaryMetricTitle(item);
 }
 
 export function fitTextMaxPx(probe: HTMLSpanElement, text: string, minPx: number, maxPx: number, maxWidth: number): number {

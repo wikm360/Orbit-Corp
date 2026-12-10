@@ -31,6 +31,7 @@
 | دفتر فنی، قرارداد، صورت‌وضعیت و درآمد | [flows/technical-office.md](flows/technical-office.md) |
 | انتقال دیتای گزارش‌های حجم از سیستم لوکال به سرور | [ops/vr-data-promotion.md](ops/vr-data-promotion.md) |
 | برنامه و وضعیت تحلیل عملکرد/هزینه‌ی گزارش‌های حجم | [volume-analytics-plan.md](volume-analytics-plan.md) |
+| **سوئیت آنالیز داده‌ی هلدینگ (۷صفحه‌ای — آماری/احتمالاتی/ممیزی)** | [`../../Analytics-Suite/README.md`](../../Analytics-Suite/README.md) + [`../../Analytics-Suite/progress/STATUS.md`](../../Analytics-Suite/progress/STATUS.md) |
 | یافته‌های ممیزی دیتابیس، فایل‌های منبع و پارسر تحلیل گزارش حجم | [volume-analytics-audit.md](volume-analytics-audit.md) |
 | سقف مصرف توکن هر کاربر (اندازه‌گیری، اعمال، ریست/تمدید) | [flows/token-quota.md](flows/token-quota.md) |
 | هویت/برند سازمان (نام، لوگو، رنگ‌ها، متن ورود) | [flows/branding.md](flows/branding.md) |

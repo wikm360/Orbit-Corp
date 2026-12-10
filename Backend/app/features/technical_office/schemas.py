@@ -149,6 +149,40 @@ class StatementPage(BaseModel):
     total: int
 
 
+class StatementTypeTotal(BaseModel):
+    """Per-type roll-up shown at the bottom of the statements page."""
+    type: StatementType
+    count: int = 0
+    amount: Decimal = Decimal("0")
+
+
+class StatementsSummary(BaseModel):
+    """Aggregates over the entire filtered statement set — independent of limit/offset."""
+    total_count: int = 0
+    total_amount: Decimal = Decimal("0")
+    final_count: int = 0
+    final_amount: Decimal = Decimal("0")
+    non_final_count: int = 0
+    non_final_amount: Decimal = Decimal("0")
+    by_type: list[StatementTypeTotal] = Field(default_factory=list)
+
+
+class StatementGroupRead(BaseModel):
+    """One contract row of the grouped statements view, with its matching statements nested."""
+    model_config = ConfigDict(from_attributes=True)
+
+    contract: ContractRead
+    statement_count: int = 0
+    statements_amount: Decimal = Decimal("0")
+    statements: list[StatementRead] = Field(default_factory=list)
+
+
+class StatementGroupPage(BaseModel):
+    items: list[StatementGroupRead]
+    total: int  # contracts, not statements — pagination runs on contract rows
+    summary: StatementsSummary
+
+
 # ------------------------------------------------------------------ incomes
 class IncomeCreate(BaseModel):
     gross_amount: Decimal

@@ -635,12 +635,24 @@ test('presentation computes hole-free symmetric bento grids for the summary slid
   assert.equal(bento12.rows, 3);
   assert.equal(bento12.cells.reduce((acc, c) => acc + c.colSpan, 0), 12);
   assert.equal(bento12.cells.filter((c) => c.colSpan === 2).length, 0);
+
+  assert.equal(pres.formatSummaryMetricTitle({ key: 'asphalt_total', title_fa: 'آسفالت (جمع)' }), 'آسفالت');
+  assert.equal(pres.formatSummaryMetricTitle({ key: 'rebar', title_fa: 'آرماتور' }), 'آرماتور بندی');
+  assert.equal(pres.formatSummaryMetricTitle({ key: 'formwork', title_fa: 'قالب' }), 'قالب بندی');
+  assert.equal(
+    pres.formatSummaryMetricTitle({ key: 'mining_load', title_fa: 'بارگیری ماده معدنی و باطله' }),
+    'بارگیری و حمل ماده معدنی و باطله',
+  );
+  assert.equal(pres.formatSummaryMetricTitle({ key: 'concrete', title_fa: 'بتن' }), 'بتن');
 });
 
 test('presentation overview semi-circular radar distributes companies symmetrically below center mother card', () => {
   assert.equal(pres.getCompanyColor('محور گستر نصر'), '#252850');
   assert.equal(pres.matchCompanyLogo('آبادگران رفاه نصر')?.src, '/volume-reports/logo_abadgaran.png');
 
+  assert.equal(pres.isMotherOverviewCompany('شرکت محور گستر نصر'), true);
+  assert.equal(pres.isMotherOverviewCompany('محور\u200cگستر نصر'), true);
+  assert.equal(pres.isMotherOverviewCompany('آبادگران رفاه نصر'), false);
   assert.equal(pres.isExcludedFromOverviewRing('شرکت محور گستر نصر'), true);
   assert.equal(pres.isExcludedFromOverviewRing('محور\u200cگستر نصر'), true);
   assert.equal(pres.isExcludedFromOverviewRing('شرکت جهاد نصر کرمان'), true);
@@ -649,19 +661,26 @@ test('presentation overview semi-circular radar distributes companies symmetrica
   assert.equal(pres.isExcludedFromOverviewRing('جهاد نصر سیستان'), false);
   assert.equal(pres.isExcludedFromOverviewRing('آبادگران رفاه نصر'), false);
 
+  const reportOverviewInputs = [
+    { id: 'm', name: 'محور گستر نصر', projectCount: 5 },
+    { id: 'a', name: 'آبادگران', projectCount: 4 },
+    { id: 'f', name: 'فراگیر', projectCount: 3 },
+    { id: 'g', name: 'گلومک سازه', projectCount: 4 },
+    { id: 's', name: 'جهاد نصر سیستان و بلوچستان', projectCount: 1 },
+  ];
   const builtOverview = pres.buildOverviewWheelCompanies(
-    [
-      { id: 'm', name: 'محور گستر نصر', projectCount: 2 },
-      { id: 'a', name: 'آبادگران', projectCount: 6 },
-      { id: 'f', name: 'فراگیر', projectCount: 2 },
-      { id: 'g', name: 'گلومک سازه', projectCount: 6 },
-      { id: 's', name: 'جهاد نصر سیستان و بلوچستان', projectCount: 2 },
-    ],
+    reportOverviewInputs,
     [{ id: 't-db', name: 'تژه', is_active: true }],
   );
   assert.equal(builtOverview.length, 5);
   assert.equal(builtOverview.some((c) => c.name === 'تژه' && c.projectCount === 0 && c.id === 't-db'), true);
   assert.equal(builtOverview.some((c) => c.name.includes('محور')), false);
+  const motherProjects = pres.countOverviewMotherProjects(reportOverviewInputs);
+  assert.equal(motherProjects, 5);
+  assert.equal(
+    motherProjects + builtOverview.reduce((sum, c) => sum + c.projectCount, 0),
+    17,
+  );
 
   const builtFallbackTezhe = pres.buildOverviewWheelCompanies([
     { id: 'a', name: 'آبادگران', projectCount: 1 },
@@ -866,4 +885,58 @@ test('insights dashboard renders holding KPIs, heatmap, scorecard, forecast bias
   // trends section with the weeks selector
   assert.match(html, /روند هفتگی SPI و CPI/);
   assert.match(html, /۸ هفته/);
+});
+
+// ---- تکمیل فاز ۱: master data شرکت‌ها، هشدارهای validator، گزارش هفتگی در داشبورد ------------------------------
+
+test('company color and logo prefer API master data and fall back to static defaults', () => {
+  assert.equal(pres.getCompanyColor('آبادگران رفاه نصر', 0, '#123456'), '#123456');
+  assert.equal(pres.getCompanyColor('آبادگران رفاه نصر', 0, null), '#d97706');
+  assert.equal(pres.matchCompanyLogo('آبادگران رفاه نصر', '/custom/logo.png')?.src, '/custom/logo.png');
+  assert.equal(pres.matchCompanyLogo('آبادگران رفاه نصر', null)?.src, '/volume-reports/logo_abadgaran.png');
+});
+
+test('describeWarning renders Persian details for phase-0 validator and expense warnings', () => {
+  assert.match(describeWarning({ code: 'excel_formula_error', sample: '#REF!', cells: ['r6c20'] }), /خطای فرمول.*#REF!.*r6c20/);
+  assert.match(describeWarning({ code: 'evm_total_mismatch', label: 'PV', declared_total: '183', rows_sum: '158' }), /مغایرت جمع.*PV.*۱۸۳.*۱۵۸/);
+  assert.match(describeWarning({ code: 'evm_negative_value', label: 'AC', count: 2 }), /مقدار منفی.*AC.*۲/);
+  assert.match(describeWarning({ code: 'expense_machine_rows_unreadable', count: 3 }), /ماشین.*۳/);
+});
+
+test('insights dashboard uses master-data company color and renders weekly pack download actions', () => {
+  const fixture = insightsFixture();
+  fixture.companies[0].color = '#0f766e';
+  const html = render(React.createElement(InsightsDashboard, {
+    data: fixture, weeks: 8, onWeeksChange: noop, onDownloadPack: noop, downloadingFormat: null,
+  }));
+  assert.match(html, /background-color:#0f766e/);
+  assert.match(html, /گزارش هفتگی PDF/);
+  assert.match(html, /گزارش هفتگی Excel/);
+});
+
+// ---- پوسته‌ی چندصفحه‌ای سوئیت آنالیز داده (فاز ۰) ---------------------------------------------------------------
+
+const { SUITE_MODULES, getSuiteModule } = load('features/analytics-suite/lib/modules.ts', componentMocks);
+const { PhasePlaceholderCard } = load('features/analytics-suite/components/PhasePlaceholder.tsx', componentMocks);
+
+test('analytics suite exposes all 7 specialized analytical modules under /volume-reports/insights/*', () => {
+  assert.equal(SUITE_MODULES.length, 7);
+  assert.deepEqual(
+    SUITE_MODULES.map((m) => m.key),
+    ['audit', 'fleet', 'evm-risk', 'revenue', 'costs', 'forecasting', 'portfolio'],
+  );
+  assert.ok(SUITE_MODULES.every((m) => m.href.startsWith('/volume-reports/insights/') && m.methods.length >= 3));
+  const html = render(React.createElement(PhasePlaceholderCard, {
+    moduleMeta: getSuiteModule('audit'),
+    overview: {
+      project_id: 'p1',
+      selected_report: { id: 'r1', title: 'r', period_label: 'هفته اول آذر', period_start: '2026-11-23', period_end: '2026-11-29', status: 'needs_review' },
+      reports: [],
+      coverage: { reports_processed: 4, files: 18, evm_rows: 51, volume_lines: 249, expense_rows: 495, line_prices: 800, raw_sheets: 303 },
+      modules: [],
+    },
+  }));
+  assert.match(html, /ممیزی سلامت و کشف تناقض‌ها/);
+  assert.match(html, /هفته اول آذر/);
+  assert.match(html, /۳۰۳/);
 });

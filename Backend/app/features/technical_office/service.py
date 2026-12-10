@@ -267,6 +267,87 @@ async def delete_contract(db: AsyncSession, contract_id: uuid.UUID) -> None:
 
 
 # ------------------------------------------------------------------ statements
+# Sortable columns for statement lists (query params are whitelisted, never raw input).
+_STATEMENT_ORDER_FIELDS = {
+    "created_at": ToStatement.created_at,
+    "statement_no": ToStatement.statement_no,
+    "amount": ToStatement.amount,
+}
+
+
+def _statement_order(order_by: str | None, order: str | None) -> tuple:
+    """Order clause for statement lists; default = newest first, `id` breaks ties."""
+    column = _STATEMENT_ORDER_FIELDS.get(order_by or "created_at")
+    if column is None:
+        raise BadRequestError(f"invalid order_by: {order_by}")
+    direction = order or "desc"
+    if direction not in ("asc", "desc"):
+        raise BadRequestError(f"invalid order: {order}")
+    return (column.desc() if direction == "desc" else column.asc(), ToStatement.id)
+
+
+def _statement_conditions(
+    *, contract_id: uuid.UUID | None, type: str | None, is_final: bool | None, q: str | None
+) -> list:
+    """Shared WHERE conditions of the statement lists; callers must join ToContract (needed by `q`)."""
+    conditions = []
+    if contract_id is not None:
+        conditions.append(ToStatement.contract_id == contract_id)
+    if type:
+        conditions.append(ToStatement.type == _parse_enum(StatementType, type, "type"))
+    if is_final is not None:
+        conditions.append(ToStatement.is_final == is_final)
+    if q:
+        pattern = f"%{q}%"
+        conditions.append(
+            (ToStatement.statement_no.ilike(pattern))
+            | (ToContract.contract_no.ilike(pattern))
+            | (ToContract.project_name.ilike(pattern))
+            | (ToContract.name.ilike(pattern))
+        )
+    return conditions
+
+
+async def _statements_summary(db: AsyncSession, conditions: list) -> dict:
+    """Counts/sums over the ENTIRE filtered statement set, split by type and finality.
+
+    The statements page shows these at the bottom, so they must be independent of
+    limit/offset — aggregating only the visible page would silently under-report.
+    """
+    rows = (
+        await db.execute(
+            select(
+                ToStatement.type,
+                func.count(),
+                func.coalesce(func.sum(ToStatement.amount), Decimal("0")),
+                func.count().filter(ToStatement.is_final),
+                func.coalesce(func.sum(ToStatement.amount).filter(ToStatement.is_final), Decimal("0")),
+            )
+            .join(ToContract, ToContract.id == ToStatement.contract_id)
+            .where(*conditions)
+            .group_by(ToStatement.type)
+        )
+    ).all()
+    by_type = {kind: {"type": kind, "count": 0, "amount": Decimal("0")} for kind in StatementType}
+    total_count, total_amount = 0, Decimal("0")
+    final_count, final_amount = 0, Decimal("0")
+    for kind, count_, amount_, final_count_, final_amount_ in rows:
+        by_type[kind] = {"type": kind, "count": count_, "amount": amount_}
+        total_count += count_
+        total_amount += amount_
+        final_count += final_count_
+        final_amount += final_amount_
+    return {
+        "total_count": total_count,
+        "total_amount": total_amount,
+        "final_count": final_count,
+        "final_amount": final_amount,
+        "non_final_count": total_count - final_count,
+        "non_final_amount": total_amount - final_amount,
+        "by_type": [by_type[kind] for kind in StatementType],
+    }
+
+
 async def list_statements(
     db: AsyncSession,
     *,
@@ -274,6 +355,8 @@ async def list_statements(
     type: str | None = None,
     is_final: bool | None = None,
     q: str | None = None,
+    order_by: str | None = None,
+    order: str | None = None,
     limit: int = 50,
     offset: int = 0,
 ) -> dict:
@@ -281,34 +364,99 @@ async def list_statements(
     query = (
         select(ToStatement, ToContract)
         .join(ToContract, ToContract.id == ToStatement.contract_id)
-        .order_by(ToStatement.created_at.desc())
+        .where(*_statement_conditions(contract_id=contract_id, type=type, is_final=is_final, q=q))
+        .order_by(*_statement_order(order_by, order))
     )
-    if contract_id is not None:
-        query = query.where(ToStatement.contract_id == contract_id)
-    if type:
-        query = query.where(ToStatement.type == _parse_enum(StatementType, type, "type"))
-    if is_final is not None:
-        query = query.where(ToStatement.is_final == is_final)
-    if q:
-        pattern = f"%{q}%"
-        query = query.where(
-            (ToStatement.statement_no.ilike(pattern))
-            | (ToContract.contract_no.ilike(pattern))
-            | (ToContract.project_name.ilike(pattern))
-            | (ToContract.name.ilike(pattern))
-        )
-
     return await _page(db, query, limit, offset, lambda row: _statement_row(row[0], row[1]))
 
 
-async def list_contract_statements(db: AsyncSession, contract_id: uuid.UUID) -> list[dict]:
+async def list_contract_statements(
+    db: AsyncSession,
+    contract_id: uuid.UUID,
+    *,
+    type: str | None = None,
+    is_final: bool | None = None,
+    q: str | None = None,
+    order_by: str | None = None,
+    order: str | None = None,
+) -> list[dict]:
     contract = await db.get(ToContract, contract_id)
     if contract is None:
         raise NotFoundError("Contract not found")
     rows = (
-        await db.execute(select(ToStatement).where(ToStatement.contract_id == contract_id).order_by(ToStatement.created_at))
+        await db.execute(
+            select(ToStatement)
+            .join(ToContract, ToContract.id == ToStatement.contract_id)
+            .where(
+                ToStatement.contract_id == contract_id,
+                *_statement_conditions(contract_id=None, type=type, is_final=is_final, q=q),
+            )
+            .order_by(*_statement_order(order_by, order))
+        )
     ).scalars().all()
     return [_statement_row(s, contract) for s in rows]
+
+
+async def list_statements_grouped(
+    db: AsyncSession,
+    *,
+    contract_id: uuid.UUID | None = None,
+    type: str | None = None,
+    is_final: bool | None = None,
+    q: str | None = None,
+    order_by: str | None = None,
+    order: str | None = None,
+    limit: int = 25,
+    offset: int = 0,
+) -> dict:
+    """Grouped statements view: one row per contract with its matching statements nested.
+
+    Pagination runs on contract rows; `summary` aggregates the WHOLE filtered set so the
+    page-end totals stay correct regardless of which contracts are visible.
+    """
+    conditions = _statement_conditions(contract_id=contract_id, type=type, is_final=is_final, q=q)
+    matching_contracts = (
+        select(ToStatement.contract_id)
+        .join(ToContract, ToContract.id == ToStatement.contract_id)
+        .where(*conditions)
+    )
+    page = await _page(
+        db,
+        select(ToContract)
+        .where(ToContract.id.in_(matching_contracts))
+        .order_by(ToContract.created_at.desc(), ToContract.id),
+        limit,
+        offset,
+        lambda row: row[0],
+    )
+
+    groups = []
+    contracts = page["items"]
+    if contracts:
+        # One query for the page's statements (no N+1), grouped in Python.
+        statement_rows = (
+            await db.execute(
+                select(ToStatement)
+                .join(ToContract, ToContract.id == ToStatement.contract_id)
+                .where(ToStatement.contract_id.in_([c.id for c in contracts]), *conditions)
+                .order_by(*_statement_order(order_by, order))
+            )
+        ).scalars().all()
+        by_contract: dict[uuid.UUID, list[ToStatement]] = {}
+        for statement in statement_rows:
+            by_contract.setdefault(statement.contract_id, []).append(statement)
+        for contract in contracts:
+            statements = by_contract.get(contract.id, [])
+            groups.append(
+                {
+                    "contract": _contract_row(contract),
+                    "statement_count": len(statements),
+                    "statements_amount": sum((s.amount for s in statements), Decimal("0")),
+                    "statements": [_statement_row(s, contract) for s in statements],
+                }
+            )
+
+    return {"items": groups, "total": page["total"], "summary": await _statements_summary(db, conditions)}
 
 
 def _valid_jalali(value: str | None) -> bool:

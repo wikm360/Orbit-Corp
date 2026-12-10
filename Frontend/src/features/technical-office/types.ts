@@ -55,6 +55,37 @@ export interface Statement {
   project_name?: string | null;
 }
 
+export interface StatementTypeTotal {
+  type: StatementType;
+  count: number;
+  amount: string;
+}
+
+/** Aggregates over the ENTIRE filtered set — independent of pagination (page-end totals). */
+export interface StatementsSummary {
+  total_count: number;
+  total_amount: string;
+  final_count: number;
+  final_amount: string;
+  non_final_count: number;
+  non_final_amount: string;
+  by_type: StatementTypeTotal[];
+}
+
+/** One contract row of the grouped statements view, with its matching statements nested. */
+export interface StatementGroup {
+  contract: Contract;
+  statement_count: number;
+  statements_amount: string;
+  statements: Statement[];
+}
+
+export interface StatementGroupPage {
+  items: StatementGroup[];
+  total: number; // contract rows, not statements
+  summary: StatementsSummary;
+}
+
 export interface Income {
   id: string;
   statement_id: string;

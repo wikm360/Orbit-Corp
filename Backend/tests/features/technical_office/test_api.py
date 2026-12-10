@@ -281,3 +281,118 @@ async def test_income_letter_identity_is_auto_assigned(client):
         f"/api/v1/technical-office/incomes/{first['id']}", json={"gross_amount": "2000", "letter_no": ""}, headers=root
     )
     assert edited.json()["letter_no"] == "1405-د-001"
+
+
+@pytest.mark.asyncio
+async def test_statements_grouped_by_contract_summary_covers_whole_filtered_set(client, db_session):
+    """Grouped view: contract rows with nested matching statements; the page-end summary
+    must aggregate the WHOLE filtered set even when pagination shows a single contract."""
+    ((root, _), _) = await make_super_admin_and_user(client)
+    contract_a = await _contract(client, root, contract_no="A-1", project_name="پروژه الف")
+    contract_b = await _contract(client, root, contract_no="B-2", project_name="پروژه ب")
+    await _contract(client, root, contract_no="C-3", project_name="پروژه ج")  # بدون صورت‌وضعیت → نباید بیاید
+    first = await _statement(client, root, contract_a["id"], type="وضعیت", statement_no="1", amount="100", is_final=True)
+    second = await _statement(client, root, contract_a["id"], type="تعدیل", statement_no="2", amount="50", is_final=False)
+    third = await _statement(client, root, contract_b["id"], type="وضعیت", statement_no="3", amount="200", is_final=False)
+
+    # Pin created_at so the default newest-first ordering is deterministic.
+    from datetime import datetime, timezone
+
+    from sqlalchemy import update
+
+    from app.features.technical_office.models import ToStatement
+
+    await db_session.execute(
+        update(ToStatement).where(ToStatement.id == first["id"]).values(created_at=datetime(2026, 1, 1, tzinfo=timezone.utc))
+    )
+    await db_session.execute(
+        update(ToStatement)
+        .where(ToStatement.id.in_([second["id"], third["id"]]))
+        .values(created_at=datetime(2026, 2, 1, tzinfo=timezone.utc))
+    )
+    await db_session.commit()
+
+    page = (await client.get("/api/v1/technical-office/statements/grouped", headers=root)).json()
+    assert page["total"] == 2  # contract rows, not statements; the statement-less contract stays hidden
+    assert {g["contract"]["id"] for g in page["items"]} == {contract_a["id"], contract_b["id"]}
+    group_a = next(g for g in page["items"] if g["contract"]["id"] == contract_a["id"])
+    assert group_a["contract"]["contract_no"] == "A-1"
+    assert group_a["statement_count"] == 2 and int(float(group_a["statements_amount"])) == 150
+    assert [s["id"] for s in group_a["statements"]] == [second["id"], first["id"]]  # از آخرین به اولین
+
+    # Pagination runs on contracts, yet the summary still covers all three statements.
+    tiny_page = (await client.get("/api/v1/technical-office/statements/grouped?limit=1", headers=root)).json()
+    assert len(tiny_page["items"]) == 1 and tiny_page["total"] == 2
+    summary = tiny_page["summary"]
+    assert summary["total_count"] == 3 and int(float(summary["total_amount"])) == 350
+    assert summary["final_count"] == 1 and int(float(summary["final_amount"])) == 100
+    assert summary["non_final_count"] == 2 and int(float(summary["non_final_amount"])) == 250
+    by_type = {row["type"]: row for row in summary["by_type"]}
+    assert by_type["وضعیت"]["count"] == 2 and int(float(by_type["وضعیت"]["amount"])) == 300
+    assert by_type["تعدیل"]["count"] == 1 and int(float(by_type["تعدیل"]["amount"])) == 50
+    assert by_type["مابه‌التفاوت"]["count"] == 0 and int(float(by_type["مابه‌التفاوت"]["amount"])) == 0
+
+    # Filters restrict both the contract rows and the nested statements.
+    by_contract = (
+        await client.get(f"/api/v1/technical-office/statements/grouped?contract_id={contract_a['id']}", headers=root)
+    ).json()
+    assert by_contract["total"] == 1 and by_contract["items"][0]["statement_count"] == 2
+    by_type_filter = (await client.get("/api/v1/technical-office/statements/grouped?type=وضعیت", headers=root)).json()
+    assert by_type_filter["total"] == 2 and all(g["statement_count"] == 1 for g in by_type_filter["items"])
+    assert by_type_filter["summary"]["total_count"] == 2
+    by_final = (await client.get("/api/v1/technical-office/statements/grouped?is_final=true", headers=root)).json()
+    assert by_final["total"] == 1 and by_final["items"][0]["statement_count"] == 1
+    by_q = (await client.get("/api/v1/technical-office/statements/grouped?q=A-1", headers=root)).json()
+    assert by_q["total"] == 1 and by_q["summary"]["total_count"] == 2
+
+    # Nested ordering is controllable and the whitelist rejects unknown fields.
+    ordered = (
+        await client.get(
+            f"/api/v1/technical-office/statements/grouped?contract_id={contract_a['id']}&order_by=amount&order=desc",
+            headers=root,
+        )
+    ).json()
+    assert [int(float(s["amount"])) for s in ordered["items"][0]["statements"]] == [100, 50]
+    assert (await client.get("/api/v1/technical-office/statements/grouped?order_by=bogus", headers=root)).status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_statement_ordering_params_on_flat_and_nested_lists(client, db_session):
+    """`order_by`/`order` work on the flat and nested lists; nested default = newest first."""
+    ((root, _), _) = await make_super_admin_and_user(client)
+    contract = await _contract(client, root)
+    older = await _statement(client, root, contract["id"], type="وضعیت", statement_no="1", amount="100")
+    newer = await _statement(client, root, contract["id"], type="تعدیل", statement_no="2", amount="300")
+
+    from datetime import datetime, timedelta, timezone
+
+    from sqlalchemy import update
+
+    from app.features.technical_office.models import ToStatement
+
+    base = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    await db_session.execute(update(ToStatement).where(ToStatement.id == older["id"]).values(created_at=base))
+    await db_session.execute(update(ToStatement).where(ToStatement.id == newer["id"]).values(created_at=base + timedelta(days=1)))
+    await db_session.commit()
+
+    nested = (await client.get(f"/api/v1/technical-office/contracts/{contract['id']}/statements", headers=root)).json()
+    assert [s["id"] for s in nested] == [newer["id"], older["id"]]  # default = newest first
+    ascending = (
+        await client.get(f"/api/v1/technical-office/contracts/{contract['id']}/statements?order=asc", headers=root)
+    ).json()
+    assert [s["id"] for s in ascending] == [older["id"], newer["id"]]
+    filtered = (
+        await client.get(f"/api/v1/technical-office/contracts/{contract['id']}/statements?type=وضعیت", headers=root)
+    ).json()
+    assert [s["id"] for s in filtered] == [older["id"]]
+    q_filtered = (
+        await client.get(f"/api/v1/technical-office/contracts/{contract['id']}/statements?q=2", headers=root)
+    ).json()
+    assert [s["id"] for s in q_filtered] == [newer["id"]]
+    assert (
+        await client.get(f"/api/v1/technical-office/contracts/{contract['id']}/statements?order_by=bogus", headers=root)
+    ).status_code == 400
+
+    flat = (await client.get("/api/v1/technical-office/statements?order_by=amount&order=desc", headers=root)).json()
+    assert [int(float(s["amount"])) for s in flat["items"]] == [300, 100]
+    assert (await client.get("/api/v1/technical-office/statements?order_by=amount&order=sideways", headers=root)).status_code == 400
