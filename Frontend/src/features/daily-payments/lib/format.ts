@@ -52,4 +52,5 @@ export const FLAG_LABEL: Record<string, string> = {
   project_no_code: "پروژه بدون کد",
   multi_moein_balance: "چند مانده",
   evidence_match: "تطبیق با شواهد سند",
+  moein_split: "تقسیم معین (تسویه + پیش‌پرداخت)",
 };
