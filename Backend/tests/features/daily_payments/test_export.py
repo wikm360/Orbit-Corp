@@ -60,9 +60,9 @@ def test_only_confirmed_columns_are_filled():
         "ردیف قلم": 1,  # R2: continuous 1..n
         "کد معین": 211238,  # numeric — Rahkaran's importer rejects text in numeric columns
         "حروف اختصاری ارز مبنا": "IRR",
-        "شرح قلم": "پرداخت به حساب اشخاص طبق سند",  # fixed phrase (accountant's instruction)
+        "شرح": "پرداخت به حساب اشخاص طبق سند",  # fixed voucher-head phrase (accountant's instruction)
+        "شرح قلم": filled["شرح قلم"],  # the per-payment R9 sentence
         "بدهکار": 2110000000.0,  # real number, never text (R1: debit only, بستانکار stays empty)
-        "شرح": filled["شرح"],
         "سطح 4": 251001,
         "سطح 5": 661279,
     }
@@ -84,14 +84,16 @@ def test_missing_level_codes_stay_empty_not_zero():
     assert row[SAMPLE_HEADER.index("کد معین")] == 211238  # unmatched person still exports (R6), numeric
 
 
-def test_line_description_is_fixed_phrase():
-    ws = _read([_line(description="پرداخت به حساب (X) به شماره شبا (IR120570000000123456789012) بابت پروژه (چنگوله)")])
-    assert ws.cell(row=2, column=SAMPLE_HEADER.index("شرح") + 1).value.startswith("پرداخت به حساب (X)")
-    assert ws.cell(row=2, column=SAMPLE_HEADER.index("شرح قلم") + 1).value == "پرداخت به حساب اشخاص طبق سند"
+def test_head_description_is_fixed_and_line_description_is_detailed():
+    description = "پرداخت به حساب (X) به شماره شبا (IR12-0570-0000-0012-3456-7890-12) بابت پروژه (چنگوله)"
+    ws = _read([_line(description=description)])
+    # «شرح» = fixed voucher-head phrase for every line; «شرح قلم» = the per-payment sentence.
+    assert ws.cell(row=2, column=SAMPLE_HEADER.index("شرح") + 1).value == "پرداخت به حساب اشخاص طبق سند"
+    assert ws.cell(row=2, column=SAMPLE_HEADER.index("شرح قلم") + 1).value == description
 
 
 def test_formula_injection_guard():
     ws = _read([_line(description="=cmd|' /C calc'!A0", sheba=None)])
-    assert ws.cell(row=2, column=SAMPLE_HEADER.index("شرح") + 1).value == "'=cmd|' /C calc'!A0"
-    # شرح قلم is the fixed constant phrase — nothing user-supplied reaches it.
-    assert ws.cell(row=2, column=SAMPLE_HEADER.index("شرح قلم") + 1).value == "پرداخت به حساب اشخاص طبق سند"
+    # The user-supplied line description is guarded in «شرح قلم»; «شرح» is the fixed constant phrase.
+    assert ws.cell(row=2, column=SAMPLE_HEADER.index("شرح قلم") + 1).value == "'=cmd|' /C calc'!A0"
+    assert ws.cell(row=2, column=SAMPLE_HEADER.index("شرح") + 1).value == "پرداخت به حساب اشخاص طبق سند"
