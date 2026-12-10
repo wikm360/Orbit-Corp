@@ -9,6 +9,9 @@ export interface User {
   accounting_access: boolean;
   technical_office_access?: boolean;
   accounting_access_granted_at?: string | null;
+  /** Effective access to the daily-payments (پرداختی‌های روزانه) page: super admins always, others only when a super admin granted it. Fully independent of accounting access. */
+  daily_payments_access?: boolean;
+  daily_payments_access_granted_at?: string | null;
   /** Effective access to the delegated user-management page: super admins always, everyone else only when a super admin granted it. */
   user_management_access?: boolean;
   /** Effective access to team/project administration (the workspace page): admins always, everyone else only when a super admin granted it. */

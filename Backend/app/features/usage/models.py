@@ -19,7 +19,7 @@ class LlmUsage(Base):
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     user_id: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
-    purpose: Mapped[str] = mapped_column(String(20), nullable=False)  # chat | sql | rerank | vr_agent | ocr | embedding
+    purpose: Mapped[str] = mapped_column(String(20), nullable=False)  # chat | sql | rerank | vr_agent | ocr | embedding | dp
     model: Mapped[str] = mapped_column(String(200), nullable=False)
     prompt_tokens: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     completion_tokens: Mapped[int] = mapped_column(Integer, default=0, nullable=False)

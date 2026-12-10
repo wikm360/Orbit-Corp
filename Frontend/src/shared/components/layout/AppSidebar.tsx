@@ -75,7 +75,7 @@ const NAV_ITEMS = [
   { href: "/volume-reports", label: "گزارش حجم عملیات", icon: "chart" as const, requiresVolumeModule: true },
   { href: "/volume-reports/insights", label: "آزمایشگاه آنالیز داده", icon: "chart" as const, requiresVolumeModule: true },
   { href: "/budget-dashboard", label: "داشبورد بودجه", icon: "chart" as const, requiresAccountingAccess: true },
-  { href: "/daily-payments", label: "پرداختی‌های روزانه", icon: "document" as const, requiresAccountingAccess: true, requiresDailyPayments: true },
+  { href: "/daily-payments", label: "پرداختی‌های روزانه", icon: "document" as const, requiresDailyPaymentsAccess: true, requiresDailyPayments: true },
   { href: "/admin", label: "مدیریت", icon: "admin" as const, adminOnly: true },
   { href: "/user-management", label: "مدیریت کاربران", icon: "users" as const, requiresUserManagement: true },
 ];
@@ -296,7 +296,7 @@ export function AppSidebar({
       </button>
 
       <nav aria-label="ناوبری اصلی" className="space-y-1">
-        {NAV_ITEMS.filter((item) => (!item.adminOnly || user?.role === "admin" || user?.role === "super_admin") && (!("requiresVolumeModule" in item) || volumeModuleEnabled === true) && (!("requiresWorkspaceAccess" in item) || user?.workspace_access === true) && (!("requiresUserManagement" in item) || user?.user_management_access === true) && (!("requiresAccountingAccess" in item) || user?.accounting_access === true) && (!("requiresDailyPayments" in item) || dailyPaymentsEnabled === true)).map((item) => {
+        {NAV_ITEMS.filter((item) => (!item.adminOnly || user?.role === "admin" || user?.role === "super_admin") && (!("requiresVolumeModule" in item) || volumeModuleEnabled === true) && (!("requiresWorkspaceAccess" in item) || user?.workspace_access === true) && (!("requiresUserManagement" in item) || user?.user_management_access === true) && (!("requiresAccountingAccess" in item) || user?.accounting_access === true) && (!("requiresDailyPaymentsAccess" in item) || user?.daily_payments_access === true) && (!("requiresDailyPayments" in item) || dailyPaymentsEnabled === true)).map((item) => {
           const isActive =
             item.href === "/volume-reports"
               ? pathname.startsWith("/volume-reports") && !pathname.startsWith("/volume-reports/insights")

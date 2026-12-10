@@ -13,6 +13,7 @@ export const adminApi = {
   setUserRole: workspaceApi.updateUserRole,
   setAccountingAccess: workspaceApi.setAccountingAccess,
   setTechnicalOfficeAccess: workspaceApi.setTechnicalOfficeAccess,
+  setDailyPaymentsAccess: workspaceApi.setDailyPaymentsAccess,
   setWorkspaceAccess: workspaceApi.setWorkspaceAccess,
   setUserManagementAccess: workspaceApi.setUserManagementAccess,
   setTokenLimit: workspaceApi.setTokenLimit,
@@ -34,7 +35,11 @@ export const adminApi = {
   deleteBrandLogo: workspaceApi.deleteBrandLogo,
   impersonateUser: workspaceApi.impersonateUser,
   stopImpersonation: workspaceApi.stopImpersonation,
-  listAllDocuments: () => apiRequest<Document[]>("/admin/documents"),
+  listAllDocuments: (params: { limit: number; offset: number; q?: string } = { limit: 25, offset: 0 }) => {
+    const search = new URLSearchParams({ limit: String(params.limit), offset: String(params.offset) });
+    if (params.q) search.set("q", params.q);
+    return apiRequest<DocumentPage>(`/admin/documents?${search.toString()}`);
+  },
   reprocessDocumentFresh: (documentId: string) =>
     apiRequest<Document>(`/admin/documents/${documentId}/reprocess-fresh`, { method: "POST" }),
   startBackupExport: async (): Promise<{ id: string; status: string }> => {
@@ -128,3 +133,8 @@ export interface BackupExportStatus {
 }
 
 export type AdminUser = User;
+
+export interface DocumentPage {
+  items: Document[];
+  total: number;
+}

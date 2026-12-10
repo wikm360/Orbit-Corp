@@ -2,7 +2,7 @@ import logging
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import BadRequestError, ConflictError, ForbiddenError, NotFoundError
@@ -89,6 +89,19 @@ async def set_technical_office_access(db: AsyncSession, user_id: uuid.UUID, *, e
     await db.commit(); await db.refresh(user)
     return user
 
+async def set_daily_payments_access(db: AsyncSession, user_id: uuid.UUID, *, enabled: bool, granted_by: uuid.UUID) -> User:
+    user = await db.get(User, user_id)
+    if user is None: raise NotFoundError("User not found")
+    if user.role == UserRole.SUPER_ADMIN: raise BadRequestError("Super admins always have daily-payments access; it cannot be changed")
+    if user.daily_payments_access != enabled:
+        user.daily_payments_access = enabled
+        user.daily_payments_access_granted_by = granted_by if enabled else None
+        user.daily_payments_access_granted_at = datetime.now(timezone.utc) if enabled else None
+        await db.commit()
+        await db.refresh(user)
+        logger.info("Daily-payments access %s for user %s by %s", "granted" if enabled else "revoked", user.id, granted_by)
+    return user
+
 
 async def set_workspace_access(
     db: AsyncSession, user_id: uuid.UUID, *, enabled: bool, granted_by: uuid.UUID
@@ -108,9 +121,18 @@ async def set_workspace_access(
     return user
 
 
-async def list_all_documents(db: AsyncSession) -> list[Document]:
-    result = await db.execute(select(Document).order_by(Document.created_at.desc()))
-    return list(result.scalars().all())
+async def list_all_documents(
+    db: AsyncSession, *, limit: int = 25, offset: int = 0, q: str | None = None
+) -> tuple[list[Document], int]:
+    """Server-side paginated org-wide document list; `q` filters by filename substring (ilike)."""
+    filters = []
+    if q:
+        filters.append(Document.filename.ilike(f"%{q}%"))
+    total = await db.scalar(select(func.count(Document.id)).where(*filters))
+    result = await db.execute(
+        select(Document).where(*filters).order_by(Document.created_at.desc()).offset(offset).limit(limit)
+    )
+    return list(result.scalars().all()), int(total or 0)
 
 
 async def impersonate_user(

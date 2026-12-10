@@ -63,6 +63,12 @@ class UserContext:
         return self.user.has_accounting_access
 
     @property
+    def can_use_daily_payments(self) -> bool:
+        """The daily-payments feature: super admins always, anyone else only when a super admin granted it (independent
+        of `can_use_accounting`)."""
+        return self.user.has_daily_payments_access
+
+    @property
     def manages_workspace(self) -> bool:
         """Team/project administration: admins, or a user a super admin delegated it to. This is *management* only — it
         deliberately does not feed `leads_team`/`is_project_member`, so it never opens project documents, chats or memory."""
@@ -160,6 +166,13 @@ async def require_accounting_access(user: User = Depends(get_current_user)) -> U
 async def require_technical_office_access(user: User = Depends(get_current_user)) -> User:
     if not user.has_technical_office_access:
         raise ForbiddenError("Technical office access is required for this action")
+    return user
+
+
+async def require_daily_payments_access(user: User = Depends(get_current_user)) -> User:
+    """Holders of the delegated daily-payments permission (and super admins). Independent of accounting access."""
+    if not user.has_daily_payments_access:
+        raise ForbiddenError("Daily-payments access is required for this action")
     return user
 
 

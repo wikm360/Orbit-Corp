@@ -260,6 +260,12 @@ async def set_technical_office_access(user_id: uuid.UUID, payload: AccountingAcc
     return await service.set_technical_office_access(db, user_id, enabled=payload.enabled, granted_by=context.id)
 
 
+@router.put("/users/{user_id}/daily-payments-access", response_model=UserRead, dependencies=[Depends(require_super_admin)])
+async def set_daily_payments_access(user_id: uuid.UUID, payload: AccountingAccessUpdate, context: UserContext = Depends(get_current_user_context), db: AsyncSession = Depends(get_db)):
+    """Super admins grant or revoke the daily-payments (پرداختی‌های روزانه) feature. Independent of accounting access."""
+    return await service.set_daily_payments_access(db, user_id, enabled=payload.enabled, granted_by=context.id)
+
+
 @router.put(
     "/users/{user_id}/user-management-access",
     response_model=UserRead,
@@ -318,9 +324,21 @@ async def stop_impersonation(
     return await service.stop_impersonation(db, context.impersonator.id)
 
 
-@router.get("/documents", response_model=list[DocumentRead])
-async def list_all_documents(db: AsyncSession = Depends(get_db)):
-    return await service.list_all_documents(db)
+class DocumentPage(BaseModel):
+    items: list[DocumentRead]
+    total: int
+
+
+@router.get("/documents", response_model=DocumentPage)
+async def list_all_documents(
+    limit: int = Query(25, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    q: str | None = Query(None, max_length=200, description="Filename substring filter"),
+    db: AsyncSession = Depends(get_db),
+):
+    """Server-side paginated + filename-searched list of every document in the org."""
+    items, total = await service.list_all_documents(db, limit=limit, offset=offset, q=q)
+    return DocumentPage(items=items, total=total)
 
 
 @router.post("/documents/{document_id}/reprocess-fresh", response_model=DocumentRead)

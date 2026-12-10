@@ -1,18 +1,56 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Document } from "@/features/documents/types";
 import { StatusBadge } from "@/features/documents/components/StatusBadge";
 import { Button } from "@/shared/components/ui/Button";
-import { formatDate } from "@/shared/lib/utils";
+import { Input } from "@/shared/components/ui/Input";
+import { formatDate, toFaDigits } from "@/shared/lib/utils";
+import { friendlyErrorMessage } from "@/shared/lib/errorMessages";
 import { adminApi } from "../api/adminApi";
 
-export function DocumentAdminTable({ documents }: { documents: Document[] }) {
+const PAGE_SIZE = 25;
+
+/** «همه اسناد» of the admin panel: server-side paginated + filename-searched (the org can have thousands of documents). */
+export function DocumentAdminTable() {
+  const [documents, setDocuments] = useState<Document[]>([]);
+  const [total, setTotal] = useState(0);
+  const [queryInput, setQueryInput] = useState("");
+  const [query, setQuery] = useState("");
+  const [offset, setOffset] = useState(0);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [busyDocs, setBusyDocs] = useState<Record<string, boolean>>({});
   const [feedback, setFeedback] = useState<{ id: string; ok: boolean; msg: string } | null>(null);
+  const debounceRef = useRef<number | null>(null);
 
-  if (documents.length === 0) {
-    return <p className="text-sm text-gray-400">هیچ سندی در سیستم وجود ندارد.</p>;
+  const load = useCallback(async (params: { offset: number; query: string }) => {
+    setIsLoading(true);
+    setLoadError(null);
+    try {
+      const page = await adminApi.listAllDocuments({ limit: PAGE_SIZE, offset: params.offset, q: params.query || undefined });
+      setDocuments(page.items);
+      setTotal(page.total);
+    } catch (err) {
+      setLoadError(friendlyErrorMessage(err, "دریافت فهرست اسناد ناموفق بود."));
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load({ offset, query });
+  }, [load, offset, query]);
+
+  // Debounce the search box: only hit the server after typing pauses (and reset to the first page).
+  useEffect(() => () => { if (debounceRef.current) window.clearTimeout(debounceRef.current); }, []);
+  function handleSearchChange(value: string) {
+    setQueryInput(value);
+    if (debounceRef.current) window.clearTimeout(debounceRef.current);
+    debounceRef.current = window.setTimeout(() => {
+      setOffset(0);
+      setQuery(value.trim());
+    }, 300);
   }
 
   async function handleReprocess(documentId: string, filename: string) {
@@ -25,6 +63,7 @@ export function DocumentAdminTable({ documents }: { documents: Document[] }) {
         ok: true,
         msg: `سند '${filename}' با موفقیت در صف پردازش مجدد کامل قرار گرفت.`,
       });
+      await load({ offset, query });
     } catch (err) {
       setFeedback({
         id: documentId,
@@ -36,8 +75,21 @@ export function DocumentAdminTable({ documents }: { documents: Document[] }) {
     }
   }
 
+  const page = Math.floor(offset / PAGE_SIZE) + 1;
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
   return (
     <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Input
+          aria-label="جست‌وجوی نام فایل"
+          placeholder="جست‌وجوی نام فایل…"
+          value={queryInput}
+          onChange={(event) => handleSearchChange(event.target.value)}
+          className="w-full sm:w-72"
+        />
+        <p className="text-xs text-gray-500">{toFaDigits(total.toLocaleString("en-US"))} سند</p>
+      </div>
       {feedback && (
         <div
           className={`rounded-xl border p-3 text-xs ${
@@ -47,6 +99,7 @@ export function DocumentAdminTable({ documents }: { documents: Document[] }) {
           {feedback.msg}
         </div>
       )}
+      {loadError && <p role="alert" className="rounded-xl bg-red-50 p-3 text-xs text-red-700">{loadError}</p>}
       <div className="overflow-x-auto">
         <table className="w-full min-w-[560px] text-right text-sm">
           <thead>
@@ -81,7 +134,20 @@ export function DocumentAdminTable({ documents }: { documents: Document[] }) {
             ))}
           </tbody>
         </table>
+        {isLoading && <p className="py-4 text-center text-xs text-gray-400">در حال بارگذاری…</p>}
+        {!isLoading && documents.length === 0 && !loadError && (
+          <p className="py-6 text-center text-sm text-gray-400">{query ? "سندی با این نام پیدا نشد." : "هیچ سندی در سیستم وجود ندارد."}</p>
+        )}
       </div>
+      {pages > 1 && (
+        <div className="flex items-center justify-between px-1 py-2 text-xs text-gray-500">
+          <span>صفحه {toFaDigits(page)} از {toFaDigits(pages)}</span>
+          <span className="flex gap-1">
+            <Button type="button" variant="secondary" size="sm" disabled={offset === 0 || isLoading} onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}>قبلی</Button>
+            <Button type="button" variant="secondary" size="sm" disabled={offset + PAGE_SIZE >= total || isLoading} onClick={() => setOffset(offset + PAGE_SIZE)}>بعدی</Button>
+          </span>
+        </div>
+      )}
     </div>
   );
 }

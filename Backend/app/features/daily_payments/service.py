@@ -1,8 +1,10 @@
 """Coordination of the daily-payments flow: upload → preview → manual fixes → run → export.
 
-Service commits; the router stays thin. Access is `can_use_accounting` (checked again here, not only in the
+Service commits; the router stays thin. Access is `can_use_daily_payments` (checked again here, not only in the
 router dependency) and a batch is visible to its creator and to admins only. Rahkaran reads are bulk
-(one query per batch) and LLM assists run concurrently with thinking disabled. Preview and run run as
+(one query per batch) and LLM assists run concurrently with thinking disabled; their token usage is recorded
+against the batch creator (purpose `dp`) and jobs are refused with 429 once the creator is past their quota.
+Preview and run run as
 BACKGROUND JOBS: state lives on `dp_batches` (progress/stage/cancel) and every step writes a `dp_job_events`
 line, so the UI can poll, cancel, and survive a page refresh. Names/shebas live in the DB and events only —
 never in logs. Sheba/person names never reach the logs and the LLM only ever proposes names or extracts a
@@ -25,6 +27,7 @@ from app.core.dependencies import UserContext
 from app.core.exceptions import BadRequestError, ConflictError, ForbiddenError, NotFoundError
 from app.core.text_normalization import norm_key
 from app.core.database import async_session_factory
+from app.features.usage.service import enforce_quota, usage_scope
 
 from . import parser, rahkaran, schemas, seed_data
 from .decision import DecisionInput, decide
@@ -50,8 +53,8 @@ _jobs: dict[uuid.UUID, asyncio.Task] = {}
 
 def _check_access(context: UserContext) -> None:
     # Second gate besides the router dependency: revocation must apply mid-request too.
-    if not context.can_use_accounting:
-        raise ForbiddenError("Accounting access is required for this action")
+    if not context.can_use_daily_payments:
+        raise ForbiddenError("Daily-payments access is required for this action")
 
 
 async def _get_owned_batch(
@@ -248,6 +251,7 @@ async def job_state(
 
 async def _start_job(db: AsyncSession, batch_id: uuid.UUID, context: UserContext, kind: str) -> schemas.JobState:
     _check_access(context)
+    await enforce_quota(context.user)  # 429 once the creator is past their token/dollar quota (like chat)
     if _job_running(batch_id):
         raise ConflictError("A job is already running for this batch")
     batch = await _get_owned_batch(db, batch_id, context)
@@ -369,12 +373,13 @@ class _JobRunner:
     async def run(self) -> None:
         batch = await self._load_batch()
         try:
-            if self.kind == "preview":
-                await self._preview(batch, 0, 100)
-            else:
-                # One-button run: the matching pass is part of the run (manual/LLM-confirmed rows survive it).
-                await self._preview(batch, 0, 55)
-                await self._run_voucher(batch, 55, 100)
+            with usage_scope(self.user.id, "dp"):  # model assists metered to the batch creator
+                if self.kind == "preview":
+                    await self._preview(batch, 0, 100)
+                else:
+                    # One-button run: the matching pass is part of the run (manual/LLM-confirmed rows survive it).
+                    await self._preview(batch, 0, 55)
+                    await self._run_voucher(batch, 55, 100)
             await self._check_cancel(batch)
             await self._finish(batch, "تمام شد")
         except _JobCancelled:
@@ -393,7 +398,8 @@ class _JobRunner:
     # ---------------------------------------------------------------- preview
 
     async def _preview(self, batch: DpBatch, lo: int = 0, hi: int = 100) -> None:
-        """Matching pass. `lo..hi` is the progress window this phase occupies (run embeds it at 0..55)."""
+        """Matching pass. `lo..hi` is the progress window this phase occupies (run embeds it at 0..55).
+        Model assists inside are metered to the batch creator (purpose `dp`)."""
         def _pct(fraction: float) -> int:
             return lo + int((hi - lo) * fraction)
 
@@ -816,11 +822,13 @@ async def export_batch(
 
 async def preview_batch(db: AsyncSession, batch_id: uuid.UUID, context: UserContext) -> schemas.PreviewResponse:
     """Deprecated sync preview kept for tests/tools: runs the same ladder synchronously (no events)."""
+    await enforce_quota(context.user)
     runner = _JobRunner(db, batch_id, _JobUser(context.id, context.is_admin), "preview")
     batch = await runner._load_batch()  # noqa: SLF001 - internal API reuse for tests
     if _job_running(batch_id):
         raise ConflictError("A job is already running for this batch")
-    await runner._preview(batch)  # noqa: SLF001
+    with usage_scope(context.id, "dp"):
+        await runner._preview(batch)  # noqa: SLF001
     await db.commit()
     rows = (
         await db.execute(select(DpRow).where(DpRow.batch_id == batch_id).order_by(DpRow.row_no))
@@ -942,6 +950,7 @@ async def update_project_code(
 
 async def run_batch(db: AsyncSession, batch_id: uuid.UUID, context: UserContext) -> schemas.RunResult:
     """Deprecated sync run kept for tests/tools: runs the same job body synchronously (no events)."""
+    await enforce_quota(context.user)
     if _job_running(batch_id):
         raise ConflictError("A job is already running for this batch")
     runner = _JobRunner(db, batch_id, _JobUser(context.id, context.is_admin), "run")
@@ -950,7 +959,8 @@ async def run_batch(db: AsyncSession, batch_id: uuid.UUID, context: UserContext)
         raise BadRequestError("Batch has no rows")
     batch.status = BatchStatus.PROCESSING
     await db.commit()
-    await runner._run_voucher(batch)  # noqa: SLF001
+    with usage_scope(context.id, "dp"):
+        await runner._run_voucher(batch)  # noqa: SLF001
     await db.commit()
     lines = (
         await db.execute(select(DpVoucherLine).where(DpVoucherLine.batch_id == batch_id).order_by(DpVoucherLine.line_no))

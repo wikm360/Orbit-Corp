@@ -66,12 +66,14 @@
   .final .value { font-size: 17px; font-weight: 700; color: #166534; }
   .badge { display: inline-block; background: #166534; color: #ffffff; border-radius: 8px;
     padding: 3px 12px; font-size: 11px; font-weight: 700; margin-right: 10px; }
-  .signatures { display: flex; justify-content: space-between; margin-top: 16px; }
-  .signatures .sign { width: 30%; border: 1px solid #e2e8f0; border-radius: 10px; padding: 9px 10px 12px; text-align: center; }
+  .signatures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 16px;
+    margin-top: 16px; direction: ltr; align-items: start; }
+  .signatures .sign { border: 1px solid #e2e8f0; border-radius: 10px; padding: 9px 10px 12px;
+    text-align: center; direction: rtl; }
+  .signatures .sign--center { margin-top: 10px; }
   .signatures .sign .role { font-size: 12px; font-weight: 700; color: #16324f; }
   .signatures .sign .company { font-size: 10.5px; color: #64748b; margin-top: 6px; }
   .signatures .sign .pen { margin-top: 10px; font-size: 11px; color: #cbd5e1; }
-  .signatures .spacer { width: 30%; }
   .footer-note { margin-top: 18px; font-size: 10px; color: #94a3b8; text-align: center; }
 </style>
 </head>
@@ -152,18 +154,17 @@
   </div>
 
   <div class="signatures">
-    <div class="sign">
+    <div class="sign sign--manager">
       <div class="role">مدیرعامل</div>
       <div class="company">{{ company_display_name }}</div>
       <div class="pen">&#9998;</div>
     </div>
-    <div class="sign">
+    <div class="sign sign--center">
       <div class="role">مدیر مالی</div>
       <div class="company">{{ company_display_name }}</div>
       <div class="pen">&#9998;</div>
     </div>
-    <div class="spacer"></div>
-    <div class="sign">
+    <div class="sign sign--technical">
       <div class="role">دفتر فنی</div>
       <div class="company">{{ company_display_name }}</div>
       <div class="pen">&#9998;</div>

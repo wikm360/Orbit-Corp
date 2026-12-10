@@ -192,14 +192,24 @@ def _logo_data_uri(profile: ToCompanyProfile | None) -> str | None:
 
 
 def _mark_logo_data_uri(profile: ToCompanyProfile | None) -> str | None:
-    """Watermark variant: a sibling `<stem>-mark.png` if present, else the header logo itself."""
+    """Watermark variant: prefer a sibling mark asset, else fall back to the header logo."""
     if not profile or not profile.logo_path:
         return None
     resolved = _resolve_logo_path(profile.logo_path)
     if resolved is None:
         return None
-    mark = resolved.with_name(f"{resolved.stem}-mark{resolved.suffix}")
-    return _logo_data_uri_cached(str(mark)) if mark.exists() else _logo_data_uri(profile)
+    stem = resolved.stem
+    base_stem = stem.removesuffix("-header")
+    marks = (
+        resolved.with_name(f"{stem}-mark.png"),
+        resolved.with_name(f"{base_stem}-mark.png"),
+        resolved.with_name(f"{stem}-mark{resolved.suffix}"),
+        resolved.with_name(f"{base_stem}-mark{resolved.suffix}"),
+    )
+    for mark in marks:
+        if mark.exists():
+            return _logo_data_uri_cached(str(mark))
+    return _logo_data_uri(profile)
 
 
 def _jinja() -> Environment:

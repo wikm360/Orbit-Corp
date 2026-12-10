@@ -1,12 +1,13 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useMemo, useState } from "react";
 import { Badge } from "@/shared/components/ui/Badge";
 import { Button } from "@/shared/components/ui/Button";
 import { Input } from "@/shared/components/ui/Input";
 import { Select } from "@/shared/components/ui/Select";
+import { MultiSelect, MultiSelectOption } from "@/shared/components/ui/MultiSelect";
 import { useAuthStore } from "@/features/auth/hooks/useAuthStore";
-import { UserRole } from "@/shared/types";
+import { User, UserRole } from "@/shared/types";
 import { TokenQuotaControls } from "../components/TokenQuotaControls";
 import { BackupAdminPanel } from "../components/BackupAdminPanel";
 import { BrandingPanel } from "../components/BrandingPanel";
@@ -19,12 +20,45 @@ const ROLE_LABEL: Record<UserRole, string> = { super_admin: "مدیر ارشد",
 const TEAM_ROLE_OPTIONS = [{ value: "member", label: "عضو" }, { value: "leader", label: "سرپرست" }];
 const USER_ROLE_OPTIONS = [{ value: "user", label: "کاربر" }, { value: "admin", label: "مدیر" }, { value: "super_admin", label: "مدیر ارشد" }];
 
+/** The delegable accesses of one user (backend refuses what is filtered out here: super_admin targets and admins for workspace). */
+function accessOptions(user: User): MultiSelectOption[] {
+  const options: MultiSelectOption[] = [
+    { value: "accounting", label: "دسترسی مالی", description: "ابزار پرس‌وجوی حسابداری راهکاران در چت و داشبورد بودجه" },
+    { value: "technical_office", label: "دفتر فنی", description: "قراردادها، صورت‌وضعیت‌ها و ثبت درآمد" },
+    { value: "daily_payments", label: "پرداختی‌های روزانه", description: "صفحه‌ی پرداختی‌های روزانه؛ مستقل از دسترسی مالی" },
+  ];
+  if (user.role === "user") options.push({ value: "workspace", label: "مدیریت فضای کاری", description: "ساخت تیم/پروژه و مدیریت اعضا" });
+  options.push({ value: "user_management", label: "مدیریت کاربران", description: "ساخت و ویرایش کاربران عادی" });
+  return options;
+}
+
+function accessValues(user: User): string[] {
+  const values: string[] = [];
+  if (user.accounting_access) values.push("accounting");
+  if (user.technical_office_access) values.push("technical_office");
+  if (user.daily_payments_access) values.push("daily_payments");
+  if (user.role === "user" && user.workspace_access) values.push("workspace");
+  if (user.user_management_access) values.push("user_management");
+  return values;
+}
+
 export function AdminScreen() {
   const currentUser = useAuthStore((state) => state.user);
-  const { users, teams, memberships, documents, isLoading, isMutating, error, refresh, createTeam, assignUserToTeam, removeUserFromTeam, setUserRole, setAccountingAccess, setUserManagementAccess, setWorkspaceAccess, setTokenLimit, extendTokenLimit, resetTokenUsage, setTechnicalOfficeAccess} = useAdmin();
+  const { users, teams, memberships, isLoading, isMutating, error, refresh, createTeam, assignUserToTeam, removeUserFromTeam, setUserRole, setAccountingAccess, setUserManagementAccess, setWorkspaceAccess, setTokenLimit, extendTokenLimit, resetTokenUsage, setTechnicalOfficeAccess, setDailyPaymentsAccess} = useAdmin();
   const [newTeamName, setNewTeamName] = useState("");
   const [selectedUser, setSelectedUser] = useState<Record<string, string>>({});
   const [selectedRole, setSelectedRole] = useState<Record<string, "leader" | "member">>({});
+
+  const isSuperAdmin = currentUser?.role === "super_admin";
+
+  /** One handler per access key; the hook's `mutate` refreshes users after each toggle. */
+  const accessActions = useMemo(() => ({
+    accounting: setAccountingAccess,
+    technical_office: setTechnicalOfficeAccess,
+    daily_payments: setDailyPaymentsAccess,
+    workspace: setWorkspaceAccess,
+    user_management: setUserManagementAccess,
+  }), [setAccountingAccess, setTechnicalOfficeAccess, setDailyPaymentsAccess, setWorkspaceAccess, setUserManagementAccess]);
 
   async function handleCreateTeam(event: FormEvent) {
     event.preventDefault();
@@ -64,43 +98,52 @@ export function AdminScreen() {
         </div>;
       })}</div>
     </section>
-    {currentUser?.role === "super_admin" && <BackupAdminPanel />}
-    {currentUser?.role === "super_admin" && <BrandingPanel />}
-    <QuotaAdminPanel canEdit={currentUser?.role === "super_admin"} />
+    {isSuperAdmin && <BackupAdminPanel />}
+    {isSuperAdmin && <BrandingPanel />}
+    <QuotaAdminPanel canEdit={isSuperAdmin} />
     <section className="rounded-2xl border border-gray-200 bg-white p-5">
       <h2 className="mb-1 font-semibold text-gray-800">کاربران</h2>
       <p className="mb-1 text-xs text-gray-500">سقف مصرف: هر کاربر طبق پلن سطح خودش سقف دلاری دارد و در صورت نیاز استثنای جداگانه؛ با رسیدن به سقف، چت و گزارش حجم و آپلود او متوقف می‌شود. تغییر سقف و پلن فقط با مدیر ارشد است (مدیر فقط می‌بیند). «سقف توکنی» قدیمی هم کنار آن کار می‌کند.</p>
       <p className="mb-1 text-xs text-gray-500">مدیریت کاربران: ساخت کاربر، تغییر ایمیل، ریست رمز و حذف کاربران عادی از صفحه‌ی جداگانه‌ی «مدیریت کاربران» — بدون دسترسی به بقیه‌ی پنل مدیریت. مناسب تیم IT سازمان؛ فقط مدیر ارشد می‌دهد یا می‌گیرد.</p>
       <p className="mb-1 text-xs text-gray-500">مدیریت فضای کاری: ساخت تیم و پروژه، افزودن/حذف اعضای تیم و پروژه و تعیین دسترسی اعضا در صفحه‌ی «فضای کاری». این دسترسی محتوای پروژه‌ها (اسناد، چت، حافظه) را باز نمی‌کند و دارنده نمی‌تواند خودش را عضو کند. مدیران همیشه دارند؛ فقط مدیر ارشد می‌دهد یا می‌گیرد.</p>
       <p className="mb-1 text-xs text-gray-500">دفتر فنی: قراردادها، صورت‌وضعیت‌ها و ثبت درآمد (منوی «دفتر فنی»). فقط مدیر ارشد به هر کاربری می‌دهد یا می‌گیرد؛ مدیر ارشد همیشه دارد.</p>
-      <p className="mb-4 text-xs text-gray-500">دسترسی مالی: استفاده از ابزار پرس‌وجوی پایگاه داده‌ی حسابداری راهکاران در چت. فقط مدیر ارشد می‌تواند آن را به هر کاربری (با هر نقش) بدهد یا بگیرد؛ مدیر ارشد همیشه دسترسی دارد.</p>
-      <div className="space-y-3">{users.map((user) => <div key={user.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-3 text-sm">
-        <span className="flex min-w-0 flex-wrap items-center gap-2">
-          <span className="break-all">{user.full_name || user.email} — {ROLE_LABEL[user.role]}</span>
-          {user.accounting_access ? <Badge tone="green">دسترسی مالی</Badge> : <Badge tone="gray">بدون دسترسی مالی</Badge>}
-          {user.technical_office_access && <Badge tone="green">دفتر فنی</Badge>}
-          {user.user_management_access && <Badge tone="green">مدیریت کاربران</Badge>}
-          {user.role === "user" && user.workspace_access && <Badge tone="green">مدیریت فضای کاری</Badge>}
-        </span>
-        {currentUser?.role === "super_admin" && <span className="flex flex-wrap items-center gap-2">
-          {user.role === "super_admin"
-            ? <span className="text-xs text-gray-500">همیشه دسترسی دارد</span>
-            : <Button type="button" variant="ghost" size="sm" disabled={isMutating} aria-label={`${user.technical_office_access ? "لغو" : "اعطای"} دسترسی دفتر فنی ${user.email}`} onClick={() => void setTechnicalOfficeAccess(user.id, !user.technical_office_access).catch(() => {})}>{user.technical_office_access ? "لغو دسترسی دفتر فنی" : "اعطای دسترسی دفتر فنی"}</Button>}
-          {user.role === "super_admin"
-            ? null
-            : <Button type="button" variant="ghost" size="sm" disabled={isMutating} aria-label={`${user.accounting_access ? "لغو" : "اعطای"} دسترسی مالی ${user.email}`} onClick={() => void setAccountingAccess(user.id, !user.accounting_access).catch(() => {})}>{user.accounting_access ? "لغو دسترسی مالی" : "اعطای دسترسی مالی"}</Button>}
-          <Select aria-label={`نقش سازمانی ${user.email}`} value={user.role} disabled={isMutating || user.id === currentUser.id} onValueChange={(nextValue) => void setUserRole(user.id, nextValue as UserRole).catch(() => {})} options={USER_ROLE_OPTIONS} className="w-36" />
-        </span>}
-        {currentUser?.role === "super_admin" && user.role === "user" && <Button type="button" variant="ghost" size="sm" disabled={isMutating} aria-label={`${user.workspace_access ? "لغو" : "اعطای"} دسترسی مدیریت فضای کاری ${user.email}`} onClick={() => void setWorkspaceAccess(user.id, !user.workspace_access).catch(() => {})}>{user.workspace_access ? "لغو مدیریت فضای کاری" : "اعطای مدیریت فضای کاری"}</Button>}
-        {currentUser?.role === "super_admin" && user.role !== "super_admin" && <Button type="button" variant="ghost" size="sm" disabled={isMutating} aria-label={`${user.user_management_access ? "لغو" : "اعطای"} دسترسی مدیریت کاربران ${user.email}`} onClick={() => void setUserManagementAccess(user.id, !user.user_management_access).catch(() => {})}>{user.user_management_access ? "لغو مدیریت کاربران" : "اعطای مدیریت کاربران"}</Button>}
-        <UserQuotaControls user={user} canEdit={currentUser?.role === "super_admin"} />
-        <TokenQuotaControls user={user} busy={isMutating} editable={currentUser?.role === "super_admin"}
-          onSetLimit={(limit) => setTokenLimit(user.id, limit)} onExtend={(add) => extendTokenLimit(user.id, add)} onReset={() => resetTokenUsage(user.id)} />
-      </div>)}</div>
+      <p className="mb-1 text-xs text-gray-500">پرداختی‌های روزانه: صفحه‌ی «پرداختی‌های روزانه» (تبدیل فایل اکسل به سند حسابداری). کاملاً مستقل از دسترسی مالی است — داشتن دسترسی مالی این صفحه را باز نمی‌کند. مصرف مدل هوش مصنوعی این بخش هم به‌نام سازنده ثبت و از سقف او کم می‌شود. فقط مدیر ارشد می‌دهد یا می‌گیرد.</p>
+      <p className="mb-4 text-xs text-gray-500">دسترسی مالی: استفاده از ابزار پرس‌وجوی پایگاه داده‌ی حسابداری راهکاران در چت و داشبورد بودجه. شامل «پرداختی‌های روزانه» نمی‌شود. فقط مدیر ارشد می‌تواند آن را به هر کاربری (با هر نقش) بدهد یا بگیرد؛ مدیر ارشد همیشه دسترسی دارد.</p>
+      <div className="space-y-3">{users.map((user) => {
+        const options = accessOptions(user);
+        return <div key={user.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-3 text-sm">
+          <span className="flex min-w-0 flex-wrap items-center gap-2">
+            <span className="break-all">{user.full_name || user.email} — {ROLE_LABEL[user.role]}</span>
+            {user.accounting_access ? <Badge tone="green">دسترسی مالی</Badge> : <Badge tone="gray">بدون دسترسی مالی</Badge>}
+            {user.technical_office_access && <Badge tone="green">دفتر فنی</Badge>}
+            {user.daily_payments_access && <Badge tone="green">پرداختی‌های روزانه</Badge>}
+            {user.user_management_access && <Badge tone="green">مدیریت کاربران</Badge>}
+            {user.role === "user" && user.workspace_access && <Badge tone="green">مدیریت فضای کاری</Badge>}
+          </span>
+          {isSuperAdmin && <span className="flex flex-wrap items-center gap-2">
+            {user.role === "super_admin"
+              ? <span className="text-xs text-gray-500">همیشه دسترسی دارد</span>
+              : <MultiSelect
+                aria-label={`دسترسی‌های ${user.email}`}
+                values={accessValues(user)}
+                options={options}
+                onToggle={(value, checked) => void accessActions[value as keyof typeof accessActions](user.id, checked).catch(() => {})}
+                disabled={isMutating}
+                placeholder="دسترسی‌ها"
+                size="sm"
+                className="w-64"
+              />}
+            <Select aria-label={`نقش سازمانی ${user.email}`} value={user.role} disabled={isMutating || user.id === currentUser.id} onValueChange={(nextValue) => void setUserRole(user.id, nextValue as UserRole).catch(() => {})} options={USER_ROLE_OPTIONS} className="w-36" />
+          </span>}
+          <UserQuotaControls user={user} canEdit={isSuperAdmin} />
+          <TokenQuotaControls user={user} busy={isMutating} editable={isSuperAdmin}
+            onSetLimit={(limit) => setTokenLimit(user.id, limit)} onExtend={(add) => extendTokenLimit(user.id, add)} onReset={() => resetTokenUsage(user.id)} />
+        </div>;
+      })}</div>
     </section>
     <section className="rounded-2xl border border-gray-200 bg-white p-5">
       <h2 className="mb-4 font-semibold text-gray-800">همه اسناد</h2>
-      <DocumentAdminTable documents={documents} />
+      <DocumentAdminTable />
     </section>
   </main>;
 }

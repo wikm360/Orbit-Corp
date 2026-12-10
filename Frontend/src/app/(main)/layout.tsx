@@ -50,11 +50,19 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
     }
   }, [hasHydrated, pathname, router, token, user?.technical_office_access]);
 
+  // Daily payments likewise: its own delegated flag, independent of accounting access.
+  useEffect(() => {
+    if (hasHydrated && token && pathname.startsWith("/daily-payments") && user?.daily_payments_access !== true) {
+      router.replace("/chat");
+    }
+  }, [hasHydrated, pathname, router, token, user?.daily_payments_access]);
+
   if (
     !hasHydrated ||
     !token ||
     (pathname.startsWith("/admin") && user?.role !== "admin" && user?.role !== "super_admin") ||
-    (pathname.startsWith("/technical-office") && user?.technical_office_access !== true)
+    (pathname.startsWith("/technical-office") && user?.technical_office_access !== true) ||
+    (pathname.startsWith("/daily-payments") && user?.daily_payments_access !== true)
   ) {
     return (
       <div className="grid min-h-screen place-items-center bg-white text-sm text-gray-500">

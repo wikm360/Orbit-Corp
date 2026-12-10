@@ -61,5 +61,5 @@ async def register(client, email: str):
 
 
 async def make_super_admin_and_user(client):
-    """First registration = super admin (always holds accounting access); second = plain user (403)."""
+    """First registration = super admin (always holds daily-payments access); second = plain user (403)."""
     return await register(client, "root-dp@example.com"), await register(client, "plain-dp@example.com")

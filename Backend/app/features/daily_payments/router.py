@@ -1,7 +1,8 @@
 """Daily-payments HTTP API. Thin handlers: dependency + service call.
 
-Every route needs `can_use_accounting` (router dependency AND a re-check in the service);
-the router is only registered at all when `DAILY_PAYMENTS_ENABLED=true` (see `app/main.py`).
+Every route needs `can_use_daily_payments` (router dependency AND a re-check in the service) — an independent
+delegated permission, NOT accounting access; the router is only registered at all when
+`DAILY_PAYMENTS_ENABLED=true` (see `app/main.py`).
 """
 
 import uuid
@@ -11,14 +12,14 @@ from fastapi import APIRouter, Depends, File, Query, Response, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.dependencies import UserContext, get_current_user_context, require_accounting_access
+from app.core.dependencies import UserContext, get_current_user_context, require_daily_payments_access
 
 from . import service, schemas
 
 router = APIRouter(
     prefix="/daily-payments",
     tags=["daily-payments"],
-    dependencies=[Depends(require_accounting_access)],
+    dependencies=[Depends(require_daily_payments_access)],
 )
 
 _XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"

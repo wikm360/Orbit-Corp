@@ -123,21 +123,31 @@ def _route_paths(flag: str | None) -> list[str]:
 
 
 def test_router_mounting_switch():
-    """Flag off = the module does not exist in the app at all; flag on mounts it (DoD: no router without flag)."""
+    """Flag off = the module does not exist in the app at all; flag on mounts it (DoD: no router without flag).
+    Prefix match, not substring: `/admin/users/{id}/daily-payments-access` legitimately contains «daily-payments»."""
     settings = get_settings()
     assert settings.daily_payments_enabled is False
+    module_prefix = f"{settings.api_prefix}/daily-payments"
 
-    assert not any("/daily-payments" in path for path in _route_paths(None))
-    assert any("/daily-payments/settings/project-codes" in path for path in _route_paths("true"))
+    assert not any(path.startswith(module_prefix) for path in _route_paths(None))
+    assert any(path.startswith(f"{module_prefix}/settings/project-codes") for path in _route_paths("true"))
 
 
 # ------------------------------------------------------------------- upload + listing
 
 @pytest.mark.asyncio
-async def test_upload_requires_accounting_access(client):
-    ((root, _), (plain, _)) = await make_super_admin_and_user(client)
+async def test_upload_requires_daily_payments_access(client):
+    ((root, _), (plain, plain_id)) = await make_super_admin_and_user(client)
     response = await _upload(client, plain)
     assert response.status_code == 403
+    # Accounting access is NOT enough any more: the flag is fully independent.
+    grant = await client.put(f"/api/v1/admin/users/{plain_id}/accounting-access", json={"enabled": True}, headers=root)
+    assert grant.status_code == 200, grant.text
+    assert (await _upload(client, plain)).status_code == 403
+    # The dedicated flag opens the module.
+    grant = await client.put(f"/api/v1/admin/users/{plain_id}/daily-payments-access", json={"enabled": True}, headers=root)
+    assert grant.status_code == 200, grant.text
+    assert (await _upload(client, plain)).status_code == 201
     response = await _upload(client, root)
     assert response.status_code == 201
 
@@ -242,6 +252,58 @@ async def test_preview_llm_suggestion_stored_not_applied(client, rahkaran_stub, 
     assert row["suggested_name"] == "شرکت تولید سیمان سپهر"
     assert row["level4_code"] is None  # proposal only — never auto-applied
     assert "llm_match" in row["flags"] and "person_unmatched" in row["flags"]
+
+
+@pytest.mark.asyncio
+async def test_llm_usage_is_metered_to_the_batch_creator(client, rahkaran_stub, monkeypatch, db_session):
+    """Model assists run inside `usage_scope(creator, "dp")`: recorded on `llm_usage` and counted in `tokens_used`."""
+    from sqlalchemy import select
+
+    from app.core.database import async_session_factory
+    from app.features.usage import pricing
+    from app.features.usage.models import LlmUsage
+    from app.features.usage.service import record_usage
+
+    class _Metered:
+        """Stands in for the real provider, whose meter hook records every call."""
+
+        async def complete(self, messages, tools=None, tool_choice="auto", response_format=None):
+            await record_usage("dp-unknown-model", 1200, 300)  # unpriced model → cost 0, tokens still counted
+            return {"content": "شرکت تولید سیمان سپهر", "tool_calls": [],
+                    "usage": {"prompt_tokens": 1200, "completion_tokens": 300}}
+
+    monkeypatch.setattr(rahkaran, "get_match_llm_provider", lambda: _Metered())
+    pricing.invalidate_cache()
+    ((root, _), _) = await make_super_admin_and_user(client)
+    _batch, _preview = await _upload_and_preview(client, root, rahkaran_stub)
+
+    async with async_session_factory() as db:
+        usages = (await db.execute(select(LlmUsage).where(LlmUsage.purpose == "dp"))).scalars().all()
+    assert len(usages) >= 1
+    assert all(usage.prompt_tokens == 1200 and usage.completion_tokens == 300 for usage in usages)
+    assert all(usage.counts_toward_quota for usage in usages)
+
+
+@pytest.mark.asyncio
+async def test_job_start_is_blocked_past_quota(client, rahkaran_stub):
+    """A creator past their token limit gets 429 on preview/run start (like chat)."""
+    from uuid import UUID
+
+    from app.features.usage.service import record_usage, usage_scope
+
+    ((root, root_id), (plain, plain_id)) = await make_super_admin_and_user(client)
+    batch = (await _upload(client, root)).json()
+    # Grant the plain user the flag, then push them past a tight limit.
+    await client.put(f"/api/v1/admin/users/{plain_id}/daily-payments-access", json={"enabled": True}, headers=root)
+    limit = await client.put(f"/api/v1/admin/users/{plain_id}/token-limit", json={"limit": 1}, headers=root)
+    assert limit.status_code == 200, limit.text
+    with usage_scope(plain_id, "chat"):
+        await record_usage("m", 10, 0)  # tokens_used = 10 >= 1 → exhausted
+
+    blocked = await client.post(f"{PREFIX}/{batch['id']}/preview", headers=plain)
+    assert blocked.status_code == 429, blocked.text
+    # The owner here is a super admin — never limited.
+    assert (await client.post(f"{PREFIX}/{batch['id']}/preview", headers=root)).status_code == 202
 
 
 @pytest.mark.asyncio
@@ -417,11 +479,11 @@ async def test_batch_ownership_404_and_admin_access(client, rahkaran_stub):
     ((root, root_id), (plain, plain_id)) = await make_super_admin_and_user(client)
     batch, _preview = await _upload_and_preview(client, root, rahkaran_stub)
 
-    # Another user *without* accounting access → 403 at the router.
+    # Another user *without* daily-payments access → 403 at the router.
     assert (await client.get(f"{PREFIX}/{batch['id']}", headers=plain)).status_code == 403
 
-    # Grant accounting access: now the same non-owner gets 404 (no existence leak).
-    grant = await client.put(f"/api/v1/admin/users/{plain_id}/accounting-access", json={"enabled": True}, headers=root)
+    # Grant daily-payments access: now the same non-owner gets 404 (no existence leak).
+    grant = await client.put(f"/api/v1/admin/users/{plain_id}/daily-payments-access", json={"enabled": True}, headers=root)
     assert grant.status_code == 200, grant.text
     assert (await client.get(f"{PREFIX}/{batch['id']}", headers=plain)).status_code == 404
     assert (await client.post(f"{PREFIX}/{batch['id']}/run", headers=plain)).status_code == 404
