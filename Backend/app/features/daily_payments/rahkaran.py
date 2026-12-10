@@ -492,6 +492,25 @@ async def llm_suggest_many(
 
 # ------------------------------------------------------------------ sheba extraction (R10)
 
+# Iranian IBAN bank codes by digits 4–5 of the sheba (i.e. the last two digits of the 3-digit bank
+# code right after the two check digits) — the accountant's mapping table.
+BANK_CODES = {
+    "11": "صنعت و معدن", "12": "ملت", "13": "رفاه کارگران", "14": "مسکن", "15": "سپه",
+    "16": "کشاورزی", "17": "ملی", "18": "تجارت", "19": "صادرات", "20": "توسعه صادرات",
+    "21": "پست بانک", "22": "توسعه تعاون", "52": "قوامین", "53": "کارآفرین", "54": "پارسیان",
+    "55": "اقتصاد نوین", "56": "سامان", "57": "پاسارگاد", "58": "سرمایه", "59": "سینا",
+    "60": "قرض‌الحسنه مهر", "61": "شهر", "62": "آینده", "63": "انصار", "64": "گردشگری",
+    "65": "حکمت ایرانیان", "66": "دی", "69": "ایران زمین", "70": "قرض‌الحسنه رسالت",
+    "75": "موسسه اعتباری ملل", "79": "مهر اقتصاد", "80": "خاورمیانه",
+}
+
+
+def bank_from_sheba(sheba: str) -> str | None:
+    """Bank name from digits 4–5 of the sheba (after removing IR); unknown code → None."""
+    digits = sheba[2:] if sheba[:2].upper() == "IR" else sheba
+    return BANK_CODES.get(digits[3:5])
+
+
 def format_sheba(sheba: str) -> str:
     """Display form for voucher descriptions (Rahkaran's own convention): IR + first 2 digits, then
     dash-separated groups of 4, ending with the final 2 — IR12-3456-7890-1234-5678-9012-34."""

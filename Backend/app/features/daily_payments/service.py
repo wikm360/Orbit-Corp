@@ -711,9 +711,12 @@ class _JobRunner:
                 tanhoh_moein=settings.dp_tanhoh_moein,
             )
             sheba_display = rahkaran.format_sheba(sheba) if sheba else ""
+            bank = rahkaran.bank_from_sheba(sheba) if sheba else None
             description = row.description or (
                 f"پرداخت به حساب ({row.matched_name or row.raw_name}) "
-                f"به شماره شبا ({sheba_display}) بابت پروژه ({row.project_name})"
+                f"به شماره شبا ({sheba_display})"
+                + (f" نزد بانک ({bank})" if bank else "")
+                + f" بابت پروژه ({row.project_name})"
             )
             flags = sorted(set(row_flags) | set(decision.flags))
             for part_moein, part_amount in decision.splits:
