@@ -71,6 +71,14 @@ FROM ai.ledger_lines l JOIN ai.calendar c ON c.gregorian_date = l.voucher_date
 WHERE l.counterparty_dl_code IN ({code_ph}) AND l.contract_dl_code = %s AND l.is_valid_for_reports = 1
 GROUP BY l.counterparty_dl_code
 """
+# Project (contract cost-center) candidates for auto-resolving unmapped project names: dl_accounts with
+# dl_type 4 and code 66xxx — the same 66xxxx codes the level-5 column expects. Titles are long descriptors
+# (like person titles), so the same head/containment/coverage signals resolve them.
+SQL_PROJECT_CENTERS = """
+SELECT dl_code, dl_title
+FROM ai.dl_accounts
+WHERE dl_type_id = 4 AND dl_code LIKE '66%' AND is_active = 1
+"""
 # Voucher-description evidence for unmatched names: which counterparties appear on vouchers that mention
 # this name (e.g. the joint account «رضاخانی-شمس الدینی» → dl 200153 «مهدی رضا خانی-اصغر شمس الدینی»,
 # thousands of vouchers). ~10s per name over the 700k-row table — run only for the few unmatched rows,
@@ -206,6 +214,7 @@ class RahkaranReader:
 
     def __init__(self) -> None:
         self._candidates: list[DlCandidate] | None = None
+        self._project_centers: list[DlCandidate] | None = None
         self._balances: dict[str, dict[str, MoeinBalance]] = {}
         self._descriptions: dict[str, list[str]] = {}
 
@@ -242,6 +251,15 @@ class RahkaranReader:
                     Decimal(str(r["balance_net_debit"] or 0)),
                 )
         return {code: self._balances.get(code, {}) for code in dl_codes}
+
+    async def project_centers(self) -> list[DlCandidate]:
+        """Active 66xxxx contract cost-centers, cached per run — the search space for unmapped projects."""
+        if self._project_centers is None:
+            rows = await _query(SQL_PROJECT_CENTERS, max_rows=_MAX_DL_ACCOUNTS)
+            self._project_centers = [
+                DlCandidate(dl_code=str(r["dl_code"]).strip(), dl_title=str(r["dl_title"]).strip()) for r in rows
+            ]
+        return self._project_centers
 
     async def project_activity(self, dl_codes: list[str], contract_code: str) -> dict[str, dict]:
         """Voucher counts per candidate ON this row's project (contract dl code) — the ambiguity tiebreaker."""

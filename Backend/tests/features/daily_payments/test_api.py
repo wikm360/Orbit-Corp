@@ -57,9 +57,13 @@ def rahkaran_stub(monkeypatch):
     async def sheba_texts_many(self, dl_codes, limit=5):
         return {code: store["descriptions"].get(code, []) for code in dl_codes}
 
+    async def project_centers(self):
+        return []
+
     monkeypatch.setattr(rahkaran.RahkaranReader, "candidates", candidates)
     monkeypatch.setattr(rahkaran.RahkaranReader, "balances_many", balances_many)
     monkeypatch.setattr(rahkaran.RahkaranReader, "sheba_texts_many", sheba_texts_many)
+    monkeypatch.setattr(rahkaran.RahkaranReader, "project_centers", project_centers)
     return store
 
 
@@ -570,3 +574,72 @@ async def test_project_activity_ambiguous_stays_for_user(client, rahkaran_stub, 
     _batch, detail = await _upload_and_preview(client, root, rahkaran_stub)
     row = next(r for r in detail["rows"] if r["raw_name"] == "حسن شجاعی")
     assert row["level4_code"] is None and "person_unmatched" in row["flags"]
+
+
+def _build_single_row_sheet(project: str, name: str, amount: str = "500000") -> bytes:
+    """One-row payment sheet (same G–K layout as the real files) for project-search tests."""
+    import io
+
+    import openpyxl as oxl
+
+    wb = oxl.Workbook()
+    ws = wb.active
+    ws.append([])
+    ws.append([None, None, None, None, None, None, "پروژه", "تاریخ", "شرح پرداختی", "واریزی", "هزینه"])
+    ws.append([])
+    ws.append([None, None, None, None, None, None, project, "1405/07/20", name, None, amount])
+    buffer = io.BytesIO()
+    wb.save(buffer)
+    return buffer.getvalue()
+
+
+@pytest.mark.asyncio
+async def test_run_alone_matches_and_builds_without_prior_preview(client, rahkaran_stub):
+    """The single «اجرا» button: matching happens inside the run — no separate preview step needed."""
+    ((root, _), _) = await make_super_admin_and_user(client)
+    response = await _upload(client, root)
+    assert response.status_code == 201
+    batch = response.json()
+    state = await _start_and_wait(client, root, batch["id"], "run")
+    assert state["job_state"] == "done" and state["status"] == "ready"
+    detail = (await client.get(f"{PREFIX}/{batch['id']}", headers=root)).json()
+    assert detail["line_count"] == 18
+    matched = [r for r in detail["rows"] if r["match_source"] in ("exact", "fuzzy", "evidence", "project")]
+    assert len(matched) >= 13  # the real-data improvement, end to end (13+ auto-matches, no prior preview)
+    assert next(r for r in detail["rows"] if r["raw_name"] == "عباس جهاندار ملک آبادی")["level4_code"] is not None
+
+
+@pytest.mark.asyncio
+async def test_unmapped_project_is_searched_and_persisted(client, rahkaran_stub, monkeypatch):
+    """R5 search flow: unmapped project name → 66xxxx search → unique match used AND saved to the mapping."""
+    async def centers(self):
+        return [rahkaran.DlCandidate("661287", "احداث راه های ارتباطی و سایر زیر ساخت های سایت گردشگری طبیعی - باغی جگین")]
+
+    monkeypatch.setattr(rahkaran.RahkaranReader, "project_centers", centers)
+    ((root, _), _) = await make_super_admin_and_user(client)
+    data = _build_single_row_sheet(project="سایت گردشگری طبیعی باغی جگین", name="شرکت بیستون راه ماشین")
+    created = (await _upload(client, root, data=data, filename="one.xlsx")).json()
+    state = await _start_and_wait(client, root, created["id"], "run")
+    assert state["job_state"] == "done", state
+    detail = (await client.get(f"{PREFIX}/{created['id']}", headers=root)).json()
+    assert detail["lines"][0]["level5_code"] == "661287"
+    codes = {c["project_name_norm"]: c["code"] for c in (await client.get(f"{PREFIX}/settings/project-codes", headers=root)).json()}
+    assert codes["سایت گردشگری طبیعی باغی جگین"] == "661287"  # persisted for future uploads
+
+    # A second run resolves the project straight from the mapping (no search needed) — same result.
+    state2 = await _start_and_wait(client, root, created["id"], "run")
+    assert state2["job_state"] == "done"
+    detail2 = (await client.get(f"{PREFIX}/{created['id']}", headers=root)).json()
+    assert detail2["lines"][0]["level5_code"] == "661287"
+
+
+@pytest.mark.asyncio
+async def test_unmapped_project_not_found_stays_empty(client, rahkaran_stub, monkeypatch):
+    """«تسهیلات» is not a project — search finds nothing, level 5 stays empty with the flag (R5)."""
+    ((root, _), _) = await make_super_admin_and_user(client)
+    batch, _preview = await _upload_and_preview(client, root, rahkaran_stub)
+    state = await _start_and_wait(client, root, batch["id"], "run")
+    assert state["job_state"] == "done"
+    detail = (await client.get(f"{PREFIX}/{batch['id']}", headers=root)).json()
+    line = next(l for l in detail["lines"] if "تسهیلات" in l["description"])
+    assert line["level5_code"] is None and "project_no_code" in line["flags"]

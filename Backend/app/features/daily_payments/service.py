@@ -364,9 +364,11 @@ class _JobRunner:
         batch = await self._load_batch()
         try:
             if self.kind == "preview":
-                await self._preview(batch)
+                await self._preview(batch, 0, 100)
             else:
-                await self._run_voucher(batch)
+                # One-button run: the matching pass is part of the run (manual/LLM-confirmed rows survive it).
+                await self._preview(batch, 0, 55)
+                await self._run_voucher(batch, 55, 100)
             await self._check_cancel(batch)
             await self._finish(batch, "تمام شد")
         except _JobCancelled:
@@ -384,21 +386,25 @@ class _JobRunner:
 
     # ---------------------------------------------------------------- preview
 
-    async def _preview(self, batch: DpBatch) -> None:
+    async def _preview(self, batch: DpBatch, lo: int = 0, hi: int = 100) -> None:
+        """Matching pass. `lo..hi` is the progress window this phase occupies (run embeds it at 0..55)."""
+        def _pct(fraction: float) -> int:
+            return lo + int((hi - lo) * fraction)
+
         settings = get_settings()
         rows = (
             await self.session.execute(select(DpRow).where(DpRow.batch_id == batch.id).order_by(DpRow.row_no))
         ).scalars().all()
         if not rows:
             raise BadRequestError("Batch has no rows")
-        await self._emit("info", f"شروع پیش‌نمایش برای {len(rows)} ردیف")
-        await self._progress(batch, 5, "بارگذاری حافظه تطبیق و کدهای پروژه")
+        await self._emit("info", f"تطبیق {len(rows)} ردیف: نام مستعار → دقیق/عنوان کامل → فازی → شواهد سند → رفع ابهام پروژه")
+        await self._progress(batch, _pct(0.05), "بارگذاری حافظه تطبیق و کدهای پروژه")
 
         aliases = await _alias_map(self.session)
         project_codes = await _project_code_map(self.session)
         await self._emit("info", f"حافظه تطبیق: {len(aliases)} نام مستعار · کد پروژه: {len(project_codes)} نگاشت")
 
-        await self._progress(batch, 10, "دریافت اشخاص و شرکت‌ها از راهکاران")
+        await self._progress(batch, _pct(0.10), "دریافت اشخاص و شرکت‌ها از راهکاران")
         reader = rahkaran.RahkaranReader()
         candidates = await reader.candidates()
         await self._emit("info", f"{len(candidates)} شخص/شرکت فعال از ai.dl_accounts خوانده شد")
@@ -447,7 +453,7 @@ class _JobRunner:
                     (c, 0) for c, _reason in getattr(outcome, "ambiguous", []) or []
                 ]
                 # Evidence rung: the counterparty(ies) whose vouchers literally mention this name.
-                await self._progress(batch, 10 + int(55 * (index + 1) / total), f"جستجوی شواهد سند برای «{row.raw_name}»")
+                await self._progress(batch, _pct(0.10 + 0.55 * (index + 1) / total), f"جستجوی شواهد سند برای «{row.raw_name}»")
                 evidence = await rahkaran.evidence_search(row.raw_name)
                 evidence_passing = [(c, hits) for c, hits in evidence if rahkaran.fuzzy_reason(row.name_norm, c)]
                 if len(evidence_passing) == 1:
@@ -515,11 +521,11 @@ class _JobRunner:
             if row.project_name_norm not in project_codes:
                 flags.append("project_no_code")
             row.flags = flags
-            await self._progress(batch, 10 + int(55 * (index + 1) / total), f"تطبیق ردیف‌ها ({index + 1}/{total})")
+            await self._progress(batch, _pct(0.10 + 0.55 * (index + 1) / total), f"تطبیق ردیف‌ها ({index + 1}/{total})")
         await self._commit()
 
         if llm_requests:
-            await self._progress(batch, 70, f"پیشنهاد هوش برای {len(llm_requests)} ردیف (موازی)")
+            await self._progress(batch, _pct(0.70), f"پیشنهاد هوش برای {len(llm_requests)} ردیف (موازی)")
             await self._emit("info", f"پرسش از مدل برای {len(llm_requests)} ردیف بی‌نتیجه (هم‌زمانی {settings.dp_llm_concurrency})")
             answers = await rahkaran.llm_suggest_many([req for _row, req in llm_requests])
             for (row, _req), suggestion in zip(llm_requests, answers):
@@ -530,11 +536,14 @@ class _JobRunner:
                 else:
                     await self._emit("warn", f"پیشنهاد هوش برای ردیف {row.row_no}: بدون پاسخ قابل‌اعتماد", {"row_no": row.row_no})
             await self._commit()
-        await self._progress(batch, 95, "ثبت نتایج پیش‌نمایش")
+        await self._progress(batch, _pct(0.95), "ثبت نتایج تطبیق")
 
     # ---------------------------------------------------------------- run
 
-    async def _run_voucher(self, batch: DpBatch) -> None:
+    async def _run_voucher(self, batch: DpBatch, lo: int = 55, hi: int = 100) -> None:
+        def _pct(fraction: float) -> int:
+            return lo + int((hi - lo) * fraction)
+
         settings = get_settings()
         credit_codes = list(settings.dp_moein_credit_codes)
         default_moein = settings.dp_default_unmatched_moein
@@ -549,10 +558,13 @@ class _JobRunner:
         await self._commit()
 
         project_codes = await _project_code_map(self.session)
+        project_centers: list[rahkaran.DlCandidate] | None = None  # lazy: only when a project is unmapped
+        project_search: dict[str, str | None] = {}
+        project_discovered: dict[str, tuple[str, str]] = {}
         matched_codes = list(dict.fromkeys(row.level4_code for row in rows if row.level4_code))
         reader = rahkaran.RahkaranReader()
 
-        await self._progress(batch, 10, f"خواندن مانده‌ی {len(matched_codes)} شخص از راهکاران")
+        await self._progress(batch, _pct(0.10), f"خواندن مانده‌ی {len(matched_codes)} شخص از راهکاران")
         balances_by_code: dict[str, dict[str, rahkaran.MoeinBalance]] = {code: {} for code in matched_codes}
         if matched_codes:
             balances_by_code = await reader.balances_many(matched_codes, target_codes)
@@ -560,14 +572,14 @@ class _JobRunner:
                 observed = {sl: str(b.net) for sl, b in balances_by_code.get(code, {}).items()}
                 await self._emit("info", f"مانده‌های «{code}»: " + (", ".join(f"{sl}={net}" for sl, net in observed.items()) if observed else "بدون مانده روی کدهای هدف"))
 
-        await self._progress(batch, 25, "اسکن شرح‌های حاوی شبا در کل تاریخچه‌ی اشخاص")
+        await self._progress(batch, _pct(0.25), "اسکن شرح‌های حاوی شبا در کل تاریخچه‌ی اشخاص")
         descriptions_by_code: dict[str, list[str]] = {code: [] for code in matched_codes}
         if matched_codes:
             descriptions_by_code = await reader.sheba_texts_many(matched_codes, limit=5)
             found = sum(1 for texts in descriptions_by_code.values() if texts)
             await self._emit("info", f"اسکن فیلترشده (فقط ردیف‌های حاوی شبا/IR): {found} شخص ردیف شبا‌دار داشت")
 
-        await self._progress(batch, 40, "استخراج شبا از شرح‌ها (regex)")
+        await self._progress(batch, _pct(0.40), "استخراج شبا از شرح‌ها (regex)")
         sheba_by_code: dict[str, str | None] = {}
         llm_sheba_requests: list[tuple[str, list[str]]] = []
         for code in matched_codes:
@@ -582,7 +594,7 @@ class _JobRunner:
                 sheba_by_code[code] = None
                 await self._emit("warn", f"شبا «{code}» در هیچ سندی از تاریخچه‌ی شخص ثبت نشده — دستی وارد کنید" + (" (شرحی وجود نداشت)" if not texts else ""))
         if llm_sheba_requests:
-            await self._progress(batch, 55, f"استخراج شبا با هوش برای {len(llm_sheba_requests)} شخص (موازی)")
+            await self._progress(batch, _pct(0.55), f"استخراج شبا با هوش برای {len(llm_sheba_requests)} شخص (موازی)")
             await self._emit("info", f"پرسش مدل برای شبا‌ی {len(llm_sheba_requests)} شخص باقی‌مانده")
             gate = asyncio.Semaphore(settings.dp_llm_concurrency)
 
@@ -614,11 +626,42 @@ class _JobRunner:
                     sheba = sheba_by_code.get(row.level4_code)
                     if sheba is None:
                         row_flags.append("sheba_missing")
+            # R5 with the search flow: mapped project → its code; unmapped → search the 66xxxx cost
+            # centers once per distinct name; a unique hard-signal match is used AND persisted so the
+            # next upload resolves straight from the mapping. Ambiguous/not-found → empty level 5 + flag.
+            project_code = project_codes.get(row.project_name_norm)
+            if project_code is None and row.project_name_norm:
+                if row.project_name_norm in project_search:
+                    project_code = project_search[row.project_name_norm]
+                else:
+                    if project_centers is None:
+                        await self._progress(batch, _pct(0.05), "جستجوی مراکز هزینه 66xxxx برای پروژه‌های بدون کد")
+                        project_centers = await reader.project_centers()
+                        await self._emit("info", f"جستجوی پروژه: {len(project_centers)} قرارداد/مرکز هزینه 66xxxx فعال")
+                    found = rahkaran.match_person(row.project_name, row.project_name_norm, project_centers, {})
+                    if found.level4_code:
+                        project_code = found.level4_code
+                        project_search[row.project_name_norm] = project_code
+                        project_discovered[row.project_name_norm] = (project_code, found.matched_name or "")
+                        await self._emit(
+                            "info",
+                            f"پروژه «{row.project_name}» در نگاشت نبود — با جستجو پیدا شد: {project_code} «{found.matched_name}» (به نگاشت افزوده شد)",
+                            {"project": row.project_name_norm, "code": project_code},
+                        )
+                    else:
+                        project_search[row.project_name_norm] = None
+                        amb = ", ".join(f"{c.dl_code}«{c.dl_title[:35]}»" for c, _r in found.ambiguous[:3]) if found.ambiguous else ""
+                        await self._emit(
+                            "warn",
+                            f"پروژه «{row.project_name}» در راهکاران پیدا نشد — سطح ۵ خالی می‌ماند"
+                            + (f" (نامزدهای مبهم: {amb})" if amb else ""),
+                            {"project": row.project_name_norm},
+                        )
             decision = decide(
                 DecisionInput(
                     level4_code=row.level4_code,
                     balances=balances,
-                    project_code=project_codes.get(row.project_name_norm),
+                    project_code=project_code,
                 ),
                 credit_codes,
                 default_moein,
@@ -653,8 +696,17 @@ class _JobRunner:
                 + (f" پرچم‌ها: {', '.join(flags)}" if flags else ""),
                 {"row_no": row.row_no, "moein": decision.moein_code, "rule": decision.trace.get("rule")},
             )
-            await self._progress(batch, 60 + int(35 * (index + 1) / total), f"تعیین معین و ساخت اقلام ({index + 1}/{total})")
+            await self._progress(batch, _pct(0.60 + 0.35 * (index + 1) / total), f"تعیین معین و ساخت اقلام ({index + 1}/{total})")
 
+        if project_discovered:
+            existing = {
+                r.project_name_norm
+                for r in (await self.session.execute(select(DpProjectCode))).scalars().all()
+            }
+            for name_norm, (code, _title) in project_discovered.items():
+                if name_norm not in existing:
+                    self.session.add(DpProjectCode(project_name_norm=name_norm, code=code))
+            await self._emit("info", f"{len(project_discovered)} نگاشت پروژهٔ جدید ذخیره شد تا آپلودهای بعدی مستقیم استفاده کنند")
         self.session.add_all(lines)
         debit_total = sum((line.debit for line in lines), Decimal("0"))
         batch.last_run = {
