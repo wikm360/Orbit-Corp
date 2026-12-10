@@ -238,19 +238,14 @@ export function DailyPaymentsScreen() {
         <>
           {/* عملیات روی batch انتخابی */}
           <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-100 bg-white p-3">
-            <button type="button" onClick={() => startJob("preview")} disabled={busy !== null || jobRunning}
-              className="h-9 rounded-lg border border-teal-300 bg-teal-50 px-4 text-xs font-medium text-teal-800 transition hover:bg-teal-100 disabled:opacity-50"
-              title="تطبیق نام اشخاص (نام مستعار → دقیق → فازی → پیشنهاد هوش) و کد پروژه‌ها">
-              {busy === "preview" ? "در حال شروع…" : "۱) پیش‌نمایش و تطبیق"}
-            </button>
             <button type="button" onClick={() => startJob("run")} disabled={busy !== null || jobRunning}
-              className="h-9 rounded-lg border border-teal-300 bg-teal-50 px-4 text-xs font-medium text-teal-800 transition hover:bg-teal-100 disabled:opacity-50"
-              title="مانده و شبا از راهکاران + تعیین کد معین + ساخت اقلام سند">
-              {busy === "run" ? "در حال شروع…" : "۲) اجرا و ساخت سند"}
+              className="h-10 rounded-lg bg-teal-600 px-6 text-sm font-medium text-white transition hover:bg-teal-700 disabled:opacity-50"
+              title="تطبیق اشخاص و پروژه‌ها + مانده و شبا از راهکاران + تعیین کد معین + ساخت اقلام سند — همه در یک اجرا">
+              {busy === "run" ? "در حال شروع…" : jobRunning && job?.job_type === "run" ? "در حال اجرا…" : "اجرای کامل و ساخت سند"}
             </button>
             <button type="button" onClick={exportVoucher} disabled={busy !== null || !detail.line_count}
-              className="h-9 rounded-lg border border-slate-200 px-4 text-xs text-slate-600 transition hover:bg-slate-50 disabled:opacity-50">
-              {busy === "export" ? "در حال دانلود…" : "۳) دانلود فایل سند"}
+              className="h-10 rounded-lg border border-teal-300 bg-teal-50 px-5 text-sm font-medium text-teal-800 transition hover:bg-teal-100 disabled:opacity-50">
+              {busy === "export" ? "در حال دانلود…" : "دانلود فایل سند"}
             </button>
             <label className="mr-auto flex items-center gap-1.5 text-[11px] text-slate-500">
               <input type="checkbox" checked={filterUnresolved} onChange={(event) => setFilterUnresolved(event.target.checked)} className="accent-teal-600" />

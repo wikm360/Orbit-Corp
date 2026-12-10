@@ -37,6 +37,7 @@ export const MATCH_SOURCE_LABEL: Record<string, string> = {
   exact: "دقیق",
   fuzzy: "فازی",
   evidence: "شواهد سند",
+  project: "فعال در پروژه",
   llm: "پیشنهاد هوش",
   manual: "دستی",
   unmatched: "ناشناس",
