@@ -286,6 +286,68 @@ async def test_incomes_import_matches_statements_and_reports_errors(client, db_s
 
 
 @pytest.mark.asyncio
+async def test_income_import_cumulative_is_separate_per_statement_type(client, db_session):
+    ((root, _), _) = await make_super_admin_and_user(client)
+    contract = (
+        await client.post(
+            "/api/v1/technical-office/contracts",
+            json={"contract_no": "15487", "contractor_company": "شرکت محور گستر نصر", "project_name": "بم - زاهدان - میرجاوه قطعه 3-ب"},
+            headers=root,
+        )
+    ).json()
+    statement_ids = {}
+    for type_name, statement_no in (("وضعیت", "1"), ("وضعیت", "2"), ("تعدیل", "1"), ("تعدیل", "2")):
+        response = await client.post(
+            f"/api/v1/technical-office/contracts/{contract['id']}/statements",
+            json={"type": type_name, "statement_no": statement_no, "amount": "1000"},
+            headers=root,
+        )
+        assert response.status_code == 201, response.text
+        statement_ids[(type_name, statement_no)] = response.json()["id"]
+
+    status_1_id = statement_ids[("وضعیت", "1")]
+    status_income = (
+        await client.post(
+            f"/api/v1/technical-office/statements/{status_1_id}/incomes",
+            json={"gross_amount": "100"},
+            headers=root,
+        )
+    ).json()
+    await client.post(f"/api/v1/technical-office/incomes/{status_income['id']}/finalize", headers=root)
+
+    content = io.StringIO()
+    writer = csv.writer(content)
+    writer.writerow(INCOME_IMPORT_COLUMNS)
+    writer.writerow(["بم - زاهدان - میرجاوه قطعه 3-ب", "15487", "تعدیل", "1", "", "", "20", "تأیید نهایی"])
+    writer.writerow(["بم - زاهدان - میرجاوه قطعه 3-ب", "15487", "وضعیت", "2", "", "", "50", "تأیید نهایی"])
+    writer.writerow(["بم - زاهدان - میرجاوه قطعه 3-ب", "15487", "تعدیل", "2", "", "", "30", "تأیید نهایی"])
+    imported = await client.post(
+        "/api/v1/technical-office/import/incomes?dry_run=false",
+        files={"file": ("mixed-types.csv", content.getvalue().encode("utf-8"), "text/csv")},
+        headers=root,
+    )
+    assert imported.status_code == 200, imported.text
+    assert imported.json()["new_count"] == 3 and imported.json()["error_count"] == 0
+
+    from sqlalchemy import select
+
+    from app.features.technical_office.models import ToIncomeRegistration, ToStatement
+
+    rows = (
+        await db_session.execute(
+            select(ToStatement.type, ToStatement.statement_no, ToIncomeRegistration.cumulative_gross_before)
+            .join(ToIncomeRegistration, ToIncomeRegistration.statement_id == ToStatement.id)
+            .where(ToStatement.contract_id == contract["id"])
+        )
+    ).all()
+    snapshots = {(type_.value, statement_no): int(cumulative) for type_, statement_no, cumulative in rows}
+    assert snapshots[("وضعیت", "1")] == 0
+    assert snapshots[("وضعیت", "2")] == 100
+    assert snapshots[("تعدیل", "1")] == 0
+    assert snapshots[("تعدیل", "2")] == 20
+
+
+@pytest.mark.asyncio
 async def test_income_template_has_import_columns(client):
     ((root, _), _) = await make_super_admin_and_user(client)
     response = await client.get("/api/v1/technical-office/import/template/incomes?format=csv", headers=root)

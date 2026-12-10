@@ -3,8 +3,8 @@
 - Money math lives in `calculation.compute_income_amounts`; this service decides when a
   deduction amount is computed from its rate and when an explicit amount is a manual
   override that survives later gross/rate changes.
-- `cumulative_gross_before` is snapshotted at creation (sum of previous FINAL rows of the
-  same contract) and is never rewritten afterwards.
+- `cumulative_gross_before` is the running sum of previous FINAL rows of the same contract
+  and statement type; it is refreshed when a contributing income changes.
 - Fuzzy project matching for imports is text-only (`difflib`); it links an existing Orbit
   project when confident (≥0.90) and never creates one.
 """
@@ -533,6 +533,7 @@ async def update_statement(db: AsyncSession, statement_id: uuid.UUID, payload) -
     statement = await db.get(ToStatement, statement_id)
     if statement is None:
         raise NotFoundError("Statement not found")
+    previous_type = statement.type
     changes = payload.model_dump(exclude_unset=True)
     new_type = changes.get("type", statement.type)
     new_no = changes.get("statement_no", statement.statement_no)
@@ -547,6 +548,10 @@ async def update_statement(db: AsyncSession, statement_id: uuid.UUID, payload) -
             changes[at] = None
     for key, value in changes.items():
         setattr(statement, key, value)
+    if statement.type != previous_type:
+        await db.flush()
+        await _refresh_cumulative_snapshots(db, statement.contract_id, previous_type)
+        await _refresh_cumulative_snapshots(db, statement.contract_id, statement.type)
     await db.commit()
     await db.refresh(statement)
     return _statement_row(statement, await db.get(ToContract, statement.contract_id))
@@ -556,7 +561,10 @@ async def delete_statement(db: AsyncSession, statement_id: uuid.UUID) -> None:
     statement = await db.get(ToStatement, statement_id)
     if statement is None:
         raise NotFoundError("Statement not found")
+    contract_id, statement_type = statement.contract_id, statement.type
     await db.delete(statement)
+    await db.flush()
+    await _refresh_cumulative_snapshots(db, contract_id, statement_type)
     await db.commit()
 
 
@@ -697,6 +705,28 @@ def _income_amounts(gross: Decimal, rates: dict, explicit: dict) -> dict:
     return amounts
 
 
+async def _refresh_cumulative_snapshots(db: AsyncSession, contract_id: uuid.UUID, statement_type: StatementType) -> None:
+    """Rebuild one (contract, type) sequence after FINAL status, gross, or membership changes."""
+    rows = (
+        await db.execute(
+            select(ToIncomeRegistration)
+            .join(ToStatement, ToStatement.id == ToIncomeRegistration.statement_id)
+            .where(ToStatement.contract_id == contract_id, ToStatement.type == statement_type)
+            .order_by(
+                ToIncomeRegistration.created_at,
+                ToIncomeRegistration.letter_no.nulls_last(),
+                ToIncomeRegistration.id,
+            )
+        )
+    ).scalars().all()
+    cumulative = Decimal("0")
+    for income in rows:
+        if income.cumulative_gross_before != cumulative:
+            income.cumulative_gross_before = cumulative
+        if income.workflow_status == IncomeWorkflow.FINAL:
+            cumulative += income.gross_amount
+
+
 async def create_income(db: AsyncSession, statement_id: uuid.UUID, payload, user_id: uuid.UUID) -> dict:
     statement = await db.get(ToStatement, statement_id)
     if statement is None:
@@ -708,7 +738,11 @@ async def create_income(db: AsyncSession, statement_id: uuid.UUID, payload, user
     cumulative = await db.scalar(
         select(func.coalesce(func.sum(ToIncomeRegistration.gross_amount), Decimal("0")))
         .join(ToStatement, ToStatement.id == ToIncomeRegistration.statement_id)
-        .where(ToStatement.contract_id == statement.contract_id, ToIncomeRegistration.workflow_status == IncomeWorkflow.FINAL)
+        .where(
+            ToStatement.contract_id == statement.contract_id,
+            ToStatement.type == statement.type,
+            ToIncomeRegistration.workflow_status == IncomeWorkflow.FINAL,
+        )
     )
     letter_no, letter_date = await _assign_letter_identity(
         db, statement, await db.get(ToContract, statement.contract_id), provided["letter_no"], provided["letter_date"]
@@ -755,9 +789,11 @@ async def update_income(db: AsyncSession, income_id: uuid.UUID, payload) -> dict
     amounts = _income_amounts(gross, rates, explicit)
     for key, value in {**changes, **rates, **amounts}.items():
         setattr(income, key, value)
+    statement = await db.get(ToStatement, income.statement_id)
+    await db.flush()
+    await _refresh_cumulative_snapshots(db, statement.contract_id, statement.type)
     await db.commit()
     await db.refresh(income)
-    statement = await db.get(ToStatement, income.statement_id)
     return _income_row(income, statement, await db.get(ToContract, statement.contract_id))
 
 
@@ -765,7 +801,10 @@ async def delete_income(db: AsyncSession, income_id: uuid.UUID) -> None:
     income = await db.get(ToIncomeRegistration, income_id)
     if income is None:
         raise NotFoundError("Income registration not found")
+    statement = await db.get(ToStatement, income.statement_id)
     await db.delete(income)
+    await db.flush()
+    await _refresh_cumulative_snapshots(db, statement.contract_id, statement.type)
     await db.commit()
 
 
@@ -773,10 +812,12 @@ async def set_workflow_status(db: AsyncSession, income_id: uuid.UUID, status: In
     income = await db.get(ToIncomeRegistration, income_id)
     if income is None:
         raise NotFoundError("Income registration not found")
+    statement = await db.get(ToStatement, income.statement_id)
     income.workflow_status = status
+    await db.flush()
+    await _refresh_cumulative_snapshots(db, statement.contract_id, statement.type)
     await db.commit()
     await db.refresh(income)
-    statement = await db.get(ToStatement, income.statement_id)
     return _income_row(income, statement, await db.get(ToContract, statement.contract_id))
 
 
@@ -1196,22 +1237,38 @@ async def import_incomes(db: AsyncSession, data: bytes, filename: str | None, *,
         seen_in_file.add(key)
         new_rows.append((row, best_statement))
     if not dry_run and new_rows:
-        final_totals: dict[uuid.UUID, Decimal] = {}
-        for contract_id in {s.contract_id for _, s in new_rows}:
-            final_totals[contract_id] = await db.scalar(
-                select(func.coalesce(func.sum(ToIncomeRegistration.gross_amount), Decimal("0")))
+        group_keys = {(statement.contract_id, statement.type) for _, statement in new_rows}
+        contract_ids = {contract_id for contract_id, _statement_type in group_keys}
+        existing_totals = (
+            await db.execute(
+                select(
+                    ToStatement.contract_id,
+                    ToStatement.type,
+                    func.sum(ToIncomeRegistration.gross_amount),
+                )
                 .join(ToStatement, ToStatement.id == ToIncomeRegistration.statement_id)
-                .where(ToStatement.contract_id == contract_id, ToIncomeRegistration.workflow_status == IncomeWorkflow.FINAL)
-            ) or Decimal("0")
+                .where(
+                    ToStatement.contract_id.in_(contract_ids),
+                    ToIncomeRegistration.workflow_status == IncomeWorkflow.FINAL,
+                )
+                .group_by(ToStatement.contract_id, ToStatement.type)
+            )
+        ).all()
+        final_totals: dict[tuple[uuid.UUID, StatementType], Decimal] = {
+            (contract_id, statement_type): total for contract_id, statement_type, total in existing_totals
+        }
+        for group_key in group_keys:
+            final_totals.setdefault(group_key, Decimal("0"))
         staged_seq: dict = {}
         contracts_by_id_import = {
             c.id: c
             for c in (await db.execute(select(ToContract).where(ToContract.id.in_({s.contract_id for _, s in new_rows})))).scalars()
         }
         for row, statement in new_rows:
-            snapshot = final_totals[statement.contract_id]
+            group_key = (statement.contract_id, statement.type)
+            snapshot = final_totals[group_key]
             if row.is_final:
-                final_totals[statement.contract_id] = snapshot + row.gross
+                final_totals[group_key] = snapshot + row.gross
             letter_no, letter_date = await _assign_letter_identity(
                 db, statement, contracts_by_id_import[statement.contract_id], row.letter_no, row.letter_date, staged_seq
             )

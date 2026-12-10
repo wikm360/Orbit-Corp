@@ -171,6 +171,90 @@ async def test_income_golden_amounts_snapshot_and_finalize(client):
 
 
 @pytest.mark.asyncio
+async def test_income_cumulative_snapshot_is_separate_per_statement_type(client):
+    ((root, _), _) = await make_super_admin_and_user(client)
+    contract = await _contract(client, root)
+    status_1 = await _statement(client, root, contract["id"], type="وضعیت", statement_no="1", amount="1000")
+    adjustment_1 = await _statement(client, root, contract["id"], type="تعدیل", statement_no="1", amount="500")
+    status_2 = await _statement(client, root, contract["id"], type="وضعیت", statement_no="2", amount="800")
+    adjustment_2 = await _statement(client, root, contract["id"], type="تعدیل", statement_no="2", amount="300")
+
+    status_first = await _income(client, root, status_1["id"], gross_amount="1000")
+    assert int(float(status_first["cumulative_gross_before"])) == 0
+    await client.post(f"/api/v1/technical-office/incomes/{status_first['id']}/finalize", headers=root)
+
+    adjustment_first = await _income(client, root, adjustment_1["id"], gross_amount="500")
+    assert int(float(adjustment_first["cumulative_gross_before"])) == 0
+    await client.post(f"/api/v1/technical-office/incomes/{adjustment_first['id']}/finalize", headers=root)
+
+    status_second = await _income(client, root, status_2["id"], gross_amount="800")
+    adjustment_second = await _income(client, root, adjustment_2["id"], gross_amount="300")
+    assert int(float(status_second["cumulative_gross_before"])) == 1000
+    assert int(float(adjustment_second["cumulative_gross_before"])) == 500
+
+    await client.post(f"/api/v1/technical-office/incomes/{status_first['id']}/unfinalize", headers=root)
+    status_rows = (await client.get(f"/api/v1/technical-office/statements/{status_2['id']}/incomes", headers=root)).json()
+    assert int(float(status_rows[0]["cumulative_gross_before"])) == 0
+    await client.post(f"/api/v1/technical-office/incomes/{status_first['id']}/finalize", headers=root)
+    await client.patch(
+        f"/api/v1/technical-office/incomes/{status_first['id']}", json={"gross_amount": "1200"}, headers=root
+    )
+    status_rows = (await client.get(f"/api/v1/technical-office/statements/{status_2['id']}/incomes", headers=root)).json()
+    adjustment_rows = (await client.get(f"/api/v1/technical-office/statements/{adjustment_2['id']}/incomes", headers=root)).json()
+    assert int(float(status_rows[0]["cumulative_gross_before"])) == 1200
+    assert int(float(adjustment_rows[0]["cumulative_gross_before"])) == 500
+
+
+@pytest.mark.asyncio
+async def test_income_cumulative_migration_repairs_existing_mixed_type_snapshots(client, db_session):
+    ((root, _), _) = await make_super_admin_and_user(client)
+    contract = await _contract(client, root)
+    status_1 = await _statement(client, root, contract["id"], type="وضعیت", statement_no="1", amount="100")
+    adjustment_1 = await _statement(client, root, contract["id"], type="تعدیل", statement_no="1", amount="20")
+    status_2 = await _statement(client, root, contract["id"], type="وضعیت", statement_no="2", amount="50")
+    adjustment_2 = await _statement(client, root, contract["id"], type="تعدیل", statement_no="2", amount="30")
+
+    incomes = []
+    for statement, gross in ((status_1, "100"), (adjustment_1, "20"), (status_2, "50"), (adjustment_2, "30")):
+        income = await _income(client, root, statement["id"], gross_amount=gross)
+        await client.post(f"/api/v1/technical-office/incomes/{income['id']}/finalize", headers=root)
+        incomes.append(income)
+
+    from sqlalchemy import select, update
+
+    from app.features.technical_office.models import ToIncomeRegistration
+
+    # Recreate the historical all-types snapshots: status 2 included adjustment 1, and adjustment 2 included both.
+    for income, wrong_total in zip(incomes, (0, 100, 120, 170)):
+        await db_session.execute(
+            update(ToIncomeRegistration)
+            .where(ToIncomeRegistration.id == income["id"])
+            .values(cumulative_gross_before=wrong_total)
+        )
+    await db_session.commit()
+
+    import importlib.util
+    from pathlib import Path
+
+    migration_path = Path(__file__).resolve().parents[3] / "alembic/versions/0050_income_cumulative_by_statement_type.py"
+    spec = importlib.util.spec_from_file_location("income_cumulative_migration", migration_path)
+    migration = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migration)
+    connection = await db_session.connection()
+    await connection.run_sync(migration._backfill)
+    await db_session.commit()
+
+    snapshots = dict(
+        (await db_session.execute(
+            select(ToIncomeRegistration.id, ToIncomeRegistration.cumulative_gross_before)
+            .where(ToIncomeRegistration.id.in_([income["id"] for income in incomes]))
+        )).all()
+    )
+    snapshots = {str(income_id): total for income_id, total in snapshots.items()}
+    assert [int(snapshots[income["id"]]) for income in incomes] == [0, 0, 100, 20]
+
+
+@pytest.mark.asyncio
 async def test_income_update_recomputes_unoverridden_amounts_keeps_manual_overrides(client):
     ((root, _), _) = await make_super_admin_and_user(client)
     contract = await _contract(client, root)
