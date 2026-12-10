@@ -477,6 +477,13 @@ async def llm_suggest_many(
 
 # ------------------------------------------------------------------ sheba extraction (R10)
 
+def format_sheba(sheba: str) -> str:
+    """Display form for voucher descriptions (Rahkaran's own convention): IR + first 2 digits, then
+    dash-separated groups of 4, ending with the final 2 — IR12-3456-7890-1234-5678-9012-34."""
+    digits = sheba[2:]
+    return "IR" + digits[:2] + "-" + "-".join(digits[i:i + 4] for i in range(2, len(digits), 4))
+
+
 def normalize_sheba(text: str) -> str | None:
     """Cleanup + strict `IR` + 24 digits validation for manually edited shebas; None = invalid."""
     cleaned = _SHEBA_JUNK_RE.sub("", str(text).translate(_PERSIAN_DIGITS).upper())

@@ -87,24 +87,37 @@ assert len(VOUCHER_COLUMNS) == 50
 assert len({c for c in VOUCHER_COLUMNS}) == 50
 
 
+# «شرح قلم» is a fixed phrase for every line of the document (accountant's instruction);
+# the per-payment sentence (R9 template) lives in the «شرح» column.
+LINE_DESCRIPTION_TEXT = "پرداخت به حساب اشخاص طبق سند"
+
+
+def _numeric(code: str | None):
+    """Rahkaran's importer rejects text in numeric columns — codes that are pure digits become real
+    numbers (no leading-zero codes exist in this chart: 111xxx/211xxx/25xxxx/66xxxx)."""
+    if code and code.isdigit():
+        return int(code)
+    return code
+
+
 def voucher_line_row(line: ExportLine) -> list:
-    """One export row per voucher line. Filled columns (confirmed rules R1–R9):
-    auxiliary row = 1 (single document), jalali date from the input row, description
-    (R9 template), line row 1..n, moein code, base-currency IRR, line description,
-    debit as a real number, level 4 and level 5."""
+    """One export row per voucher line. Filled columns (confirmed rules R1–R9 + accountant notes):
+    auxiliary row = 1 (single document), jalali date from the input row, description (R9 template),
+    line row 1..n, moein code, base-currency IRR, the fixed line description, debit as a real
+    number, level 4 and level 5 — every numeric column as a real Excel number."""
     row = [None] * len(VOUCHER_COLUMNS)
     row[_COL["ردیف کمکی"] - 1] = 1
     row[_COL["تاریخ"] - 1] = line.voucher_date
     row[_COL["شرح"] - 1] = _safe_cell(line.description)
     row[_COL["ردیف قلم"] - 1] = line.line_no
-    row[_COL["کد معین"] - 1] = line.moein_code
+    row[_COL["کد معین"] - 1] = _numeric(line.moein_code)
     row[_COL["حروف اختصاری ارز مبنا"] - 1] = "IRR"
-    row[_COL["شرح قلم"] - 1] = _safe_cell(line.description)
+    row[_COL["شرح قلم"] - 1] = LINE_DESCRIPTION_TEXT
     row[_COL["بدهکار"] - 1] = float(line.debit)
     if line.level4_code:
-        row[_COL["سطح 4"] - 1] = line.level4_code
+        row[_COL["سطح 4"] - 1] = _numeric(line.level4_code)
     if line.level5_code:
-        row[_COL["سطح 5"] - 1] = line.level5_code
+        row[_COL["سطح 5"] - 1] = _numeric(line.level5_code)
     return row
 
 

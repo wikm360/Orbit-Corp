@@ -246,6 +246,11 @@ def test_sheba_regex_persian_digits_and_nothing():
     assert rahkaran.extract_sheba_regex([]) is None
 
 
+def test_format_sheba_display_form():
+    # IR + 2 digits, then dash-separated groups of 4, final group of 2 (Rahkaran display convention)
+    assert rahkaran.format_sheba(SHEBA) == "IR12-0570-0000-0012-3456-7890-12"
+
+
 def test_normalize_sheba_manual_entry():
     assert rahkaran.normalize_sheba(f" ir{_SHEBA_DIGITS} ") == SHEBA
     assert rahkaran.normalize_sheba("IR12345") is None

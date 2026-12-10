@@ -11,6 +11,7 @@ DEFAULT = "111904"
 
 def test_single_credit_code_with_balance_wins():
     result = decide(DecisionInput("251001", {"211238": Decimal("0"), "211001": Decimal("5000000")}, "661279"), CREDIT, DEFAULT)
+    assert result.splits == [("211001", Decimal("0"))]
     assert result.moein_code == "211001"
     assert result.level4_code == "251001"
     assert result.level5_code == "661279"
@@ -70,3 +71,55 @@ def test_trace_carries_balances_and_version():
     assert result.trace["observed_balances"] == {"211238": "12.5", "211001": "0", "211002": "0"}
     assert result.trace["selected_moein"] == "211238"
     assert result.trace["project_code"] == "661285"
+
+
+# ---------------------------------------------------------------- settlement split (accountant rule)
+
+def test_amount_within_credit_balance_stays_single():
+    """Payment ≤ بستانکار balance → whole amount on the 211 code (partial settlement)."""
+    result = decide(
+        DecisionInput("251001", {"211238": Decimal("-8000000")}, "661279", amount=Decimal("5000000")),
+        CREDIT,
+        DEFAULT,
+    )
+    assert result.moein_code == "211238"
+    assert result.splits == [("211238", Decimal("5000000"))]
+    assert "moein_split" not in result.flags
+
+
+def test_amount_exceeding_credit_balance_splits_into_prepayment():
+    """Payment > بستانکار balance → balance portion on 211 + remainder as پیش‌پرداخت on 111904.
+    Real case: جهاندار has 2,110,000,000 بستانکار on 211238; paying 21,100,000,000 splits."""
+    balance = Decimal("-2110000000")
+    amount = Decimal("21100000000")
+    result = decide(DecisionInput("251001", {"211238": balance}, "661279", amount=amount), CREDIT, DEFAULT)
+    assert result.splits == [
+        ("211238", Decimal("2110000000")),
+        ("111904", Decimal("18990000000")),
+    ]
+    assert sum(amount for _m, amount in result.splits) == amount  # split conserves the payment exactly
+    assert "moein_split" in result.flags
+    assert result.trace["credit_balance_absorbed"] == "2110000000"
+    assert result.trace["prepayment_remainder"] == "18990000000"
+
+
+def test_debit_side_credit_balance_absorbs_nothing():
+    """A بدهکار balance (net > 0) on the 211 code absorbs nothing — R7 single line stays."""
+    result = decide(
+        DecisionInput("251001", {"211238": Decimal("5000000")}, None, amount=Decimal("7000000")),
+        CREDIT,
+        DEFAULT,
+    )
+    assert result.moein_code == "211238"
+    assert result.splits == [("211238", Decimal("7000000"))]
+    assert "moein_split" not in result.flags
+
+
+def test_split_sums_always_equal_amount():
+    from decimal import Decimal as D
+    result = decide(
+        DecisionInput("251001", {"211001": D("-1")}, None, amount=D("999999999999")),
+        CREDIT,
+        DEFAULT,
+    )
+    assert sum(a for _m, a in result.splits) == D("999999999999")

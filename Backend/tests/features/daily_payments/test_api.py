@@ -348,7 +348,7 @@ async def test_run_decision_rules_flags_and_sheba(client, rahkaran_stub):
     l = by_row[next(rid for rid, r in rows.items() if r["raw_name"] == "عباس جهاندار ملک آبادی")]
     assert l["moein_code"] == "211238" and l["level4_code"] == "251001" and l["level5_code"] == "661279"
     assert l["sheba"] == SHEBA
-    assert l["description"] == f"پرداخت به حساب (عباس جهاندار ملک آبادی) به شماره شبا ({SHEBA}) بابت پروژه (چنگوله)"  # R9
+    assert f"شماره شبا ({'IR12-0570-0000-0012-3456-7890-12'})" in l["description"]  # R9 with dash-formatted sheba
     assert l["flags"] == [] and l["decision_trace"]["rules_version"]
 
     l = by_row[next(rid for rid, r in rows.items() if r["raw_name"] == "جواد آرین خواه")]

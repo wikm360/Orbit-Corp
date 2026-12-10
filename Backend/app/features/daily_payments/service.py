@@ -652,6 +652,7 @@ class _JobRunner:
                     await self._emit("warn", f"شبا «{code}»: پاسخ مدل معتبر نبود — خالی می‌ماند (پرچم sheba_missing)")
 
         lines: list[DpVoucherLine] = []
+        line_no = 0  # runs 1..n across the WHOLE document (a split row produces two lines)
         total = len(rows)
         for index, row in enumerate(rows):
             await self._check_cancel(batch)
@@ -700,37 +701,43 @@ class _JobRunner:
                     level4_code=row.level4_code,
                     balances=balances,
                     project_code=project_code,
+                    amount=row.amount,
                 ),
                 credit_codes,
                 default_moein,
             )
+            sheba_display = rahkaran.format_sheba(sheba) if sheba else ""
             description = row.description or (
                 f"پرداخت به حساب ({row.matched_name or row.raw_name}) "
-                f"به شماره شبا ({sheba or ''}) بابت پروژه ({row.project_name})"
+                f"به شماره شبا ({sheba_display}) بابت پروژه ({row.project_name})"
             )
             flags = sorted(set(row_flags) | set(decision.flags))
-            trace = dict(decision.trace)
-            trace["match_source"] = row.match_source
-            lines.append(
-                DpVoucherLine(
-                    batch_id=batch.id,
-                    row_id=row.id,
-                    line_no=index + 1,
-                    moein_code=decision.moein_code,
-                    level4_code=decision.level4_code,
-                    level5_code=decision.level5_code,
-                    debit=row.amount,
-                    description=description,
-                    sheba=sheba,
-                    flags=flags,
-                    decision_trace=trace,
+            for part_moein, part_amount in decision.splits:
+                line_no += 1
+                lines.append(
+                    DpVoucherLine(
+                        batch_id=batch.id,
+                        row_id=row.id,
+                        line_no=line_no,
+                        moein_code=part_moein,
+                        level4_code=decision.level4_code,
+                        level5_code=decision.level5_code,
+                        debit=part_amount,
+                        description=description,
+                        sheba=sheba,
+                        flags=flags,
+                        decision_trace=decision.trace,
+                    )
                 )
-            )
+            split_note = ""
+            if len(decision.splits) > 1:
+                split_note = " — تقسیم: " + " + ".join(f"{moein}={amount}" for moein, amount in decision.splits)
             await self._emit(
                 "info",
                 f"ردیف {row.row_no} «{row.raw_name}»: معین {decision.moein_code} ({decision.trace.get('rule')})"
                 + (f" سطح۴ {decision.level4_code}" if decision.level4_code else "")
                 + (f" سطح۵ {decision.level5_code}" if decision.level5_code else " سطح۵ خالی")
+                + split_note
                 + (f" پرچم‌ها: {', '.join(flags)}" if flags else ""),
                 {"row_no": row.row_no, "moein": decision.moein_code, "rule": decision.trace.get("rule")},
             )
