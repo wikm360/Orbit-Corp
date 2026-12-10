@@ -97,6 +97,8 @@ def test_sql_placeholder_count_matches_params():
     assert lines_sql.count("%s") == len(codes)  # only the IN list; patterns are fixed literals
     evidence_sql = rahkaran.SQL_NAME_EVIDENCE.format(top=15, conditions=" AND ".join(["CHARINDEX(%s, x) > 0"] * 3))
     assert evidence_sql.count("%s") == 3
+    activity_sql = rahkaran.SQL_PROJECT_ACTIVITY.format(code_ph=rahkaran._in_placeholders(codes))
+    assert activity_sql.count("%s") == len(codes) + 1  # candidate codes + the contract code
     assert "%s" not in rahkaran.SQL_PERSON_DL_ACCOUNTS  # whole-table fetch, no params
 
 
@@ -200,6 +202,8 @@ def test_duplicate_titles_are_ambiguous_not_automatic():
     ]
     outcome = rahkaran.match_person("حسن شجاعی", "حسن شجاعی", candidates, {})
     assert outcome.level4_code is None  # confirmed: no automatic multi-candidate matching
+    # The ambiguous pool is carried for project-activity disambiguation / the user's decision.
+    assert {c.dl_code for c, _reason in outcome.ambiguous} == {"251001", "251050"}
 
 
 @pytest.mark.asyncio

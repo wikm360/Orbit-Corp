@@ -289,7 +289,8 @@ async def _job_task(batch_id: uuid.UUID, kind: str, user: _JobUser) -> None:
             runner = _JobRunner(session, batch_id, user, kind)
             await runner.run()
     except Exception as exc:  # noqa: BLE001 - the failure is recorded on the batch, never surfaced raw
-        logger.warning("daily-payments %s job failed: %s", kind, type(exc).__name__)
+        # Type + python message only (never row names/sheba) so ops can diagnose from the server log.
+        logger.warning("daily-payments %s job failed: %s: %s", kind, type(exc).__name__, exc)
 
 
 class _JobRunner:
@@ -440,6 +441,11 @@ class _JobRunner:
                     + (f" — نزدیک‌ترین نامزد: {top.dl_code} «{top.dl_title}»" if top else ""),
                     {"row_no": row.row_no},
                 )
+                # Candidate pool for disambiguation: ladder ambiguity (e.g. two real «حسن شجاعی» accounts)
+                # or evidence hits that pass the hard signals.
+                pool: list[tuple[rahkaran.DlCandidate, int]] = [
+                    (c, 0) for c, _reason in getattr(outcome, "ambiguous", []) or []
+                ]
                 # Evidence rung: the counterparty(ies) whose vouchers literally mention this name.
                 await self._progress(batch, 10 + int(55 * (index + 1) / total), f"جستجوی شواهد سند برای «{row.raw_name}»")
                 evidence = await rahkaran.evidence_search(row.raw_name)
@@ -457,13 +463,45 @@ class _JobRunner:
                         f"ردیف {row.row_no} «{row.raw_name}»: تطبیق با شواهد سند ({hits} سند حاوی نام) → {candidate.dl_code} «{candidate.dl_title}» — تأیید شما لازم است",
                         {"row_no": row.row_no, "code": candidate.dl_code, "hits": hits},
                     )
-                else:
+                elif evidence_passing:
+                    pool = evidence_passing
+                if not row.level4_code and pool:
+                    # Project-activity disambiguation: which candidate actually has vouchers on THIS row's
+                    # project? Unique active candidate → auto (flagged); otherwise the counts go to the log.
+                    contract_code = project_codes.get(row.project_name_norm)
+                    if contract_code:
+                        names = ", ".join(f"«{c.dl_title[:30]}»" for c, _h in pool[:4])
+                        await self._emit("info", f"ردیف {row.row_no} «{row.raw_name}»: رفع ابهام بین {len(pool)} نامزد ({names}) با فعالیت در پروژه {contract_code}")
+                        activity = await reader.project_activity([c.dl_code for c, _h in pool], contract_code)
+                        active = [(c, activity.get(c.dl_code, {}).get("hits", 0)) for c, _h in pool]
+                        active_only = [(c, hits) for c, hits in active if hits > 0]
+                        if len(active_only) == 1:
+                            candidate, hits = active_only[0]
+                            row.level4_code = candidate.dl_code
+                            row.matched_name = candidate.dl_title
+                            row.match_source = "project"
+                            row.confirmed = False
+                            flags = [f for f in flags if f != "person_unmatched"] or []
+                            flags.append("evidence_match")
+                            info = activity.get(candidate.dl_code, {})
+                            await self._emit(
+                                "info",
+                                f"ردیف {row.row_no} «{row.raw_name}»: فقط «{candidate.dl_title}» در پروژه {contract_code} سند دارد ({hits} ردیف، {info.get('first_seen')} تا {info.get('last_seen')}) → انتخاب شد؛ تأیید شما لازم است",
+                                {"row_no": row.row_no, "code": candidate.dl_code, "hits": hits},
+                            )
+                        else:
+                            detail = ", ".join(f"{c.dl_code}«{c.dl_title[:30]}»×{hits}" for c, hits in active) or "هیچ‌کدام در این پروژه سند ندارند"
+                            await self._emit(
+                                "warn",
+                                f"ردیف {row.row_no} «{row.raw_name}»: فعالیت پروژه ابهام را برطرف نکرد ({detail}) — تصمیم با شما",
+                                {"row_no": row.row_no},
+                            )
+                if not row.level4_code and not pool:
                     # Ambiguous/no evidence: rank the shortlist with evidence candidates first (hit count), then similarity.
                     reasons = "چند نامزد هم‌شواهد" if len(evidence_passing) > 1 else "شاهدی در شرح اسناد نبود"
                     await self._emit(
                         "warn",
-                        f"ردیف {row.row_no} «{row.raw_name}»: شواهد سند قطعی نداشت ({reasons})"
-                        + (f" — نامزدهای شواهد: " + ", ".join(f"{c.dl_code}«{c.dl_title[:30]}»×{h}" for c, h in evidence_passing[:3]) if evidence_passing else ""),
+                        f"ردیف {row.row_no} «{row.raw_name}»: شواهد سند قطعی نداشت ({reasons})",
                         {"row_no": row.row_no},
                     )
                     evidence_codes = {c.dl_code for c, _h in evidence_passing}

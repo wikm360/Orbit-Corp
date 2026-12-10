@@ -41,13 +41,18 @@ def _offline_llm(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _offline_evidence(monkeypatch):
-    """Voucher-evidence search hits the real SQL Server — stubbed offline (empty) unless a test scripts it."""
+    """Voucher-evidence search and project-activity queries hit the real SQL Server — stubbed offline
+    (no evidence / no activity) unless a test scripts them."""
     from app.features.daily_payments import rahkaran as dp_rahkaran
 
     async def no_evidence(name_raw):
         return []
 
+    async def no_activity(self, dl_codes, contract_code):
+        return {}
+
     monkeypatch.setattr(dp_rahkaran, "evidence_search", no_evidence)
+    monkeypatch.setattr(dp_rahkaran.RahkaranReader, "project_activity", no_activity)
 
 
 async def register(client, email: str):

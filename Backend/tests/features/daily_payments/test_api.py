@@ -520,3 +520,53 @@ async def test_evidence_ambiguous_stays_for_user(client, rahkaran_stub, monkeypa
     _batch, detail = await _upload_and_preview(client, root, rahkaran_stub)
     row = next(r for r in detail["rows"] if r["raw_name"] == "حسن شجاعی")
     assert row["level4_code"] is None and row["match_source"] == "unmatched"
+
+
+@pytest.mark.asyncio
+async def test_project_activity_disambiguates_ambiguous_candidate(client, rahkaran_stub, monkeypatch):
+    """Two real «حسن شجاعی» accounts: the one with vouchers on THIS row's project wins (flagged, full name)."""
+    async def candidates_two_shojaei(self):
+        return [c for c in _candidates() if c.dl_code != "251011"] + [
+            rahkaran.DlCandidate("202252", "حسن شجاعی(بارنامه)"),
+            rahkaran.DlCandidate("204592", "حسن شجاعی (جرثقیل عدل)"),
+        ]
+
+    async def evidence_empty(name_raw):
+        return []
+
+    async def project_activity(self, dl_codes, contract_code):
+        assert contract_code == "661285"  # زرند-سیریز
+        return {"204592": {"hits": 2, "first_seen": "1405/06/31", "last_seen": "1405/06/31"}}
+
+    monkeypatch.setattr(rahkaran.RahkaranReader, "candidates", candidates_two_shojaei)
+    monkeypatch.setattr(rahkaran, "evidence_search", evidence_empty)
+    monkeypatch.setattr(rahkaran.RahkaranReader, "project_activity", project_activity)
+    ((root, _), _) = await make_super_admin_and_user(client)
+    _batch, detail = await _upload_and_preview(client, root, rahkaran_stub)
+    row = next(r for r in detail["rows"] if r["raw_name"] == "حسن شجاعی")
+    assert row["level4_code"] == "204592" and row["matched_name"] == "حسن شجاعی (جرثقیل عدل)"
+    assert row["match_source"] == "project" and row["confirmed"] is False
+
+
+@pytest.mark.asyncio
+async def test_project_activity_ambiguous_stays_for_user(client, rahkaran_stub, monkeypatch):
+    """Both candidates active on the project (or none) → stays unmatched with the counts in the log."""
+    async def candidates_two_shojaei(self):
+        return [c for c in _candidates() if c.dl_code != "251011"] + [
+            rahkaran.DlCandidate("202252", "حسن شجاعی(بارنامه)"),
+            rahkaran.DlCandidate("204592", "حسن شجاعی (جرثقیل عدل)"),
+        ]
+
+    async def evidence_empty(name_raw):
+        return []
+
+    async def project_activity(self, dl_codes, contract_code):
+        return {code: {"hits": 5, "first_seen": "", "last_seen": ""} for code in dl_codes}
+
+    monkeypatch.setattr(rahkaran.RahkaranReader, "candidates", candidates_two_shojaei)
+    monkeypatch.setattr(rahkaran, "evidence_search", evidence_empty)
+    monkeypatch.setattr(rahkaran.RahkaranReader, "project_activity", project_activity)
+    ((root, _), _) = await make_super_admin_and_user(client)
+    _batch, detail = await _upload_and_preview(client, root, rahkaran_stub)
+    row = next(r for r in detail["rows"] if r["raw_name"] == "حسن شجاعی")
+    assert row["level4_code"] is None and "person_unmatched" in row["flags"]

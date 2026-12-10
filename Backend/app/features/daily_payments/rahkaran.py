@@ -61,6 +61,16 @@ FROM (
 ) ranked
 WHERE rn <= {top}
 """
+# Project-activity disambiguation: for AMBIGUOUS name candidates, which of them actually has vouchers on
+# THIS row's project (contract dl 66xxxx)? Real case: two different «حسن شجاعی» accounts, only one of them
+# has lines on زرند-سیریز (661285) — the unique active candidate wins. One bulk query for all candidates.
+SQL_PROJECT_ACTIVITY = """
+SELECT l.counterparty_dl_code, COUNT_BIG(*) AS hits,
+       MIN(c.jalali_date) AS first_seen, MAX(c.jalali_date) AS last_seen
+FROM ai.ledger_lines l JOIN ai.calendar c ON c.gregorian_date = l.voucher_date
+WHERE l.counterparty_dl_code IN ({code_ph}) AND l.contract_dl_code = %s AND l.is_valid_for_reports = 1
+GROUP BY l.counterparty_dl_code
+"""
 # Voucher-description evidence for unmatched names: which counterparties appear on vouchers that mention
 # this name (e.g. the joint account «رضاخانی-شمس الدینی» → dl 200153 «مهدی رضا خانی-اصغر شمس الدینی»,
 # thousands of vouchers). ~10s per name over the 700k-row table — run only for the few unmatched rows,
@@ -142,6 +152,9 @@ class MatchOutcome:
     fuzzy: bool = False
     reason: str | None = None  # why the fuzzy rung passed (ratio | edit | prefix | coverage) — for the job log
     suggestion: tuple[str, str] | None = None  # (dl_code, title) proposed by the LLM — never auto-applied
+    # Multi-candidate ambiguity: the passing candidates (and why) are carried so the job layer can try
+    # project-activity disambiguation / show them to the user instead of silently dropping the match.
+    ambiguous: list[tuple[DlCandidate, str]] = field(default_factory=list)
 
 
 @dataclass
@@ -229,6 +242,23 @@ class RahkaranReader:
                     Decimal(str(r["balance_net_debit"] or 0)),
                 )
         return {code: self._balances.get(code, {}) for code in dl_codes}
+
+    async def project_activity(self, dl_codes: list[str], contract_code: str) -> dict[str, dict]:
+        """Voucher counts per candidate ON this row's project (contract dl code) — the ambiguity tiebreaker."""
+        rows = await _query(
+            SQL_PROJECT_ACTIVITY.format(code_ph=_in_placeholders(dl_codes)),
+            (*dl_codes, contract_code),
+            len(dl_codes),
+        )
+        activity: dict[str, dict] = {}
+        for r in rows:
+            code = str(r["counterparty_dl_code"]).strip()
+            activity[code] = {
+                "hits": int(r.get("hits") or 0),
+                "first_seen": str(r.get("first_seen") or ""),
+                "last_seen": str(r.get("last_seen") or ""),
+            }
+        return activity
 
     async def sheba_texts_many(self, dl_codes: list[str], limit: int = 5) -> dict[str, list[str]]:
         """Sheba-bearing descriptions of each person's whole history (R10) — one filtered query."""
@@ -329,6 +359,8 @@ def match_person(name_raw: str, name_norm: str, candidates: list[DlCandidate], a
     exact = [c for c in candidates if name_norm in (c.title_norm, c.head_norm)]
     if len(exact) == 1:  # rung 2: full title OR the head without the parenthetical descriptor
         return MatchOutcome(exact[0].dl_code, exact[0].dl_title, source="exact")
+    if len(exact) > 1:  # duplicate titles → ambiguous pool (disambiguated by project activity downstream)
+        return MatchOutcome(ambiguous=[(c, "exact") for c in exact])
 
     passing = [(c, reason) for c in candidates if c.title_norm != name_norm and (reason := fuzzy_reason(name_norm, c)) is not None]
     # Strong signals (ratio/edit — the originally confirmed thresholds) outrank the weaker title-shape
@@ -337,9 +369,10 @@ def match_person(name_raw: str, name_norm: str, candidates: list[DlCandidate], a
     strong = [(c, reason) for c, reason in passing if reason in ("ratio", "edit")]
     if strong:
         passing = strong
-    if len(exact) > 1 or len(passing) > 1:
-        # Confirmed principle (party_duplicates): no automatic multi-candidate or chained matching.
-        return MatchOutcome()
+    if len(passing) > 1:
+        # Confirmed principle (party_duplicates): no automatic multi-candidate matching — the pool is
+        # returned for project-activity disambiguation / the user's decision.
+        return MatchOutcome(ambiguous=passing)
     if len(passing) == 1:  # rung 3: single candidate, hard threshold, flagged
         candidate, reason = passing[0]
         return MatchOutcome(candidate.dl_code, candidate.dl_title, source="fuzzy", fuzzy=True, reason=reason)
