@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
+import { AntdRegistry } from "@ant-design/nextjs-registry";
 
 import { BrandingProvider } from "@/features/branding/BrandingProvider";
+import { OrbitBackground } from "@/shared/components/layout/OrbitBackground";
+import { OrbitThemeProvider } from "@/shared/theme/OrbitThemeProvider";
 import { brandingCss, getBranding } from "@/shared/lib/branding";
 import "./globals.css";
 
@@ -30,8 +33,15 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="fa" dir="rtl" className={vazirmatn.variable} data-brand={css ? "" : undefined}>
       <head>{css && <style dangerouslySetInnerHTML={{ __html: css }} />}</head>
-      <body className="bg-gray-50 text-gray-900">
-        <BrandingProvider branding={branding}>{children}</BrandingProvider>
+      <body className="orbit-body">
+        <BrandingProvider branding={branding}>
+          <AntdRegistry>
+            <OrbitThemeProvider branding={branding}>
+              <OrbitBackground />
+              <div className="orbit-app-root">{children}</div>
+            </OrbitThemeProvider>
+          </AntdRegistry>
+        </BrandingProvider>
       </body>
     </html>
   );

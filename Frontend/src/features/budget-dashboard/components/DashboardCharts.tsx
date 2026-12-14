@@ -1,5 +1,8 @@
 "use client";
 
+import { ORBIT_DARK_ECHARTS_THEME } from "@/shared/theme/echarts";
+
+
 /** ECharts wrappers (lazy-loaded, like volume-reports ResultsChart) for the dashboard pies and bars. */
 
 import { useEffect, useRef, useState } from "react";
@@ -28,7 +31,8 @@ export function PieChart({ items, height = 220 }: { items: PieItem[]; height?: n
         core.use([charts.PieChart, components.TooltipComponent, components.LegendComponent, renderers.CanvasRenderer]);
         const host = hostRef.current;
         if (!host) return;
-        chart = core.init(host, undefined, { renderer: "canvas" });
+        core.registerTheme("orbit-dark", ORBIT_DARK_ECHARTS_THEME);
+        chart = core.init(host, "orbit-dark", { renderer: "canvas" });
         chart.setOption({
           tooltip: { trigger: "item", valueFormatter: (value: number) => `${Math.round(value / 1e9).toLocaleString("fa-IR")} میلیارد ریال` },
           legend: { bottom: 0, textStyle: { fontSize: 11 } },
@@ -41,7 +45,7 @@ export function PieChart({ items, height = 220 }: { items: PieItem[]; height?: n
               data: items.map((item, index) => ({
                 name: item.title,
                 value: item.value,
-                itemStyle: { color: ["#0f766e", "#14b8a6", "#5eead4", "#99f6e4"][index % 4] },
+                itemStyle: { color: ["#4D8DFF", "#2BB8B4", "#F2C230", "#9B8CFF"][index % 4] },
               })),
             },
           ],
@@ -92,7 +96,8 @@ export function GroupedBarChart({
         core.use([charts.BarChart, components.GridComponent, components.TooltipComponent, components.LegendComponent, renderers.CanvasRenderer]);
         const host = hostRef.current;
         if (!host) return;
-        chart = core.init(host, undefined, { renderer: "canvas" });
+        core.registerTheme("orbit-dark", ORBIT_DARK_ECHARTS_THEME);
+        chart = core.init(host, "orbit-dark", { renderer: "canvas" });
         chart.setOption({
           tooltip: {
             trigger: "axis",
@@ -113,7 +118,7 @@ export function GroupedBarChart({
             name: item.title,
             type: "bar",
             barMaxWidth: 18,
-            itemStyle: { color: index === 0 ? "#0f766e" : "#a8a29e" },
+            itemStyle: { color: index === 0 ? "#4D8DFF" : "#2BB8B4" },
             data: item.values,
           })),
         });

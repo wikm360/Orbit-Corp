@@ -1,5 +1,8 @@
 "use client";
 
+import { ORBIT_DARK_ECHARTS_THEME } from "@/shared/theme/echarts";
+
+
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { cn } from "@/shared/lib/utils";
@@ -29,7 +32,8 @@ export function ResultsChart({ rows, scope, catalog }: { rows: ResultRow[]; scop
         ]);
         if (disposed) return;
         core.use([charts.BarChart, components.GridComponent, components.TooltipComponent, components.LegendComponent, renderers.CanvasRenderer]);
-        chart = core.init(host, undefined, { renderer: "canvas" });
+        core.registerTheme("orbit-dark", ORBIT_DARK_ECHARTS_THEME);
+        chart = core.init(host, "orbit-dark", { renderer: "canvas" });
         chart.setOption(buildBarOption({ rows, unit: activeUnit, scope, catalog }), true);
         observer.observe(host);
       } catch {

@@ -1,5 +1,8 @@
 "use client";
 
+import { ORBIT_DARK_ECHARTS_THEME } from "@/shared/theme/echarts";
+
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ApiError } from "@/shared/lib/apiClient";
@@ -36,9 +39,10 @@ function EvmTrend({ series }: { series: AnalyticsEvmSeries[] }) {
         ]);
         if (disposed) return;
         core.use([charts.LineChart, components.GridComponent, components.TooltipComponent, components.LegendComponent, renderers.CanvasRenderer]);
-        chart = core.init(element, undefined, { renderer: "canvas" });
+        core.registerTheme("orbit-dark", ORBIT_DARK_ECHARTS_THEME);
+        chart = core.init(element, "orbit-dark", { renderer: "canvas" });
         chart.setOption({
-          color: ["#64748b", "#0f766e", "#d97706"],
+          color: ["#4D8DFF", "#2BB8B4", "#F2C230"],
           tooltip: { trigger: "axis" }, legend: { bottom: 0, textStyle: { fontFamily: "inherit" } },
           grid: { left: 52, right: 18, top: 18, bottom: 48 },
           xAxis: { type: "category", data: active.points.map((point) => formatJalaliDate(point.period_end)), axisLabel: { fontFamily: "inherit" } },

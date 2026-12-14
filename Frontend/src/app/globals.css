@@ -1,3 +1,5 @@
+@import "antd/dist/reset.css";
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -204,4 +206,152 @@
   overflow: hidden;
   transform: scale(var(--slide-scale, 1));
   transform-origin: top left;
+}
+
+
+/* Orbit Deep Blue foundation. Keep this layer behind route content; the shell owns its own stacking context. */
+.orbit-body {
+  min-height: 100dvh;
+  color: #eaf1ff;
+  background: #0a1030;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+.orbit-app-root {
+  position: relative;
+  z-index: 1;
+  min-height: 100dvh;
+}
+
+.orbit-background {
+  position: fixed;
+  z-index: 0;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: linear-gradient(132deg, #0a1030 0%, #0c1740 52%, #101c46 100%);
+  isolation: isolate;
+}
+
+.orbit-background__wash,
+.orbit-background__ray,
+.orbit-background__current {
+  position: absolute;
+  inset: -18%;
+  will-change: transform, opacity;
+}
+
+.orbit-background__wash {
+  background:
+    radial-gradient(ellipse at 74% 14%, rgba(77, 141, 255, 0.18), transparent 38%),
+    radial-gradient(ellipse at 18% 76%, rgba(43, 184, 180, 0.08), transparent 42%);
+}
+
+.orbit-background__ray {
+  opacity: 0.24;
+  background: linear-gradient(116deg, transparent 39%, rgba(87, 160, 255, 0.10) 48%, rgba(183, 219, 255, 0.035) 51%, transparent 62%);
+  filter: blur(26px);
+  animation: orbit-ray-drift 34s ease-in-out infinite alternate;
+}
+
+.orbit-background__current {
+  opacity: 0.20;
+  background: radial-gradient(ellipse at 60% 50%, rgba(54, 118, 220, 0.10), transparent 48%);
+  animation: orbit-current-drift 48s ease-in-out infinite alternate;
+}
+
+@keyframes orbit-ray-drift {
+  from { transform: translate3d(-2%, -1%, 0) rotate(-2deg); }
+  to { transform: translate3d(3%, 2%, 0) rotate(3deg); }
+}
+
+@keyframes orbit-current-drift {
+  from { transform: translate3d(1%, 0, 0) scale(0.98); }
+  to { transform: translate3d(-2%, 1%, 0) scale(1.04); }
+}
+
+.orbit-surface {
+  border: 1px solid rgba(224, 235, 255, 0.10);
+  border-radius: 9px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.055), rgba(15, 28, 62, 0.46));
+  box-shadow: 0 16px 38px rgba(2, 8, 28, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.035);
+}
+
+.orbit-eyebrow {
+  color: #9cadcf;
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
+.orbit-stat-tile { padding: 1rem 1.125rem; }
+.orbit-stat-tile__icon { color: #4d8dff; }
+.orbit-stat-tile__value { margin-top: 0.55rem; color: #f0f5ff; font-size: 1.35rem; font-weight: 650; line-height: 1.3; }
+.orbit-stat-tile__detail { margin-top: 0.35rem; color: #9cadcf; font-size: 0.75rem; }
+
+.orbit-page-card__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  border-bottom: 1px solid rgba(224, 235, 255, 0.08);
+  padding: 0.9rem 1rem;
+}
+.orbit-page-card__title { color: #eef4ff; font-size: 0.9rem; font-weight: 600; }
+.orbit-page-card__description,
+.orbit-page-header__description { margin-top: 0.25rem; color: #9cadcf; font-size: 0.78rem; }
+.orbit-page-card__body { padding: 1rem; }
+.orbit-page-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; margin-bottom: 1.25rem; }
+.orbit-page-header__breadcrumb { margin-bottom: 0.4rem; color: #8fa1c7; font-size: 0.72rem; }
+.orbit-page-header__title { margin-top: 0.2rem; color: #f1f5ff; font-size: 1.35rem; font-weight: 650; line-height: 1.4; }
+.orbit-page-header__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.orbit-empty-state { display: grid; justify-items: center; padding: 2.5rem 1rem; text-align: center; }
+.orbit-empty-state__icon { margin-bottom: 0.75rem; color: #4d8dff; font-size: 1.75rem; }
+.orbit-empty-state__title { color: #eaf1ff; font-size: 0.95rem; font-weight: 600; }
+.orbit-empty-state__description { max-width: 34rem; margin-top: 0.4rem; color: #9cadcf; font-size: 0.8rem; }
+.orbit-skeleton-list { display: grid; gap: 0.8rem; }
+.orbit-skeleton-list__row { display: flex; align-items: flex-start; gap: 0.8rem; padding: 0.85rem; border: 1px solid rgba(224, 235, 255, 0.08); border-radius: 9px; background: rgba(255, 255, 255, 0.035); }
+.orbit-skeleton-table { display: grid; gap: 0.5rem; }
+.orbit-skeleton-table__row { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 0.5rem; }
+.orbit-chart-skeleton { min-height: 14rem; padding: 1rem; border: 1px solid rgba(224, 235, 255, 0.08); border-radius: 9px; background: rgba(255, 255, 255, 0.035); }
+.orbit-data-table { overflow: hidden; border: 1px solid rgba(224, 235, 255, 0.10); border-radius: 9px; }
+.orbit-select-option { display: grid; gap: 0.15rem; }
+.orbit-select-option__description { color: #9cadcf; font-size: 0.72rem; }
+.orbit-input-field { display: flex; flex-direction: column; gap: 0.35rem; }
+.orbit-input-field__label { color: #b9c7e4; font-size: 0.78rem; font-weight: 500; }
+.orbit-input-field__hint { color: #91a1c2; font-size: 0.7rem; }
+.orbit-input-field__error { color: #ff8291; font-size: 0.7rem; }
+.orbit-spinner { display: inline-flex; align-items: center; }
+.orbit-badge { margin: 0; border-radius: 999px; font-size: 0.7rem; }
+
+.orbit-button { border-radius: 8px; font-weight: 550; }
+.orbit-button--primary { box-shadow: 0 0 18px rgba(77, 141, 255, 0.18); }
+.orbit-button--danger { box-shadow: none; }
+.orbit-input.ant-input,
+.orbit-input.ant-input-affix-wrapper,
+.orbit-select .ant-select-selector { border-radius: 8px !important; }
+.orbit-input.ant-input-affix-wrapper .ant-input { background: transparent; }
+.orbit-select { min-width: 0; }
+.orbit-modal .ant-modal-content { border: 1px solid rgba(224, 235, 255, 0.12); border-radius: 9px; background: #111b3a; box-shadow: 0 24px 70px rgba(0, 4, 20, 0.48); }
+.orbit-modal .ant-modal-header { background: transparent; }
+.orbit-modal .ant-modal-title { color: #eef4ff; }
+.orbit-modal .ant-modal-body { color: #d7e2fa; }
+.orbit-data-table .ant-table { background: transparent; }
+.orbit-data-table .ant-table-thead > tr > th { color: #b9c7e4; background: rgba(255, 255, 255, 0.055); }
+.orbit-data-table .ant-table-tbody > tr > td { border-color: rgba(224, 235, 255, 0.08); }
+
+@media (prefers-reduced-motion: reduce) {
+  .orbit-background__ray,
+  .orbit-background__current {
+    animation: none !important;
+    transform: none !important;
+    opacity: 0.12;
+  }
+}
+
+@media (max-width: 640px) {
+  .orbit-page-header { align-items: stretch; flex-direction: column; }
+  .orbit-page-header__actions { justify-content: flex-start; }
+  .orbit-page-card__header { flex-direction: column; }
 }

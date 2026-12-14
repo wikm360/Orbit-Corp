@@ -41,6 +41,6 @@ export function buildBarOption({ rows, unit, scope, catalog }: ChartInput) {
     xAxis: { type: "category" as const, data: items.map((i) => i.title_fa), axisLabel: { interval: 0, rotate: items.length > 5 ? 25 : 0 } },
     yAxis: { type: "value" as const, name: unitLabel(unit), axisLabel: { formatter: (v: number) => formatQuantity(String(v), 0) } },
     series,
-    color: ["#0f766e", "#163b48", "#f59e0b", "#6366f1", "#e11d48", "#0891b2", "#84cc16"],
+    color: ["#4D8DFF", "#2BB8B4", "#F2C230", "#9B8CFF", "#FF8C85", "#6ED8C2", "#82A8FF"],
   };
 }

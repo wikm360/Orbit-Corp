@@ -1,5 +1,8 @@
 "use client";
 
+import { ORBIT_DARK_ECHARTS_THEME } from "@/shared/theme/echarts";
+
+
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -150,9 +153,10 @@ function TrendsChart({ series, companyFilter }: { series: InsightsResponse["tren
         ]);
         if (disposed) return;
         core.use([charts.LineChart, components.GridComponent, components.TooltipComponent, components.LegendComponent, renderers.CanvasRenderer]);
-        chart = core.init(element, undefined, { renderer: "canvas" });
+        core.registerTheme("orbit-dark", ORBIT_DARK_ECHARTS_THEME);
+        chart = core.init(element, "orbit-dark", { renderer: "canvas" });
         chart.setOption({
-          color: ["#0f766e", "#d97706"],
+          color: ["#4D8DFF", "#F2C230"],
           tooltip: { trigger: "axis" }, legend: { bottom: 0, textStyle: { fontFamily: "inherit" } },
           grid: { left: 48, right: 18, top: 18, bottom: 48 },
           xAxis: { type: "category", data: periods.map((period) => formatJalaliDate(period)), axisLabel: { fontFamily: "inherit" } },
