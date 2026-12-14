@@ -2,7 +2,7 @@
 
 ## وضعیت مهاجرت
 
-M1 زیرساخت را آماده کرده است: Ant Design 6, AntdRegistry, OrbitThemeProvider, توکن‌ها، پس‌زمینه، theme نمودار و wrapperهای مشترک UI اضافه شده‌اند. در M2 پوستهٔ سه‌ناحیه‌ای راست‌چین، rail و panel زمینه‌ای، top bar و رنگ‌بندی آبی اضافه شد. محتویات صفحه‌ها هنوز همه از ظاهر قدیمی به dark glass مهاجرت نکرده‌اند؛ این کار باید مرحله‌ای در M3 تا M5 تکمیل شود.
+M1 زیرساخت را آماده کرده است: Ant Design 6, AntdRegistry, OrbitThemeProvider, توکن‌ها، پس‌زمینه، theme نمودار و wrapperهای مشترک UI اضافه شده‌اند. در M2 پوستهٔ سه‌ناحیه‌ای راست‌چین، rail و panel زمینه‌ای، top bar و رنگ‌بندی آبی اضافه شد. در M3 صفحهٔ چت به‌عنوان تجربهٔ اصلی تیره شد: orb CSS واکنش‌پذیر و سازگار با reduced-motion، چهار کارت دستیار تخصصی، context chipهای پروژه/سال مالی، composer شیشه‌ای و کارت‌های پاسخ مستند. صفحه‌های دیگر هنوز مرحله‌ای در M4 و M5 مهاجرت می‌کنند.
 
 ## ویژگی‌های پایهٔ هدف و موجود
 
@@ -16,7 +16,7 @@ M1 زیرساخت را آماده کرده است: Ant Design 6, AntdRegistry, O
 ## توکن‌ها و کامپوننت‌های قابل استفاده
 
 - توکن‌های Tailwind: text-ground, bg-ground, text-brand-*, bg-teal-*, text-accent-* و opacity variants. مقادیر پایه در src/app/globals.css و mapping در tailwind.config.ts هستند.
-- UI shared: Button (primary/secondary/danger/ghost و سه اندازه)، Input، Select، MultiSelect، Modal، Badge، Spinner، Markdown و OrbitIcon در src/shared/components/ui/.
+- UI shared: Button (primary/secondary/danger/ghost و سه اندازه)، Input، Select، MultiSelect، Modal، Badge، Spinner، Markdown و OrbitIcon در src/shared/components/ui/. آیکن‌ها از lucide-react هستند؛ OrbitIcon نام‌های معنایی این پروژه را نگاشت می‌کند.
 - Layout shared: AppSidebar, UserSwitcherHeader؛ branding مشترک: BrandLogo, BrandingProvider.
 - بعضی featureها components/ui.tsx محلی دارند؛ خصوصاً daily-payments و technical-office. این‌ها را بدون مقایسهٔ API/ظاهر با shared یکی نکن، چون ممکن است کنترل‌های دامنه‌ای خاص داشته باشند.
 
@@ -32,6 +32,7 @@ M1 زیرساخت را آماده کرده است: Ant Design 6, AntdRegistry, O
 - management-presentation canvas پایهٔ 1536×864 و اسلاید 16:9 را با scale نمایش می‌دهد (slide-canvas, presentation-slide-print). globals.css در چاپ 16in×9in تنظیم می‌کند، header/nav/sidebar را مخفی می‌کند و هر اسلاید را صفحهٔ جدا می‌سازد. تغییر global overflow/layout می‌تواند PDF/Print را خراب کند.
 - export HTML مستقل پرزنتیشن style و assetها را embed می‌کند؛ html-to-image/jspdf نیز در خروجی تصویری/PDF استفاده می‌شوند. دکمهٔ export بخشی از تجربهٔ feature است.
 - چت Markdown با react-markdown و پلاگین‌های GFM/raw/sanitize رندر می‌شود؛ خروجی docx سفارشی در مرورگر ایجاد می‌شود.
+- حالت آغازین چت و تجربهٔ گفتگو در features/chat/components/ChatWindow.tsx است؛ orb آن در AssistantOrb.tsx و نمایش پیام/منابع/نتایج در MessageBubble.tsx است. تغییر ظاهر این فایل‌ها باید حفظ آپلود فایل/پوشه، منشن @، stop/stream، فعالیت تیم، استناد و artifactهای SQL/احجام را در نظر بگیرد. کلیک کارت دستیار فقط متن پیش‌نویس را آماده می‌کند و آن را خودکار نمی‌فرستد.
 
 ## چک‌لیست حفظ رفتار در بازطراحی
 

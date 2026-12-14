@@ -410,6 +410,32 @@
 .orbit-user-switcher .bg-slate-50, .orbit-user-switcher .bg-slate-100 { background-color: rgba(255, 255, 255, 0.055); }
 .orbit-user-switcher .text-slate-900, .orbit-user-switcher .text-slate-800 { color: #eaf1ff; }
 
+/* M3: chat's liquid orb, dense glass composer, and document-style answers. */
+.chat-surface { color: #dce6fc; }
+.assistant-orb { position: relative; width: 82px; height: 82px; perspective: 500px; transform: translate3d(var(--orb-x, 0), var(--orb-y, 0), 0); transition: transform 280ms ease-out; }
+.assistant-orb__core { position: absolute; inset: 5px; overflow: hidden; border: 1px solid rgba(147, 213, 255, 0.62); border-radius: 50%; background: radial-gradient(circle at 30% 23%, #c3f6ff 0 3%, #4da8ed 8%, #1761c5 24%, #133c8e 43%, #0c205c 60%, #0c1739 75%); box-shadow: inset -10px -12px 22px rgba(2, 9, 36, 0.8), inset 5px 5px 13px rgba(155, 232, 255, 0.75), 0 0 20px rgba(62, 142, 255, 0.34), 0 0 48px rgba(44, 131, 255, 0.13); animation: orbit-orb-float 7s ease-in-out infinite; }
+.assistant-orb__core::before, .assistant-orb__core::after { position: absolute; inset: -25%; border: 1px solid rgba(142, 222, 255, 0.62); border-radius: 44% 56% 61% 39% / 45% 45% 55% 55%; content: ""; transform: rotate(30deg); animation: orbit-orb-liquid 11s ease-in-out infinite alternate; }
+.assistant-orb__core::after { inset: 10% -38%; border-color: rgba(91, 187, 255, 0.48); transform: rotate(-35deg); animation-duration: 9s; }
+.assistant-orb__sheen { position: absolute; top: 12px; left: 18px; width: 31px; height: 12px; border-radius: 50%; background: rgba(203, 250, 255, 0.66); filter: blur(7px); transform: rotate(-35deg); }
+.assistant-orb__spark { position: absolute; top: 20px; right: 12px; width: 5px; height: 5px; border-radius: 50%; background: #d4fbff; box-shadow: 0 0 11px 3px rgba(146, 233, 255, 0.8); }
+.assistant-answer-card--pending { animation: assistant-answer-glow 2.4s ease-in-out infinite; }
+.assistant-answer-card .markdown-content, .assistant-answer-card { overflow-wrap: anywhere; }
+.assistant-answer-card :is(h1,h2,h3,h4) { color: #f0f5ff; }
+.assistant-answer-card :is(p,li) { color: #d3def5; }
+.assistant-answer-card a { color: #86b1ff; }
+.assistant-answer-card :is(th,td) { border-color: rgba(224, 235, 255, 0.12) !important; color: #d6e2fc; }
+.assistant-answer-card th { background: rgba(77, 141, 255, 0.12) !important; }
+.assistant-answer-card pre, .assistant-answer-card code { color: #c4e6ff; }
+.assistant-answer-card pre { border: 1px solid rgba(224, 235, 255, 0.1); border-radius: 8px; background: rgba(3, 10, 29, 0.65); }
+@keyframes orbit-orb-float { 0%, 100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-5px) rotate(4deg); } }
+@keyframes orbit-orb-liquid { from { border-radius: 44% 56% 61% 39% / 45% 45% 55% 55%; transform: rotate(30deg) scale(0.96); } to { border-radius: 59% 41% 42% 58% / 51% 58% 42% 49%; transform: rotate(45deg) scale(1.05); } }
+@keyframes assistant-answer-glow { 0%, 100% { border-color: rgba(224, 235, 255, 0.09); box-shadow: 0 8px 24px -18px rgba(0,0,0,.8); } 50% { border-color: rgba(77, 141, 255, 0.34); box-shadow: 0 0 22px -12px rgba(77, 141, 255, .48); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .assistant-orb, .assistant-orb__core, .assistant-orb__core::before, .assistant-orb__core::after, .assistant-answer-card--pending { animation: none !important; transition: none !important; }
+  .assistant-orb { transform: none !important; }
+}
+
 @media (max-width: 767px) {
   .orbit-sidebar { flex-basis: min(92vw, 360px); width: min(92vw, 360px); }
   .orbit-sidebar--closed { visibility: hidden; }

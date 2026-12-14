@@ -9,6 +9,7 @@ import { AgentActivity, ChatMessage } from "../types";
 import { MessageBubble } from "./MessageBubble";
 import { MentionDropdown, MentionItem } from "./MentionDropdown";
 import { AgentActivityBanner } from "./AgentActivityBanner";
+import { AssistantOrb } from "./AssistantOrb";
 
 export interface AvailableDoc {
   id: string;
@@ -33,16 +34,17 @@ interface ChatWindowProps {
   conversationDocuments?: Document[];
   onStop?: () => void;
   userName?: string;
+  activeProjectName?: string;
 }
 
 const MAX_TEXTAREA_HEIGHT_PX = 200;
 const AI_TRIGGER_TOKEN = process.env.NEXT_PUBLIC_AI_TRIGGER_TOKEN ?? "@bot";
 
 const SUGGESTIONS: { title: string; text: string; description: string; icon: OrbitIconName; color: string }[] = [
-  { title: "خلاصهٔ یک سند", text: "این سند را خلاصه کن و نکات مهمش را بگو.", description: "از متن‌های طولانی به نکته‌های کلیدی", icon: "document", color: "bg-blue-50 text-blue-600" },
-  { title: "پیدا کردن پاسخ", text: "بر اساس اسناد در دسترس، به سؤال من با ذکر منبع پاسخ بده: ", description: "جست‌وجو در دانش و اسناد سازمان", icon: "search", color: "bg-teal-50 text-teal-700" },
-  { title: "مرور تصمیم‌ها", text: "تصمیم‌ها و نکات ثبت‌شده در حافظهٔ پروژه را مرور کن.", description: "ادامهٔ مسیر، با حافظهٔ مشترک پروژه", icon: "memory", color: "bg-amber-50 text-amber-700" },
-  { title: "بررسی تعهدات", text: "تعهدات، مهلت‌ها و مسئولیت‌های این قرارداد را استخراج کن.", description: "جزئیاتی که نباید از قلم بیفتند", icon: "check", color: "bg-indigo-50 text-indigo-600" },
+  { title: "دستیار مالی", text: "گزارش مالی پروژه را بر اساس اطلاعات و اسناد در دسترس بررسی کن و نکات مهم را با ذکر منبع توضیح بده.", description: "بررسی پرداخت‌ها، درآمدها و وضعیت بودجه", icon: "chart", color: "text-[#4d8dff]" },
+  { title: "دستیار دفتر فنی", text: "تعهدات، مهلت‌ها و مسئولیت‌های قراردادهای پروژه را استخراج کن و موارد نیازمند پیگیری را بگو.", description: "قراردادها و صورت‌وضعیت‌های پروژه", icon: "briefcase", color: "text-[#53c9c4]" },
+  { title: "دستیار گزارشات", text: "گزارش احجام و روند پیشرفت پروژه را بررسی کن و تغییرات مهم را به‌صورت مستند توضیح بده.", description: "تحلیل احجام، پیشرفت و روندها", icon: "fileChart", color: "text-[#f2c230]" },
+  { title: "دستیار اسناد", text: "بر اساس اسناد در دسترس، به پرسش من پاسخ بده و برای هر نکته منبع را ذکر کن: ", description: "جست‌وجو و پاسخ مستند در دانش سازمان", icon: "document", color: "text-[#9d8aff]" },
 ];
 
 export function ChatWindow({
@@ -62,7 +64,7 @@ export function ChatWindow({
   isDocumentStatusLoading = false,
   conversationDocuments = [],
   onStop,
-  userName,
+  activeProjectName,
 }: ChatWindowProps) {
   const [draft, setDraft] = useState("");
   const { report, isUploading: uploading, run: uploadFiles } = useBatchUpload(onUpload ?? (async () => { throw new Error("آپلود در دسترس نیست."); }));
@@ -238,20 +240,21 @@ export function ChatWindow({
               در حال بارگذاری گفتگو...
             </div>
           ) : messages.length === 0 ? (
-            <div className="m-auto w-full max-w-[760px] py-8 sm:py-12">
-              <div className="mb-7 flex items-center gap-3 text-[11px] font-medium text-teal-700"><span className="h-px w-8 bg-teal-500" />فضایی برای فکرهای بزرگ‌تر</div>
-              <div className="mb-5 flex items-center gap-3"><span className="grid h-12 w-12 place-items-center rounded-2xl bg-[#142b40] text-teal-300 shadow-lg shadow-slate-200"><OrbitIcon name={group ? "people" : "spark"} className="h-6 w-6" /></span><span className="text-sm text-slate-500">{group ? "هم‌فکری از اینجا شروع می‌شود" : `سلام${userName ? ` ${userName}` : ""}، خوش آمدید`}</span></div>
-              <h2 className="text-balance text-[30px] font-bold leading-[1.65] tracking-tight text-[#162e43] sm:text-[40px]">{group ? "یک تیم، یک گفتگوی مشترک." : <>دانش سازمان،<br /><span className="text-teal-700">در جریان گفتگوی شما.</span></>}</h2>
-              <p className="mt-4 max-w-xl text-sm leading-8 text-slate-500">
+            <div className="m-auto w-full max-w-[760px] py-5 sm:py-8">
+              {!group && <AssistantOrb />}
+              <div className="mb-5 text-center">
+                <h2 className="text-balance text-[25px] font-bold leading-[1.8] tracking-tight text-slate-100 sm:text-[31px]">{group ? "یک تیم، یک گفتگوی مشترک." : "سلام، من دستیار هوشمند سازمان هستم"}</h2>
+                <p className="mx-auto mt-2 max-w-xl text-[13px] leading-7 text-slate-400">
                 {group ? `با اعضای پروژه گفتگو کنید. برای کمک گرفتن از دستیار، ${AI_TRIGGER_TOKEN} را در پیام بنویسید.` : "بپرسید، اسناد را بررسی کنید و به تصمیم‌های روشن‌تر برسید. دستیار شما پاسخ را از میان منابع در دسترس پیدا می‌کند."}
-              </p>
+                </p>
+              </div>
               {!group && <>
-                <div className="mb-3 mt-8 flex items-center justify-between"><p className="text-xs font-medium text-slate-500">از کجا شروع کنیم؟</p><span className="text-[10px] tracking-widest text-slate-400" dir="ltr">EXPLORE YOUR KNOWLEDGE</span></div>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {SUGGESTIONS.map((suggestion) => <button key={suggestion.title} type="button" disabled={composerBusy} onClick={() => { setDraft(suggestion.text); textareaRef.current?.focus(); }} className="suggestion-card group flex items-start gap-3 rounded-2xl border border-slate-200/80 bg-white/90 p-4 text-right transition duration-200 hover:-translate-y-0.5 hover:border-teal-300 hover:shadow-md disabled:opacity-50">
-                    <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${suggestion.color}`}><OrbitIcon name={suggestion.icon} className="h-5 w-5" /></span>
-                    <span className="min-w-0 flex-1"><span className="block text-[13px] font-semibold text-slate-700">{suggestion.title}</span><span className="mt-1.5 block text-[11px] leading-5 text-slate-500">{suggestion.description}</span></span>
-                    <OrbitIcon name="arrow" className="mt-1 h-3.5 w-3.5 text-slate-300 transition group-hover:text-teal-600" />
+                <div className="mb-3 mt-6 text-center"><p className="text-[13px] font-semibold text-slate-200">دستیارهای تخصصی</p></div>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  {SUGGESTIONS.map((suggestion) => <button key={suggestion.title} type="button" disabled={composerBusy} onClick={() => { setDraft(suggestion.text); textareaRef.current?.focus(); }} className="suggestion-card group flex items-start gap-3 rounded-[9px] border border-white/10 bg-white/[0.045] p-3.5 text-right transition duration-200 hover:-translate-y-0.5 hover:border-[#4d8dff]/50 hover:bg-white/[0.075] hover:shadow-[0_8px_24px_-12px_rgba(77,141,255,.55)] disabled:opacity-50">
+                    <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-white/10 bg-[#0c1838] ${suggestion.color}`}><OrbitIcon name={suggestion.icon} className="h-[18px] w-[18px]" /></span>
+                    <span className="min-w-0 flex-1"><span className="block text-[13px] font-semibold text-slate-100">{suggestion.title}</span><span className="mt-1 block text-[11px] leading-5 text-slate-400">{suggestion.description}</span></span>
+                    <OrbitIcon name="arrow" className="mt-1 h-3.5 w-3.5 text-slate-500 transition group-hover:text-[#4d8dff]" />
                   </button>)}
                 </div>
               </>}
@@ -297,6 +300,11 @@ export function ChatWindow({
         }}
         className="relative shrink-0 px-3 pb-3 pt-3 sm:px-8 sm:pb-5"
       >
+        <div className="mx-auto mb-2 flex w-full max-w-[820px] flex-wrap items-center gap-2 px-1 text-[10px] text-slate-400">
+          {activeProjectName && <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1">پروژه: <span className="text-slate-200">{activeProjectName}</span></span>}
+          <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1">سال مالی: <span className="text-slate-200">۱۴۰۳</span></span>
+          <span className="mr-auto rounded-full border border-[#2bb8b4]/20 bg-[#2bb8b4]/[0.06] px-2.5 py-1 text-[#72d5d0]">جست‌وجو در اسناد</span>
+        </div>
         {mentionQuery !== null && mentionItems.length > 0 && (
           <MentionDropdown
             items={mentionItems}
@@ -330,18 +338,18 @@ export function ChatWindow({
         )}
 
         {report && <div className="mx-auto mb-2 max-h-48 max-w-3xl overflow-y-auto"><BatchUploadSummary report={report} documents={conversationDocuments} isUploading={uploading} /></div>}
-        <div className="mx-auto flex w-full max-w-[820px] items-end gap-2 rounded-[22px] border border-slate-200 bg-white p-3 shadow-[0_8px_32px_-12px_rgba(20,43,64,0.15)] transition focus-within:border-teal-400 focus-within:ring-4 focus-within:ring-teal-50">
+        <div className="mx-auto flex w-full max-w-[820px] items-end gap-2 rounded-[10px] border border-white/10 bg-[#111d3d]/90 p-3 shadow-[0_12px_34px_-16px_rgba(0,0,0,.8)] transition focus-within:border-[#4d8dff]/60 focus-within:ring-2 focus-within:ring-[#4d8dff]/15">
           <div ref={attachmentPickerRef} className="relative shrink-0">
-          {uploadMenuOpen && !composerBusy && <div className="absolute bottom-full right-0 z-20 mb-2 w-40 rounded-xl border border-slate-200 bg-white p-1 shadow-lg">
-            <button type="button" className="w-full rounded-lg p-2 text-right text-xs hover:bg-slate-50" onClick={() => { setUploadMenuOpen(false); fileRef.current?.click(); }}>انتخاب فایل‌ها</button>
-            <button type="button" className="w-full rounded-lg p-2 text-right text-xs hover:bg-slate-50" onClick={() => { setUploadMenuOpen(false); folderRef.current?.click(); }}>انتخاب پوشه</button>
+          {uploadMenuOpen && !composerBusy && <div className="absolute bottom-full right-0 z-20 mb-2 w-40 rounded-lg border border-white/10 bg-[#111d3d] p-1 text-slate-100 shadow-lg">
+            <button type="button" className="w-full rounded-md p-2 text-right text-xs hover:bg-white/10" onClick={() => { setUploadMenuOpen(false); fileRef.current?.click(); }}>انتخاب فایل‌ها</button>
+            <button type="button" className="w-full rounded-md p-2 text-right text-xs hover:bg-white/10" onClick={() => { setUploadMenuOpen(false); folderRef.current?.click(); }}>انتخاب پوشه</button>
           </div>}
           <button
             type="button"
             onClick={() => setUploadMenuOpen((current) => !current)}
             aria-expanded={uploadMenuOpen}
             disabled={composerBusy || !onUpload}
-            className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-slate-200 text-slate-500 transition hover:bg-slate-50 disabled:opacity-40"
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-white/10 text-slate-300 transition hover:bg-white/10 disabled:opacity-40"
             aria-label="افزودن سند به این گفتگو"
             title="افزودن سند به این گفتگو"
           >
@@ -377,7 +385,7 @@ export function ChatWindow({
             ref={textareaRef}
             rows={1}
             aria-label="پیام"
-            className="min-w-0 flex-1 resize-none overflow-y-auto bg-transparent px-2 py-1.5 text-[15px] leading-7 text-gray-900 outline-none placeholder:text-gray-500 disabled:cursor-not-allowed disabled:opacity-60"
+            className="min-w-0 flex-1 resize-none overflow-y-auto bg-transparent px-2 py-1.5 text-[14px] leading-7 text-slate-100 outline-none placeholder:text-slate-500 disabled:cursor-not-allowed disabled:opacity-60"
             style={{ maxHeight: MAX_TEXTAREA_HEIGHT_PX }}
             placeholder={
               group
@@ -396,7 +404,7 @@ export function ChatWindow({
             onClick={!group && isStreaming ? onStop : undefined}
             disabled={!group && isStreaming ? false : !draft.trim() || sendBlocked}
             aria-label={!group && isStreaming ? "توقف دریافت پاسخ" : isDocumentProcessing ? "در حال پردازش فایل‌ها" : isDocumentStatusLoading ? "در حال دریافت وضعیت فایل‌ها" : "ارسال پیام"}
-            className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#163b48] text-white transition hover:bg-teal-700 disabled:bg-slate-200 disabled:text-slate-400"
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[#397ff0] text-white shadow-[0_0_18px_-4px_rgba(77,141,255,.8)] transition hover:bg-[#4d8dff] disabled:bg-white/10 disabled:text-slate-500"
           >
             {!group && isStreaming ? (
               <span className="h-3 w-3 rounded-sm bg-white" />
@@ -407,8 +415,8 @@ export function ChatWindow({
             )}
           </button>
         </div>
-        <p className="mx-auto mt-2 max-w-3xl text-center text-[11px] leading-5 text-gray-400">
-          {isDocumentProcessing ? "فایل در حال پردازش است؛ پس از آماده‌شدن می‌توانید پیام را ارسال کنید." : isDocumentStatusLoading ? "در حال دریافت وضعیت پیوست‌های گفتگو…" : "با @ به اسناد اشاره کنید · Enter ارسال · Shift + Enter خط جدید"}
+        <p className="mx-auto mt-2 max-w-3xl text-center text-[10px] leading-5 text-slate-500">
+          {isDocumentProcessing ? "فایل در حال پردازش است؛ پس از آماده‌شدن می‌توانید پیام را ارسال کنید." : isDocumentStatusLoading ? "در حال دریافت وضعیت پیوست‌های گفتگو…" : "دستیار ممکن است اشتباه کند؛ اطلاعات مهم را راستی‌آزمایی کنید."}
         </p>
       </form>
     </div>

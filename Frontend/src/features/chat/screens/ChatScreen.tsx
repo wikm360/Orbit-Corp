@@ -177,28 +177,28 @@ export function ChatScreen() {
   const projectName = projects.find((project) => project.id === activeProjectId)?.name;
 
   return <main className="chat-surface flex h-full min-h-0 flex-col overflow-hidden">
-    <header className="shrink-0 border-b border-slate-200/70 bg-white/80 px-4 py-4 backdrop-blur-xl sm:px-8">
+    <header className="shrink-0 border-b border-white/[0.08] bg-[#0b1533]/65 px-4 py-3 backdrop-blur-xl sm:px-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex min-w-0 items-center gap-3">
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl border border-slate-200 bg-white text-brand-700"><OrbitIcon name={group ? "people" : "spark"} /></span>
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-white/10 bg-white/[0.05] text-[#68a0ff]"><OrbitIcon name={group ? "people" : "spark"} /></span>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h1 className="max-w-[min(55vw,380px)] truncate text-sm font-bold text-slate-800">{conversation?.title || "دستیار هوشمند"}</h1>
-              {conversation && <button type="button" disabled={isStreaming || linkingProject || isUploadingDocument} aria-label="ویرایش عنوان گفتگو" title="ویرایش عنوان گفتگو" onClick={() => { setTitleDraft(conversation.title); setModalError(null); setTitleModalOpen(true); }} className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-brand-700 disabled:opacity-40"><OrbitIcon name="edit" className="h-3.5 w-3.5" /></button>}
+              <h1 className="max-w-[min(55vw,380px)] truncate text-sm font-bold text-slate-100">{conversation?.title || "دستیار هوشمند"}</h1>
+              {conversation && <button type="button" disabled={isStreaming || linkingProject || isUploadingDocument} aria-label="ویرایش عنوان گفتگو" title="ویرایش عنوان گفتگو" onClick={() => { setTitleDraft(conversation.title); setModalError(null); setTitleModalOpen(true); }} className="rounded-lg p-1.5 text-slate-500 transition hover:bg-white/10 hover:text-[#68a0ff] disabled:opacity-40"><OrbitIcon name="edit" className="h-3.5 w-3.5" /></button>}
             </div>
-            <p className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-500">
+            <p className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-400">
               <span className={`h-1.5 w-1.5 rounded-full ${group && connectionState !== "connected" ? "bg-amber-500" : "bg-teal-500"}`} />
               {group ? `${projectName || "گفتگوی پروژه"} · ${connectionState === "connected" ? "متصل" : connectionState === "reconnecting" ? "در حال اتصال مجدد…" : "در حال اتصال…"}` : "همراه شما در دانش سازمان"}
             </p>
           </div>
         </div>
-        <button type="button" onClick={() => { setModalError(null); setGroupModalOpen(true); }} disabled={isLoadingConversation || isStreaming || isUploadingDocument} className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 transition hover:border-teal-300 hover:text-teal-700 disabled:opacity-40"><OrbitIcon name="people" className="h-4 w-4" />گفتگوی گروهی جدید</button>
+        <button type="button" onClick={() => { setModalError(null); setGroupModalOpen(true); }} disabled={isLoadingConversation || isStreaming || isUploadingDocument} className="flex items-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-[#4d8dff]/50 hover:text-white disabled:opacity-40"><OrbitIcon name="people" className="h-4 w-4" />گفتگوی گروهی جدید</button>
       </div>
     </header>
-    <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200/50 px-4 py-2.5 text-xs sm:px-8">
-      <OrbitIcon name="folder" className="h-4 w-4 text-slate-400" />
-      {group ? <span className="text-slate-500">دانش پروژه: <span className="font-medium text-slate-700">{projectName || "پروژهٔ این گفتگو"}</span></span> : <>
-        <label htmlFor="linked-project" className="text-slate-500">محدودهٔ دانش</label>
+    <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-white/[0.06] px-4 py-2 text-xs sm:px-8">
+      <OrbitIcon name="folder" className="h-4 w-4 text-slate-500" />
+      {group ? <span className="text-slate-400">دانش پروژه: <span className="font-medium text-slate-200">{projectName || "پروژهٔ این گفتگو"}</span></span> : <>
+        <label htmlFor="linked-project" className="text-slate-400">محدودهٔ دانش</label>
         <Select
           id="linked-project"
           size="sm"
@@ -209,11 +209,11 @@ export function ChatScreen() {
           className="max-w-[65vw]"
         />
       </>}
-      <span className="mr-auto hidden text-[11px] text-slate-400 sm:block">پاسخ‌های مستند، تصمیم‌های روشن‌تر</span>
+      <span className="mr-auto hidden text-[11px] text-slate-500 sm:block">پاسخ‌های مستند، تصمیم‌های روشن‌تر</span>
     </div>
     <TokenQuotaBanner />
     {actionError && <p role="alert" className="mx-4 mt-3 rounded-xl bg-red-50 p-3 text-xs text-red-700">{actionError}</p>}
-    <div className="min-h-0 flex-1"><ChatWindow key={composerKey} messages={messages} isStreaming={isStreaming} isSending={isSending} isUploadingDocument={isUploadingDocument} isDocumentProcessing={hasProcessingDocuments} isDocumentStatusLoading={isDocumentStatusLoading} conversationDocuments={conversationDocuments} isLoadingConversation={isLoadingConversation || linkingProject} error={error} onSend={(text) => void sendMessage(text, newLinkedProjectId || null)} group={group} senderNames={senderNames} onUpload={handleUpload} availableDocuments={availableDocs} agentActivities={agentActivities} onStop={stopResponse} userName={user?.full_name?.split(" ")[0]} /></div>
+    <div className="min-h-0 flex-1"><ChatWindow key={composerKey} messages={messages} isStreaming={isStreaming} isSending={isSending} isUploadingDocument={isUploadingDocument} isDocumentProcessing={hasProcessingDocuments} isDocumentStatusLoading={isDocumentStatusLoading} conversationDocuments={conversationDocuments} isLoadingConversation={isLoadingConversation || linkingProject} error={error} onSend={(text) => void sendMessage(text, newLinkedProjectId || null)} group={group} senderNames={senderNames} onUpload={handleUpload} availableDocuments={availableDocs} agentActivities={agentActivities} onStop={stopResponse} activeProjectName={projectName} /></div>
     <Modal isOpen={groupModalOpen} onClose={closeGroupModal} title="یک گفتگو برای تیم شما">
       <p className="mb-5 text-sm leading-7 text-slate-500">دربارهٔ پروژه گفتگو کنید و با منشن کردن دستیار، از دانش و اسناد پروژه کمک بگیرید.</p>
       <form onSubmit={(event) => { event.preventDefault(); void createGroup(); }} className="space-y-4">

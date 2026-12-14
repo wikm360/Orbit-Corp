@@ -1,6 +1,7 @@
 import {
   ArrowLeft,
   Brain,
+  BriefcaseBusiness,
   Check,
   ChevronDown,
   Copy,
@@ -9,7 +10,9 @@ import {
   ExternalLink,
   Eye,
   FileText,
+  FileChartColumnIncreasing,
   Folder,
+  ChartNoAxesCombined,
   Pencil,
   Plus,
   Search,
@@ -23,6 +26,9 @@ import { cn } from "@/shared/lib/utils";
 const icons = {
   spark: Sparkles,
   document: FileText,
+  chart: ChartNoAxesCombined,
+  fileChart: FileChartColumnIncreasing,
+  briefcase: BriefcaseBusiness,
   search: Search,
   memory: Brain,
   people: Users,
