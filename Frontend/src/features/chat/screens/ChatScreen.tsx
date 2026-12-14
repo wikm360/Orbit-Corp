@@ -199,6 +199,7 @@ export function ChatScreen() {
       <OrbitIcon name="folder" className="h-4 w-4 text-slate-500" />
       {group ? <span className="text-slate-400">دانش پروژه: <span className="font-medium text-slate-200">{projectName || "پروژهٔ این گفتگو"}</span></span> : <>
         <label htmlFor="linked-project" className="text-slate-400">محدودهٔ دانش</label>
+        <div className="w-[230px] max-w-[65vw]">
         <Select
           id="linked-project"
           size="sm"
@@ -206,8 +207,9 @@ export function ChatScreen() {
           value={conversationId ? conversation?.linked_project_id ?? "" : newLinkedProjectId}
           onValueChange={(nextValue) => conversationId ? void changeLinkedProject(nextValue || null) : setNewLinkedProjectId(nextValue)}
           options={[{ value: "", label: "دانش عمومی و اسناد شخصی" }, ...projects.map((project) => ({ value: project.id, label: project.name, description: project.description }))]}
-          className="max-w-[65vw]"
+          className="w-full"
         />
+        </div>
       </>}
       <span className="mr-auto hidden text-[11px] text-slate-500 sm:block">پاسخ‌های مستند، تصمیم‌های روشن‌تر</span>
     </div>

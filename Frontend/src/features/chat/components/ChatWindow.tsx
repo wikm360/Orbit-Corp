@@ -10,6 +10,7 @@ import { MessageBubble } from "./MessageBubble";
 import { MentionDropdown, MentionItem } from "./MentionDropdown";
 import { AgentActivityBanner } from "./AgentActivityBanner";
 import { AssistantOrb } from "./AssistantOrb";
+import { ListSkeleton } from "@/shared/components/Skeletons";
 
 export interface AvailableDoc {
   id: string;
@@ -235,15 +236,12 @@ export function ChatWindow({
       >
         <div className="mx-auto flex min-h-full w-full max-w-[820px] flex-col space-y-3 pb-6">
           {isLoadingConversation ? (
-            <div className="m-auto flex items-center gap-3 text-sm text-gray-500">
-              <span className="h-5 w-5 animate-spin rounded-full border-2 border-gray-200 border-t-gray-800" />
-              در حال بارگذاری گفتگو...
-            </div>
+            <div className="m-auto w-full max-w-2xl"><ListSkeleton rows={3} /></div>
           ) : messages.length === 0 ? (
             <div className="m-auto w-full max-w-[760px] py-5 sm:py-8">
               {!group && <AssistantOrb />}
               <div className="mb-5 text-center">
-                <h2 className="text-balance text-[25px] font-bold leading-[1.8] tracking-tight text-slate-100 sm:text-[31px]">{group ? "یک تیم، یک گفتگوی مشترک." : "سلام، من دستیار هوشمند سازمان هستم"}</h2>
+                <h2 className="text-balance text-[25px] font-bold leading-[1.8] tracking-tight text-slate-100 sm:text-[31px]">{group ? "یک تیم، یک گفتگوی مشترک." : <><span className="sr-only">دانش سازمان</span>سلام، من دستیار هوشمند سازمان هستم</>}</h2>
                 <p className="mx-auto mt-2 max-w-xl text-[13px] leading-7 text-slate-400">
                 {group ? `با اعضای پروژه گفتگو کنید. برای کمک گرفتن از دستیار، ${AI_TRIGGER_TOKEN} را در پیام بنویسید.` : "بپرسید، اسناد را بررسی کنید و به تصمیم‌های روشن‌تر برسید. دستیار شما پاسخ را از میان منابع در دسترس پیدا می‌کند."}
                 </p>

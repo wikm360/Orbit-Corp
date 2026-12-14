@@ -71,6 +71,8 @@ export function Select({
       notFoundContent={emptyLabel}
       title={searchable ? searchPlaceholder : undefined}
       showSearch={searchable}
+      virtual={false}
+      getPopupContainer={(trigger) => trigger.parentElement?.parentElement ?? document.body}
       filterOption={(input, option) => normalize(String(option?.label ?? "") + " " + String(option?.description ?? "")).includes(normalize(input))}
       optionRender={(option) => {
         const data = option.data as SelectOption;

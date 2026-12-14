@@ -80,7 +80,7 @@ export function LoginScreen() {
   }
 
   return (
-    <main className="grid min-h-screen bg-gray-50 lg:grid-cols-[1.1fr_1fr]">
+    <main className="orbit-login grid min-h-screen bg-gray-50 lg:grid-cols-[1.1fr_1fr]">
       <BrandPanel />
 
       <section className="flex flex-col items-center justify-center px-4 py-10 sm:px-8">
@@ -95,7 +95,7 @@ export function LoginScreen() {
 
         <div
           key={mode}
-          className="w-full max-w-md rounded-3xl border border-gray-100 bg-white p-8 shadow-card animate-fade-up sm:p-10"
+          className="orbit-login__card w-full max-w-md rounded-lg border border-gray-100 bg-white p-8 shadow-card animate-fade-up sm:p-10"
         >
           <h1 className="text-2xl font-bold text-gray-900">{copy.title}</h1>
           <p className="mt-2 text-sm leading-relaxed text-gray-500">{copy.subtitle}</p>

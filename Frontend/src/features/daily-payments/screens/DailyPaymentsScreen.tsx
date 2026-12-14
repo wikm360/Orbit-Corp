@@ -61,9 +61,11 @@ export function DailyPaymentsScreen() {
 
   // انتخاب batch → جزئیات (ردیف‌ها/اقلام/هشدارها) فوراً لود می‌شود.
   useEffect(() => {
-    setExportInfo(null);
-    if (selectedId) void loadDetail(selectedId);
-    else setDetail(null);
+    return runSoon(() => {
+      setExportInfo(null);
+      if (selectedId) void loadDetail(selectedId);
+      else setDetail(null);
+    });
   }, [selectedId, loadDetail]);
 
   // حالت job همیشه از سرور خوانده می‌شود؛ اگر کاری در حال اجرا باشد، polling ادامه دارد
@@ -350,7 +352,7 @@ export function DailyPaymentsScreen() {
       )}
 
       {editRow && detail && (
-        <RowEditDialog batchId={detail.id} row={editRow} onClose={() => setEditRow(null)} onSaved={() => detail && loadDetail(detail.id)} />
+        <RowEditDialog key={editRow.id} batchId={detail.id} row={editRow} onClose={() => setEditRow(null)} onSaved={() => detail && loadDetail(detail.id)} />
       )}
       {codesOpen && <ProjectCodesDialog onClose={() => setCodesOpen(false)} />}
     </div>

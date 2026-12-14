@@ -2,7 +2,7 @@
 
 /** ویرایش دستی یک ردیف در پیش‌نمایش: وصل کردن کد سطح ۴، پذیرش پیشنهاد هوش، شبا/شرح، تأیید تطبیق و ذخیره alias. */
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { dailyPaymentsApi } from "../api/dailyPaymentsApi";
 import { formatRial } from "../lib/format";
@@ -30,13 +30,6 @@ export function RowEditDialog({ batchId, row, onClose, onSaved }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
-
-  useEffect(() => {
-    setLevel4(row.level4_code ?? "");
-    setMatchedName(row.matched_name ?? "");
-    setSheba(row.sheba ?? "");
-    setDescription(row.description ?? "");
-  }, [row]);
 
   const cleanedSheba = cleanSheba(sheba) ?? "";
   const shebaValid = !cleanedSheba || /^IR\d{24}$/.test(cleanedSheba);

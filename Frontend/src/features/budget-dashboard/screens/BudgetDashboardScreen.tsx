@@ -14,6 +14,7 @@ import { FISCAL_MONTHS, formatChangePct, formatMilliard, formatRatio, formatShar
 import type { BudgetDashboardResponse, FiscalYearOption } from "../types";
 import { PageHeader } from "@/shared/components/PageHeader";
 import { StatTile } from "@/shared/components/StatTile";
+import { ChartSkeleton } from "@/shared/components/Skeletons";
 
 function KpiCard({
   title,
@@ -195,7 +196,7 @@ export function BudgetDashboardScreen() {
       />
 
       {hasError && <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{hasError}</div>}
-      {isLoading && <div className="animate-pulse rounded-xl border border-slate-100 bg-white p-16 text-center text-sm text-slate-400">در حال دریافت داده از دیتابیس مالی…</div>}
+      {isLoading && <div className="grid gap-3 md:grid-cols-2"><ChartSkeleton /><ChartSkeleton /></div>}
 
       {data && current && previous && !isLoading && (
         <>

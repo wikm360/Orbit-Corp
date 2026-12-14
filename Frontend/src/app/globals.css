@@ -411,7 +411,7 @@
 .orbit-user-switcher .text-slate-900, .orbit-user-switcher .text-slate-800 { color: #eaf1ff; }
 
 /* M3: chat's liquid orb, dense glass composer, and document-style answers. */
-.chat-surface { color: #dce6fc; }
+.chat-surface { color: #dce6fc; background-color: transparent; background-image: none; }
 .assistant-orb { position: relative; width: 82px; height: 82px; perspective: 500px; transform: translate3d(var(--orb-x, 0), var(--orb-y, 0), 0); transition: transform 280ms ease-out; }
 .assistant-orb__core { position: absolute; inset: 5px; overflow: hidden; border: 1px solid rgba(147, 213, 255, 0.62); border-radius: 50%; background: radial-gradient(circle at 30% 23%, #c3f6ff 0 3%, #4da8ed 8%, #1761c5 24%, #133c8e 43%, #0c205c 60%, #0c1739 75%); box-shadow: inset -10px -12px 22px rgba(2, 9, 36, 0.8), inset 5px 5px 13px rgba(155, 232, 255, 0.75), 0 0 20px rgba(62, 142, 255, 0.34), 0 0 48px rgba(44, 131, 255, 0.13); animation: orbit-orb-float 7s ease-in-out infinite; }
 .assistant-orb__core::before, .assistant-orb__core::after { position: absolute; inset: -25%; border: 1px solid rgba(142, 222, 255, 0.62); border-radius: 44% 56% 61% 39% / 45% 45% 55% 55%; content: ""; transform: rotate(30deg); animation: orbit-orb-liquid 11s ease-in-out infinite alternate; }
@@ -463,6 +463,21 @@
 .orbit-canvas .bg-amber-50 { background-color: rgba(120, 84, 18, 0.2); }
 .orbit-canvas .bg-emerald-50 { background-color: rgba(16, 110, 75, 0.19); }
 .orbit-canvas .bg-teal-50 { background-color: rgba(14, 116, 113, 0.2); }
+.orbit-canvas :focus-visible { outline-color: #69a1ff; }
+.orbit-canvas * { scrollbar-color: rgba(139, 160, 202, 0.38) transparent; }
+.orbit-skeleton-list .ant-skeleton-title, .orbit-skeleton-list .ant-skeleton-paragraph li,
+.orbit-chart-skeleton .ant-skeleton-title, .orbit-chart-skeleton .ant-skeleton-paragraph li,
+.orbit-skeleton-table .ant-skeleton-input { background: linear-gradient(90deg, rgba(184, 201, 237, 0.07), rgba(184, 201, 237, 0.14), rgba(184, 201, 237, 0.07)); }
+.orbit-skeleton-list .ant-skeleton-avatar { background-color: rgba(77, 141, 255, 0.18); }
+
+.orbit-login { background: radial-gradient(ellipse at 70% 8%, rgba(77, 141, 255, 0.14), transparent 50%), linear-gradient(145deg, #0a1030, #101c46); }
+.orbit-login__card { border-color: rgba(224, 235, 255, 0.12); background: rgba(15, 27, 59, 0.88); box-shadow: 0 24px 70px rgba(0, 4, 20, 0.38); backdrop-filter: blur(14px); }
+.orbit-login__card h1 { color: #f0f5ff; }
+.orbit-login__card p { color: #a7b6d5; }
+.orbit-login__card .orbit-input-field__label { color: #c6d3ee; }
+.orbit-login__card .orbit-input.ant-input, .orbit-login__card .orbit-input.ant-input-affix-wrapper { border-color: rgba(224, 235, 255, 0.14); background: rgba(5, 13, 36, 0.7); color: #edf3ff; }
+.orbit-login__card .orbit-input.ant-input::placeholder, .orbit-login__card .orbit-input .ant-input::placeholder { color: #8394ba; }
+.orbit-login__card :focus-visible { outline-color: #69a1ff; }
 
 @media (max-width: 767px) {
   .orbit-canvas :is(.overflow-x-auto, .overflow-auto) { scrollbar-width: thin; }

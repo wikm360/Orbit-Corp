@@ -84,7 +84,7 @@ export function MessageBubble({
             <div className="mt-3 border-t border-white/[0.08] pt-2">
               <Button type="button" variant="ghost" size="sm" onClick={() => downloadAnswerDocx(message.content)} aria-label="دانلود پاسخ به صورت فایل ورد">
                 <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4 w-4"><path strokeLinecap="round" strokeLinejoin="round" d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v3h14v-3" /></svg>
-                دانلود فایل Word
+                دانلود نسخهٔ ورد
               </Button>
             </div>
           )}
