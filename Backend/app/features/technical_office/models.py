@@ -35,6 +35,15 @@ class StatementType(str, enum.Enum):
     DIFFERENCE = "مابه‌التفاوت"
 
 
+class StatementSection(str, enum.Enum):
+    WASTE = "پسماند"
+    AR2 = "AR2"
+    PURCHASE = "خرید(کالا)"
+    EXECUTION = "اجرا"
+    ENGINEERING = "مهندسی"
+    MINE_CLEARANCE = "مین روبی"
+
+
 class IncomeWorkflow(str, enum.Enum):
     DRAFT = "draft"
     FINAL = "final"
@@ -83,13 +92,16 @@ class ToContract(Base):
 
 class ToStatement(Base):
     __tablename__ = "to_statements"
-    __table_args__ = (UniqueConstraint("contract_id", "type", "statement_no", name="uq_to_statement"),)
+    __table_args__ = (UniqueConstraint("contract_id", "type", "section", "statement_no", name="uq_to_statement"),)
 
     id: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     contract_id: Mapped[uuid.UUID] = mapped_column(
         PG_UUID(as_uuid=True), ForeignKey("to_contracts.id", ondelete="CASCADE"), index=True, nullable=False
     )
     type: Mapped[StatementType] = mapped_column(_enum(StatementType, "to_statement_type"), nullable=False)
+    section: Mapped[StatementSection] = mapped_column(
+        String(50), default=StatementSection.EXECUTION, server_default="اجرا", nullable=False,
+    )
     # Statement numbers are free text ("1", "1-1", "قطعی", "3 (قطعی)", "2 بخش مهندسی").
     statement_no: Mapped[str] = mapped_column(String(100), nullable=False)
     period_from: Mapped[str | None] = mapped_column(String(20), nullable=True)
@@ -118,7 +130,7 @@ class ToIncomeRegistration(Base):
     editable per row and the amount is computed/refreshed by the service unless
     the caller overrode it explicitly (see `calculation.compute_income_amounts`).
     `cumulative_gross_before` is the sum of amounts from earlier statements in the same
-    contract and statement type, regardless of finality; service refreshes it when statements change.
+    contract, type, and section, regardless of finality; service refreshes it when statements change.
     """
 
     __tablename__ = "to_income_registrations"

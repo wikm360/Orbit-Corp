@@ -7,10 +7,11 @@ import { FormEvent, useEffect, useState } from "react";
 
 import { technicalOfficeApi } from "../api/technicalOfficeApi";
 import { isValidJalaliDate } from "../lib/format";
-import type { Contract, Statement, StatementInput, StatementType } from "../types";
+import type { Contract, Statement, StatementInput, StatementType, StatementSection } from "../types";
 import { Button, Field, inputClass, Modal } from "./ui";
 
 const TYPES: StatementType[] = ["وضعیت", "تعدیل", "مابه‌التفاوت"];
+const SECTIONS: StatementSection[] = ["پسماند", "AR2", "خرید(کالا)", "اجرا", "مهندسی", "مین روبی"];
 
 export function StatementFormDialog({
   contractId,
@@ -39,6 +40,7 @@ export function StatementFormDialog({
   }, [needsContractPicker]);
   const [form, setForm] = useState<StatementInput>({
     type: statement?.type ?? "وضعیت",
+    section: statement?.section ?? "اجرا",
     statement_no: statement?.statement_no ?? "",
     amount: statement?.amount ?? "",
     period_from: statement?.period_from ?? "",
@@ -64,7 +66,7 @@ export function StatementFormDialog({
       .listContractStatements(activeContract)
       .then(async (rows) => {
         if (!live) return;
-        const sameType = rows.filter((row) => row.type === form.type && row.period_to);
+        const sameType = rows.filter((row) => row.type === form.type && row.section === form.section && row.period_to);
         if (sameType.length > 0) {
           const latest = sameType.reduce((acc, row) => (!acc || row.period_to! > acc.period_to! ? row : acc));
           setForm((current) => (current.period_from ? current : { ...current, period_from: latest.period_to }));
@@ -79,7 +81,7 @@ export function StatementFormDialog({
     return () => {
       live = false;
     };
-  }, [contractId, selectedContractId, contracts, form.type, statement]);
+  }, [contractId, selectedContractId, contracts, form.type, form.section, statement]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -136,6 +138,11 @@ export function StatementFormDialog({
                 {type}
               </option>
             ))}
+          </select>
+        </Field>
+        <Field label="بخش *">
+          <select className={inputClass} value={form.section} onChange={(event) => update({ section: event.target.value as StatementSection })}>
+            {SECTIONS.map((section) => <option key={section} value={section}>{section}</option>)}
           </select>
         </Field>
         <Field label="شماره صورت‌وضعیت *" error={errors.statement_no} hint="متن آزاد: 1، 1-1، قطعی، 3 (قطعی)…">

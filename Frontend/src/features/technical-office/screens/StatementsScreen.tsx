@@ -191,7 +191,7 @@ export function StatementsScreen() {
         ) : (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[860px] text-right text-xs">
+              <table className="w-full min-w-[960px] text-right text-xs">
                 <thead className="bg-slate-50 text-slate-500">
                   <tr>
                     <th className="p-3">نام پروژه</th>
@@ -255,6 +255,7 @@ export function StatementsScreen() {
                                   <thead className="text-slate-400">
                                     <tr>
                                       <th className="px-4 py-2 font-medium">نوع</th>
+                                      <th className="px-4 py-2 font-medium">بخش</th>
                                       <th className="px-4 py-2 font-medium">شماره</th>
                                       <th className="px-4 py-2 font-medium">دوره</th>
                                       <th className="px-4 py-2 font-medium">مبلغ</th>
@@ -267,6 +268,7 @@ export function StatementsScreen() {
                                     {group.statements.map((statement) => (
                                       <tr key={statement.id} className="border-t border-slate-100">
                                         <td className="px-4 py-2 text-slate-600">{statement.type}</td>
+                                        <td className="px-4 py-2 text-slate-600">{statement.section}</td>
                                         <td className="px-4 py-2" dir="ltr">{statement.statement_no}</td>
                                         <td className="px-4 py-2 text-slate-600" dir="ltr">
                                           {statement.period_from ? `${statement.period_from}${statement.period_to ? " ← " + statement.period_to : ""}` : "—"}

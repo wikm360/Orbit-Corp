@@ -13,11 +13,13 @@ import { Button, Field, inputClass, Modal } from "./ui";
 
 export function IncomeFormDialog({
   statementId,
+  statementAmount,
   income,
   onClose,
   onSaved,
 }: {
   statementId?: string;
+  statementAmount?: string;
   income?: Income | null;
   onClose: () => void;
   onSaved: () => void;
@@ -37,7 +39,7 @@ export function IncomeFormDialog({
       .catch(() => setStatements([]));
   }, [needsStatementPicker]);
   const [form, setForm] = useState<IncomeInput>({
-    gross_amount: income?.gross_amount ?? "",
+    gross_amount: income?.gross_amount ?? statementAmount ?? "",
     letter_no: income?.letter_no ?? "",
     letter_date: income?.letter_date ?? "",
     insurance_rate: income?.insurance_rate ?? "1.6",
@@ -50,6 +52,12 @@ export function IncomeFormDialog({
     commitment_amount: null,
     vat_amount: null,
   });
+  useEffect(() => {
+    if (income) return;
+    const amount = statementAmount ?? statements.find((item) => item.id === selectedStatementId)?.amount;
+    if (amount) setForm((current) => ({ ...current, gross_amount: amount }));
+  }, [income, selectedStatementId, statementAmount, statements]);
+
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [apiError, setApiError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -125,7 +133,7 @@ export function IncomeFormDialog({
               {statements.length === 0 && <option value="">صورت‌وضعیتی موجود نیست</option>}
               {statements.map((statement) => (
                 <option key={statement.id} value={statement.id}>
-                  {statement.project_name || statement.contract_display_name} — {statement.contract_no} / {statement.type} {statement.statement_no}
+                  {statement.project_name || statement.contract_display_name} — {statement.contract_no} / {statement.type} / {statement.section} {statement.statement_no}
                 </option>
               ))}
             </select>

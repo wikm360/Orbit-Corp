@@ -11,7 +11,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .models import ContractStatus, IncomeWorkflow, StatementType
+from .models import ContractStatus, IncomeWorkflow, StatementSection, StatementType
 
 
 # ---------------------------------------------------------------- contracts
@@ -90,6 +90,7 @@ class ContractPage(BaseModel):
 # --------------------------------------------------------------- statements
 class StatementCreate(BaseModel):
     type: StatementType
+    section: StatementSection = StatementSection.EXECUTION
     statement_no: str
     amount: Decimal
     period_from: str | None = None
@@ -105,6 +106,7 @@ class StatementCreate(BaseModel):
 
 class StatementUpdate(BaseModel):
     type: StatementType | None = None
+    section: StatementSection | None = None
     statement_no: str | None = None
     amount: Decimal | None = None
     period_from: str | None = None
@@ -124,6 +126,7 @@ class StatementRead(BaseModel):
     id: uuid.UUID
     contract_id: uuid.UUID
     type: StatementType
+    section: StatementSection
     statement_no: str
     period_from: str | None = None
     period_to: str | None = None
@@ -239,6 +242,7 @@ class IncomeRead(BaseModel):
     updated_at: datetime | None = None
     # Parent info, filled only by the global list endpoint.
     statement_type: StatementType | None = None
+    statement_section: StatementSection | None = None
     statement_no: str | None = None
     statement_period_from: str | None = None
     statement_period_to: str | None = None

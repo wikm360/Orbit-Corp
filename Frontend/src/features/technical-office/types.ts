@@ -2,6 +2,7 @@
 
 export type ContractStatus = "active" | "closed" | "cancelled";
 export type StatementType = "وضعیت" | "تعدیل" | "مابه‌التفاوت";
+export type StatementSection = "پسماند" | "AR2" | "خرید(کالا)" | "اجرا" | "مهندسی" | "مین روبی";
 export type IncomeWorkflow = "draft" | "final";
 
 export interface Contract {
@@ -36,6 +37,7 @@ export interface Statement {
   id: string;
   contract_id: string;
   type: StatementType;
+  section: StatementSection;
   statement_no: string;
   period_from?: string | null;
   period_to?: string | null;
@@ -170,6 +172,7 @@ export interface ContractInput {
 
 export interface StatementInput {
   type: StatementType;
+  section: StatementSection;
   statement_no: string;
   amount: string;
   period_from?: string | null;

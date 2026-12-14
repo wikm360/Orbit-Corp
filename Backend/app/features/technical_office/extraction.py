@@ -98,6 +98,7 @@ STATEMENT_COLUMNS = [
     "نام پروژه",
     "شماره قرارداد",
     "نوع صورت‌وضعیت",
+    "بخش",
     "شماره صورت‌وضعیت",
     "دوره",
     "مبلغ",
@@ -110,6 +111,7 @@ STATEMENT_COLUMNS = [
     "تاریخ تایید کارفرما",
 ]
 _STATEMENT_TYPE_ALIASES = {"وضعیت": "وضعیت", "تعدیل": "تعدیل", "مابه التفاوت": "مابه‌التفاوت"}
+STATEMENT_SECTIONS = ("پسماند", "AR2", "خرید(کالا)", "اجرا", "مهندسی", "مین روبی")
 
 
 @dataclass
@@ -135,6 +137,7 @@ class StatementRow:
     project_name: str | None = None
     contract_no: str | None = None
     type: str | None = None  # canonical «وضعیت/تعدیل/مابه‌التفاوت»
+    section: str = "اجرا"
     statement_no: str | None = None
     period_from: str | None = None
     period_to: str | None = None
@@ -154,6 +157,7 @@ class IncomeRow:
     project_name: str | None = None
     contract_no: str | None = None
     type: str | None = None
+    section: str | None = None
     statement_no: str | None = None
     letter_no: str | None = None
     letter_date: str | None = None
@@ -328,6 +332,9 @@ def parse_statements_csv(data: bytes | str, filename: str | None = None) -> Pars
             type_name = _STATEMENT_TYPE_ALIASES.get(normalize_header(raw_type))
             if type_name is None:
                 raise ValueError(f"unknown statement type: {raw_type or '—'}")
+            section = normalize_text(_cell(row, "بخش")) or "اجرا"
+            if section not in STATEMENT_SECTIONS:
+                raise ValueError(f"unknown statement section: {section}")
             amount = parse_amount(_cell(row, "مبلغ"))
             if amount is None:
                 raise ValueError("missing amount")
@@ -338,6 +345,7 @@ def parse_statements_csv(data: bytes | str, filename: str | None = None) -> Pars
                     project_name=_text(row, "نام پروژه"),
                     contract_no=_text(row, "شماره قرارداد"),
                     type=type_name,
+                    section=section,
                     statement_no=_text(row, "شماره صورت وضعیت"),
                     period_from=period_from,
                     period_to=period_to,
@@ -362,6 +370,7 @@ INCOME_IMPORT_KEYS: dict[str, tuple[str, ...]] = {
     "project": ("نام پروژه", "پروژه"),
     "contract": ("شماره قرارداد",),
     "type": ("نوع صورت وضعیت", "نوع"),
+    "section": ("بخش",),
     "statement_no": ("شماره صورت وضعیت", "شماره"),
     "letter_no": ("شماره نامه",),
     "letter_date": ("تاریخ نامه",),
@@ -396,6 +405,9 @@ def parse_incomes_csv(data: bytes | str, filename: str | None = None) -> ParseRe
             type_name = _STATEMENT_TYPE_ALIASES.get(normalize_header(raw_type))
             if type_name is None:
                 raise ValueError(f"unknown statement type: {raw_type or '—'}")
+            section = _text_any(row, INCOME_IMPORT_KEYS["section"])
+            if section and section not in STATEMENT_SECTIONS:
+                raise ValueError(f"unknown statement section: {section}")
             statement_no = _text_any(row, INCOME_IMPORT_KEYS["statement_no"])
             if not statement_no:
                 raise ValueError("missing statement number")
@@ -409,6 +421,7 @@ def parse_incomes_csv(data: bytes | str, filename: str | None = None) -> ParseRe
                     project_name=_text_any(row, INCOME_IMPORT_KEYS["project"]),
                     contract_no=_text_any(row, INCOME_IMPORT_KEYS["contract"]),
                     type=type_name,
+                    section=section,
                     statement_no=statement_no,
                     letter_no=_text_any(row, INCOME_IMPORT_KEYS["letter_no"]),
                     letter_date=_text_any(row, INCOME_IMPORT_KEYS["letter_date"]),

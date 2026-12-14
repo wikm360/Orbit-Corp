@@ -151,6 +151,7 @@ export function ContractDetailScreen() {
               <thead className="bg-slate-50 text-slate-500">
                 <tr>
                   <th className="p-3">نوع</th>
+                  <th className="p-3">بخش</th>
                   <th className="p-3">شماره</th>
                   <th className="p-3">دوره</th>
                   <th className="p-3">مبلغ</th>
@@ -164,6 +165,7 @@ export function ContractDetailScreen() {
                   <Fragment key={statement.id}>
                     <tr className="border-t border-slate-100 transition hover:bg-slate-50/60">
                       <td className="p-3 text-slate-700">{statement.type}</td>
+                      <td className="p-3 text-slate-700">{statement.section}</td>
                       <td className="p-3" dir="ltr">{statement.statement_no}</td>
                       <td className="p-3 text-slate-600" dir="ltr">
                         {statement.period_from ? `${statement.period_from}${statement.period_to ? " ← " + statement.period_to : ""}` : "—"}
@@ -211,7 +213,7 @@ export function ContractDetailScreen() {
         <StatementFormDialog contractId={contractId} statement={statementForm.statement} onClose={() => setStatementForm(null)} onSaved={() => void load()} />
       )}
       {incomeForm && (
-        <IncomeFormDialog statementId={incomeForm.statement.id} income={incomeForm.income} onClose={() => setIncomeForm(null)} onSaved={() => void load()} />
+        <IncomeFormDialog statementId={incomeForm.statement.id} statementAmount={incomeForm.statement.amount} income={incomeForm.income} onClose={() => setIncomeForm(null)} onSaved={() => void load()} />
       )}
       {deleteTarget && (
         <DeleteDialog kind={deleteTarget.kind} target={{ id: deleteTarget.id, label: deleteTarget.label }} onClose={() => setDeleteTarget(null)} onDeleted={() => { void load(); setOpenIncomes({}); }} />

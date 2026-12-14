@@ -23,7 +23,7 @@ from app.features.projects.models import Project
 from . import export as export_module
 from .calculation import compute_income_amounts
 from .extraction import parse_contracts_csv, parse_incomes_csv, parse_statements_csv
-from .models import ContractStatus, IncomeWorkflow, StatementType, ToContract, ToIncomeRegistration, ToStatement
+from .models import ContractStatus, IncomeWorkflow, StatementSection, StatementType, ToContract, ToIncomeRegistration, ToStatement
 
 # (rate field, amount field) pairs that derive from gross; VAT is treated the same way.
 _RATE_AMOUNT_PAIRS = [
@@ -76,6 +76,7 @@ def _statement_row(statement: ToStatement, contract: ToContract | None = None) -
         "id": statement.id,
         "contract_id": statement.contract_id,
         "type": statement.type,
+        "section": statement.section,
         "statement_no": statement.statement_no,
         "period_from": statement.period_from,
         "period_to": statement.period_to,
@@ -127,6 +128,7 @@ def _income_row(income: ToIncomeRegistration, statement: ToStatement | None = No
         "created_at": income.created_at,
         "updated_at": income.updated_at,
         "statement_type": None,
+        "statement_section": None,
         "statement_no": None,
         "statement_period_from": None,
         "statement_period_to": None,
@@ -137,7 +139,7 @@ def _income_row(income: ToIncomeRegistration, statement: ToStatement | None = No
         "project_name": None,
     }
     if statement is not None:
-        data.update(statement_type=statement.type, statement_no=statement.statement_no, statement_period_from=statement.period_from, statement_period_to=statement.period_to)
+        data.update(statement_type=statement.type, statement_section=statement.section, statement_no=statement.statement_no, statement_period_from=statement.period_from, statement_period_to=statement.period_to)
     if contract is not None:
         data.update(
             contract_id=contract.id,
@@ -477,12 +479,13 @@ def _period_sort_key(value: str | None):
     return (0, f"{year.zfill(4)}/{month.zfill(2)}/{day.zfill(2)}")
 
 
-async def _derive_period_from(db: AsyncSession, contract_id: uuid.UUID, type_, exclude_id: uuid.UUID | None = None) -> str | None:
+async def _derive_period_from(db: AsyncSession, contract_id: uuid.UUID, type_, section: StatementSection, exclude_id: uuid.UUID | None = None) -> str | None:
     """از تاریخ of a new statement = تا تاریخ of the previous same-type statement (latest valid date)."""
     rows = (
         await db.execute(
             select(ToStatement.period_to)
-            .where(ToStatement.contract_id == contract_id, ToStatement.type == type_, ToStatement.id != (exclude_id or uuid.UUID(int=0)))
+            .where(ToStatement.contract_id == contract_id, ToStatement.type == type_, ToStatement.section == section,
+                ToStatement.id != (exclude_id or uuid.UUID(int=0)))
         )
     ).scalars().all()
     dated = [value for value in rows if _valid_jalali(value)]
@@ -506,24 +509,25 @@ async def create_statement(db: AsyncSession, contract_id: uuid.UUID, payload) ->
     contract = await db.get(ToContract, contract_id)
     if contract is None:
         raise NotFoundError("Contract not found")
-    await _ensure_statement_unique(db, contract_id, payload.type, payload.statement_no)
+    await _ensure_statement_unique(db, contract_id, payload.type, payload.section, payload.statement_no)
     data = payload.model_dump()
     if not data.get("period_from"):
         # «از تاریخ» = تا تاریخ of the previous same-type statement; for the first statement of a
         # type it is the contract date (office rule). The user enters only تا تاریخ.
-        data["period_from"] = await _derive_period_from(db, contract_id, payload.type) or contract.contract_date
+        data["period_from"] = await _derive_period_from(db, contract_id, payload.type, payload.section) or contract.contract_date
     statement = ToStatement(contract_id=contract_id, **_stamp_approvals(data))
     db.add(statement)
     await db.flush()
-    await _refresh_cumulative_snapshots(db, contract_id, statement.type)
+    await _refresh_cumulative_snapshots(db, contract_id, statement.type, statement.section)
     await db.commit()
     await db.refresh(statement)
     return _statement_row(statement, contract)
 
 
-async def _ensure_statement_unique(db: AsyncSession, contract_id: uuid.UUID, type_, statement_no: str, exclude: uuid.UUID | None = None) -> None:
+async def _ensure_statement_unique(db: AsyncSession, contract_id: uuid.UUID, type_, section, statement_no: str, exclude: uuid.UUID | None = None) -> None:
     query = select(ToStatement.id).where(
-        ToStatement.contract_id == contract_id, ToStatement.type == type_, ToStatement.statement_no == statement_no
+        ToStatement.contract_id == contract_id, ToStatement.type == type_,
+        ToStatement.section == section, ToStatement.statement_no == statement_no
     )
     if exclude is not None:
         query = query.where(ToStatement.id != exclude)
@@ -535,12 +539,13 @@ async def update_statement(db: AsyncSession, statement_id: uuid.UUID, payload) -
     statement = await db.get(ToStatement, statement_id)
     if statement is None:
         raise NotFoundError("Statement not found")
-    previous_type = statement.type
+    previous_type, previous_section = statement.type, statement.section
     changes = payload.model_dump(exclude_unset=True)
     new_type = changes.get("type", statement.type)
+    new_section = changes.get("section", statement.section)
     new_no = changes.get("statement_no", statement.statement_no)
-    if (new_type, new_no) != (statement.type, statement.statement_no):
-        await _ensure_statement_unique(db, statement.contract_id, new_type, new_no, exclude=statement_id)
+    if (new_type, new_section, new_no) != (statement.type, statement.section, statement.statement_no):
+        await _ensure_statement_unique(db, statement.contract_id, new_type, new_section, new_no, exclude=statement_id)
     for party in ("contractor", "consultant", "employer"):
         flag, at = f"{party}_approved", f"{party}_approved_at"
         new_flag = changes.get(flag, getattr(statement, flag))
@@ -551,9 +556,9 @@ async def update_statement(db: AsyncSession, statement_id: uuid.UUID, payload) -
     for key, value in changes.items():
         setattr(statement, key, value)
     await db.flush()
-    await _refresh_cumulative_snapshots(db, statement.contract_id, previous_type)
-    if statement.type != previous_type:
-        await _refresh_cumulative_snapshots(db, statement.contract_id, statement.type)
+    await _refresh_cumulative_snapshots(db, statement.contract_id, previous_type, previous_section)
+    if (statement.type, statement.section) != (previous_type, previous_section):
+        await _refresh_cumulative_snapshots(db, statement.contract_id, statement.type, statement.section)
     await db.commit()
     await db.refresh(statement)
     return _statement_row(statement, await db.get(ToContract, statement.contract_id))
@@ -563,10 +568,10 @@ async def delete_statement(db: AsyncSession, statement_id: uuid.UUID) -> None:
     statement = await db.get(ToStatement, statement_id)
     if statement is None:
         raise NotFoundError("Statement not found")
-    contract_id, statement_type = statement.contract_id, statement.type
+    contract_id, statement_type, section = statement.contract_id, statement.type, statement.section
     await db.delete(statement)
     await db.flush()
-    await _refresh_cumulative_snapshots(db, contract_id, statement_type)
+    await _refresh_cumulative_snapshots(db, contract_id, statement_type, section)
     await db.commit()
 
 
@@ -708,12 +713,13 @@ def _income_amounts(gross: Decimal, rates: dict, explicit: dict) -> dict:
 
 
 async def _statement_cumulative_before(db: AsyncSession, statement: ToStatement) -> Decimal:
-    """Sum all earlier statement amounts in this contract and type, regardless of finality."""
+    """Sum earlier amounts in this contract, type, and section, regardless of finality."""
     rows = (
         await db.execute(
             select(ToStatement).where(
                 ToStatement.contract_id == statement.contract_id,
                 ToStatement.type == statement.type,
+                ToStatement.section == statement.section,
                 ToStatement.id != statement.id,
             )
         )
@@ -736,13 +742,14 @@ async def _statement_cumulative_before(db: AsyncSession, statement: ToStatement)
     return sum(prior_amounts, Decimal("0"))
 
 
-async def _refresh_cumulative_snapshots(db: AsyncSession, contract_id: uuid.UUID, statement_type: StatementType) -> None:
-    """Refresh income letter snapshots from earlier same-type statements, final or draft."""
+async def _refresh_cumulative_snapshots(db: AsyncSession, contract_id: uuid.UUID, statement_type: StatementType, section: StatementSection) -> None:
+    """Refresh letter snapshots from earlier statements in one contract/type/section group."""
     statements = (
         await db.execute(
             select(ToStatement).where(
                 ToStatement.contract_id == contract_id,
                 ToStatement.type == statement_type,
+                ToStatement.section == section,
             )
         )
     ).scalars().all()
@@ -816,7 +823,7 @@ async def update_income(db: AsyncSession, income_id: uuid.UUID, payload) -> dict
         setattr(income, key, value)
     statement = await db.get(ToStatement, income.statement_id)
     await db.flush()
-    await _refresh_cumulative_snapshots(db, statement.contract_id, statement.type)
+    await _refresh_cumulative_snapshots(db, statement.contract_id, statement.type, statement.section)
     await db.commit()
     await db.refresh(income)
     return _income_row(income, statement, await db.get(ToContract, statement.contract_id))
@@ -829,7 +836,7 @@ async def delete_income(db: AsyncSession, income_id: uuid.UUID) -> None:
     statement = await db.get(ToStatement, income.statement_id)
     await db.delete(income)
     await db.flush()
-    await _refresh_cumulative_snapshots(db, statement.contract_id, statement.type)
+    await _refresh_cumulative_snapshots(db, statement.contract_id, statement.type, statement.section)
     await db.commit()
 
 
@@ -840,7 +847,7 @@ async def set_workflow_status(db: AsyncSession, income_id: uuid.UUID, status: In
     statement = await db.get(ToStatement, income.statement_id)
     income.workflow_status = status
     await db.flush()
-    await _refresh_cumulative_snapshots(db, statement.contract_id, statement.type)
+    await _refresh_cumulative_snapshots(db, statement.contract_id, statement.type, statement.section)
     await db.commit()
     await db.refresh(income)
     return _income_row(income, statement, await db.get(ToContract, statement.contract_id))
@@ -925,6 +932,7 @@ async def statements_export_rows(db: AsyncSession, **filters) -> list[list]:
             item["project_name"] or "",
             item["contract_no"] or "",
             item["type"].value if hasattr(item["type"], "value") else item["type"],
+            item["section"].value if hasattr(item["section"], "value") else item["section"],
             item["statement_no"],
             period,
             export_module.fmt_amount(item["amount"]),
@@ -947,6 +955,7 @@ async def incomes_export_rows(db: AsyncSession, **filters) -> list[list]:
             item["contract_no"] or "",
             item["contractor_company"] or "",
             item["statement_type"].value if item["statement_type"] and hasattr(item["statement_type"], "value") else (item["statement_type"] or ""),
+            item["statement_section"].value if item["statement_section"] and hasattr(item["statement_section"], "value") else (item["statement_section"] or "اجرا"),
             item["statement_no"] or "",
             item["statement_period_from"] or "",
             item["statement_period_to"] or "",
@@ -1089,12 +1098,12 @@ async def import_statements(db: AsyncSession, data: bytes, filename: str | None,
         contracts_by_no.setdefault(contract.contract_no, []).append(contract)
     company_candidates = [(c.project_name or c.name or "", c.contractor_company) for c in all_contracts if c.project_name or c.name]
     existing_statement_keys = {
-        (cid, str(t), no)
-        for cid, t, no in (await db.execute(select(ToStatement.contract_id, ToStatement.type, ToStatement.statement_no))).all()
+        (cid, t.value if hasattr(t, "value") else str(t), section.value if hasattr(section, "value") else str(section), no)
+        for cid, t, section, no in (await db.execute(select(ToStatement.contract_id, ToStatement.type, ToStatement.section, ToStatement.statement_no))).all()
     }
 
     project_matches, new_rows = [], []
-    seen_in_file: set[tuple[str, str, str]] = set()
+    seen_in_file: set[tuple[str, str, str, str]] = set()
     duplicates = 0
     for row in parsed.rows:
         if not row.contract_no:
@@ -1120,11 +1129,11 @@ async def import_statements(db: AsyncSession, data: bytes, filename: str | None,
             match = await _match_project_text(db, row.project_name)
             if match is not None:
                 project_matches.append({"row": row.row, "project_name": row.project_name, **match})
-        statement_key = (row.contract_no, row.type, row.statement_no or "")
+        statement_key = (row.contract_no, row.type, row.section, row.statement_no or "")
         if statement_key in seen_in_file:
             duplicates += 1
             continue
-        if contract is not None and (contract.id, str(row.type), row.statement_no) in existing_statement_keys:
+        if contract is not None and (contract.id, str(row.type), row.section, row.statement_no) in existing_statement_keys:
             duplicates += 1
             continue
         seen_in_file.add(statement_key)
@@ -1133,7 +1142,7 @@ async def import_statements(db: AsyncSession, data: bytes, filename: str | None,
         created_cache: dict[tuple[str, str], ToContract] = {}
         # «از تاریخ» chain per (contract, type): a row's from = the تا-تاریخ of the latest
         # same-type statement before it (DB rows and rows staged earlier in this file alike).
-        chain: dict[tuple[uuid.UUID, str], tuple[tuple[int, str], str]] = {}
+        chain: dict[tuple[uuid.UUID, str, str], tuple[tuple[int, str], str]] = {}
         for row, contract, created in new_rows:
             if contract is None:
                 cache_key = (created["contract_no"], created["contractor_company"])
@@ -1152,9 +1161,9 @@ async def import_statements(db: AsyncSession, data: bytes, filename: str | None,
                     created_cache[cache_key] = contract
             period_from = row.period_from
             if not period_from and _valid_jalali(row.period_to):
-                identity = (contract.id, str(row.type))
+                identity = (contract.id, str(row.type), row.section)
                 if identity not in chain:
-                    latest = await _derive_period_from(db, contract.id, StatementType(row.type))
+                    latest = await _derive_period_from(db, contract.id, StatementType(row.type), StatementSection(row.section))
                     if not latest:
                         # First statement of this type: the chain starts at the contract date.
                         contract = contracts_by_id[contract.id]
@@ -1169,6 +1178,7 @@ async def import_statements(db: AsyncSession, data: bytes, filename: str | None,
                 ToStatement(
                     contract_id=contract.id,
                     type=StatementType(row.type),
+                    section=StatementSection(row.section),
                     statement_no=row.statement_no or "",
                     period_from=period_from,
                     period_to=row.period_to,
@@ -1183,10 +1193,10 @@ async def import_statements(db: AsyncSession, data: bytes, filename: str | None,
                 )
             )
         await db.flush()
-        for contract_id, statement_type in {
-            (contract.id, StatementType(row.type)) for row, contract, _created in new_rows
+        for contract_id, statement_type, section in {
+            (contract.id, StatementType(row.type), StatementSection(row.section)) for row, contract, _created in new_rows
         }:
-            await _refresh_cumulative_snapshots(db, contract_id, statement_type)
+            await _refresh_cumulative_snapshots(db, contract_id, statement_type, section)
         await db.commit()
     return {
         "dry_run": dry_run,
@@ -1240,6 +1250,11 @@ async def import_incomes(db: AsyncSession, data: bytes, filename: str | None, *,
         candidates = candidates_by_identity.get(identity, [])
         if row.contract_no:
             candidates = [s for s in candidates if contracts_by_id[s.contract_id].contract_no == row.contract_no] or candidates
+        if row.section:
+            candidates = [s for s in candidates if s.section == row.section]
+        if not row.section and len({s.section for s in candidates}) > 1:
+            errors.append({"row": row.row, "error": "section is required because this statement number exists in multiple sections"})
+            continue
         best_statement, best_ratio = None, 0.0
         for statement in candidates:
             contract = contracts_by_id[statement.contract_id]
