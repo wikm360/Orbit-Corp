@@ -126,14 +126,28 @@ async def list_statements(
     type: str | None = None,
     is_final: bool | None = None,
     q: str | None = None,
+    section: str | None = None,
+    statement_no: str | None = None,
+    period: str | None = None,
+    amount: str | None = None,
+    contractor_approved: bool | None = None,
+    consultant_approved: bool | None = None,
+    employer_approved: bool | None = None,
+    project: str | None = None,
+    contract_no: str | None = None,
+    company: str | None = None,
+    statement_count: int | None = Query(None, ge=0),
+    statements_amount: str | None = None,
     order_by: str | None = None,
     order: str | None = None,
     limit: int = Query(50, ge=1, le=500),
     offset: int = Query(0, ge=0),
 ):
     return await service.list_statements(
-        db, contract_id=contract_id, type=type, is_final=is_final, q=q,
-        order_by=order_by, order=order, limit=limit, offset=offset,
+        db, contract_id=contract_id, type=type, is_final=is_final, q=q, section=section, statement_no=statement_no, period=period, amount=amount,
+        contractor_approved=contractor_approved, consultant_approved=consultant_approved,
+        employer_approved=employer_approved, project=project, contract_no=contract_no, company=company,
+        statement_count=statement_count, statements_amount=statements_amount, order_by=order_by, order=order, limit=limit, offset=offset,
     )
 
 
@@ -144,6 +158,18 @@ async def list_statements_grouped(
     type: str | None = None,
     is_final: bool | None = None,
     q: str | None = None,
+    section: str | None = None,
+    statement_no: str | None = None,
+    period: str | None = None,
+    amount: str | None = None,
+    contractor_approved: bool | None = None,
+    consultant_approved: bool | None = None,
+    employer_approved: bool | None = None,
+    project: str | None = None,
+    contract_no: str | None = None,
+    company: str | None = None,
+    statement_count: int | None = Query(None, ge=0),
+    statements_amount: str | None = None,
     order_by: str | None = None,
     order: str | None = None,
     limit: int = Query(25, ge=1, le=500),
@@ -152,8 +178,10 @@ async def list_statements_grouped(
     """Grouped view of the statements page: contract rows, nested matching statements,
     plus `summary` totals over the whole filtered set (not only the visible page)."""
     return await service.list_statements_grouped(
-        db, contract_id=contract_id, type=type, is_final=is_final, q=q,
-        order_by=order_by, order=order, limit=limit, offset=offset,
+        db, contract_id=contract_id, type=type, is_final=is_final, q=q, section=section, statement_no=statement_no, period=period, amount=amount,
+        contractor_approved=contractor_approved, consultant_approved=consultant_approved,
+        employer_approved=employer_approved, project=project, contract_no=contract_no, company=company,
+        statement_count=statement_count, statements_amount=statements_amount, order_by=order_by, order=order, limit=limit, offset=offset,
     )
 
 
@@ -165,8 +193,24 @@ async def export_statements(
     type: str | None = None,
     is_final: bool | None = None,
     q: str | None = None,
+    section: str | None = None,
+    statement_no: str | None = None,
+    period: str | None = None,
+    amount: str | None = None,
+    contractor_approved: bool | None = None,
+    consultant_approved: bool | None = None,
+    employer_approved: bool | None = None,
+    project: str | None = None,
+    contract_no: str | None = None,
+    company: str | None = None,
+    statement_count: int | None = Query(None, ge=0),
+    statements_amount: str | None = None,
 ):
-    filters = dict(contract_id=contract_id, type=type, is_final=is_final, q=q)
+    filters = dict(contract_id=contract_id, type=type, is_final=is_final, q=q,
+        section=section, statement_no=statement_no, period=period, amount=amount,
+        contractor_approved=contractor_approved, consultant_approved=consultant_approved,
+        employer_approved=employer_approved, project=project, contract_no=contract_no, company=company,
+        statement_count=statement_count, statements_amount=statements_amount)
     rows = await service.statements_export_rows(db, **filters)
     payload = await asyncio.to_thread(service.export_file, format, "صورت‌وضعیت‌ها", STATEMENT_COLUMNS, rows)
     return _file_response(payload, f"statements.{format}", "text/csv" if format == "csv" else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")

@@ -14,6 +14,7 @@ import type {
   Statement,
   StatementGroupPage,
   StatementInput,
+  StatementSection,
   StatementType,
 } from "../types";
 
@@ -34,8 +35,20 @@ export type OrderDirection = "asc" | "desc";
 export interface StatementFilters {
   contract_id?: string;
   type?: StatementType;
+  section?: StatementSection;
   is_final?: boolean;
   q?: string;
+  statement_no?: string;
+  period?: string;
+  amount?: string;
+  contractor_approved?: boolean;
+  consultant_approved?: boolean;
+  employer_approved?: boolean;
+  project?: string;
+  contract_no?: string;
+  company?: string;
+  statement_count?: number;
+  statements_amount?: string;
   order_by?: StatementOrderField;
   order?: OrderDirection;
   limit?: number;

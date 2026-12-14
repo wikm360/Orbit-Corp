@@ -14,7 +14,7 @@ import { ImportDialog } from "../components/ImportDialog";
 import { StatementFormDialog } from "../components/StatementFormDialog";
 import { ApprovalMarks, Button, EmptyState, ErrorState, FinalBadge, Pagination, SummaryCard } from "../components/ui";
 import { formatRial } from "../lib/format";
-import type { Contract, Statement, StatementGroup, StatementsSummary, StatementType } from "../types";
+import type { Contract, Statement, StatementGroup, StatementsSummary, StatementSection, StatementType } from "../types";
 
 const PAGE_SIZE = 25;
 
@@ -27,6 +27,13 @@ const ORDER_OPTIONS = [
 ] as const;
 
 type OrderKey = (typeof ORDER_OPTIONS)[number]["value"];
+type ColumnFilterKey = "project" | "contract_no" | "company" | "type" | "section" | "statement_no" | "period" | "amount" | "is_final" | "contractor_approved" | "consultant_approved" | "employer_approved" | "statement_count" | "statements_amount";
+const FILTER_LABELS: Record<ColumnFilterKey, string> = {
+  project: "نام پروژه", contract_no: "شماره قرارداد", company: "شرکت پیمانکار", type: "نوع",
+  section: "بخش", statement_no: "شماره", period: "دوره", amount: "مبلغ", is_final: "وضعیت",
+  contractor_approved: "تایید پیمانکار", consultant_approved: "تایید مشاور", employer_approved: "تایید کارفرما",
+  statement_count: "تعداد صورت‌وضعیت", statements_amount: "جمع مبالغ",
+};
 
 export function StatementsScreen() {
   const [groups, setGroups] = useState<StatementGroup[]>([]);
@@ -38,6 +45,8 @@ export function StatementsScreen() {
   const [type, setType] = useState<"" | StatementType>("");
   const [isFinal, setIsFinal] = useState<"" | "true" | "false">("");
   const [contractId, setContractId] = useState("");
+  const [columnFilters, setColumnFilters] = useState<Partial<Record<ColumnFilterKey, string>>>({});
+  const [activeFilter, setActiveFilter] = useState<ColumnFilterKey | null>(null);
   const [orderKey, setOrderKey] = useState<OrderKey>("newest");
   const [offset, setOffset] = useState(0);
   const [contracts, setContracts] = useState<Contract[]>([]);
@@ -54,9 +63,21 @@ export function StatementsScreen() {
     try {
       const page = await technicalOfficeApi.listStatementsGrouped({
         contract_id: contractId || undefined,
-        type: (type || undefined) as StatementType | undefined,
-        is_final: isFinal === "" ? undefined : isFinal === "true",
+        type: (columnFilters.type || type || undefined) as StatementType | undefined,
         q: q || undefined,
+        project: columnFilters.project || undefined,
+        contract_no: columnFilters.contract_no || undefined,
+        company: columnFilters.company || undefined,
+        statement_count: columnFilters.statement_count ? Number(columnFilters.statement_count) : undefined,
+        statements_amount: columnFilters.statements_amount || undefined,
+        section: columnFilters.section as StatementSection | undefined,
+        statement_no: columnFilters.statement_no || undefined,
+        period: columnFilters.period || undefined,
+        amount: columnFilters.amount || undefined,
+        is_final: columnFilters.is_final ? columnFilters.is_final === "true" : (isFinal === "" ? undefined : isFinal === "true"),
+        contractor_approved: columnFilters.contractor_approved ? columnFilters.contractor_approved === "true" : undefined,
+        consultant_approved: columnFilters.consultant_approved ? columnFilters.consultant_approved === "true" : undefined,
+        employer_approved: columnFilters.employer_approved ? columnFilters.employer_approved === "true" : undefined,
         order_by: currentOrder.order_by,
         order: currentOrder.order,
         limit: PAGE_SIZE,
@@ -70,7 +91,7 @@ export function StatementsScreen() {
     } finally {
       setLoading(false);
     }
-  }, [contractId, isFinal, offset, q, type, currentOrder.order, currentOrder.order_by]);
+  }, [columnFilters, contractId, isFinal, offset, q, type, currentOrder.order, currentOrder.order_by]);
 
   useEffect(() => runSoon(() => void load()), [load]);
 
@@ -114,9 +135,10 @@ export function StatementsScreen() {
   async function download(format: "csv" | "xlsx") {
     const params = new URLSearchParams({ format });
     if (q) params.set("q", q);
-    if (type) params.set("type", type);
+    if (columnFilters.type || type) params.set("type", columnFilters.type || type);
     if (isFinal) params.set("is_final", isFinal);
     if (contractId) params.set("contract_id", contractId);
+    Object.entries(columnFilters).forEach(([key, value]) => { if (value) params.set(key, value); });
     await downloadTechnicalOfficeFile(`/technical-office/statements/export?${params}`, `statements.${format}`);
   }
 
@@ -181,6 +203,19 @@ export function StatementsScreen() {
         <Button variant="soft" onClick={() => void download("csv")}>خروجی CSV</Button>
       </div>
 
+      {activeFilter && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-teal-200 bg-teal-50/60 p-3 text-xs">
+          <span className="font-medium text-slate-700">فیلتر ستون «{FILTER_LABELS[activeFilter]}»</span>
+          <ColumnFilterEditor
+            filterKey={activeFilter}
+            value={columnFilters[activeFilter] ?? (activeFilter === "type" ? type : activeFilter === "is_final" ? isFinal : "")}
+            onChange={(value) => { setColumnFilters((current) => ({ ...current, [activeFilter]: value })); setOffset(0); }}
+          />
+          <Button variant="soft" onClick={() => { setColumnFilters((current) => { const next = { ...current }; delete next[activeFilter]; return next; }); setOffset(0); }}>پاک‌کردن این فیلتر</Button>
+          <Button variant="soft" onClick={() => setActiveFilter(null)}>بستن</Button>
+        </div>
+      )}
+
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
         {loading ? (
           <p className="p-8 text-center text-sm text-slate-400">در حال بارگذاری…</p>
@@ -194,11 +229,11 @@ export function StatementsScreen() {
               <table className="w-full min-w-[960px] text-right text-xs">
                 <thead className="bg-slate-50 text-slate-500">
                   <tr>
-                    <th className="p-3">نام پروژه</th>
-                    <th className="p-3">شماره قرارداد</th>
-                    <th className="p-3">شرکت پیمانکار</th>
-                    <th className="p-3">تعداد صورت‌وضعیت</th>
-                    <th className="p-3">جمع مبالغ (فیلتر فعلی)</th>
+                    <FilterHeader label="نام پروژه" filterKey="project" active={!!columnFilters.project} onClick={() => setActiveFilter(activeFilter === "project" ? null : "project")} />
+                    <FilterHeader label="شماره قرارداد" filterKey="contract_no" active={!!columnFilters.contract_no} onClick={() => setActiveFilter(activeFilter === "contract_no" ? null : "contract_no")} />
+                    <FilterHeader label="شرکت پیمانکار" filterKey="company" active={!!columnFilters.company} onClick={() => setActiveFilter(activeFilter === "company" ? null : "company")} />
+                    <FilterHeader label="تعداد صورت‌وضعیت" filterKey="statement_count" active={!!columnFilters.statement_count} onClick={() => setActiveFilter(activeFilter === "statement_count" ? null : "statement_count")} />
+                    <FilterHeader label="جمع مبالغ" filterKey="statements_amount" active={!!columnFilters.statements_amount} onClick={() => setActiveFilter(activeFilter === "statements_amount" ? null : "statements_amount")} />
                     <th className="p-3">اقدامات</th>
                   </tr>
                 </thead>
@@ -254,13 +289,13 @@ export function StatementsScreen() {
                                 <table className="w-full text-right text-[11px]">
                                   <thead className="text-slate-400">
                                     <tr>
-                                      <th className="px-4 py-2 font-medium">نوع</th>
-                                      <th className="px-4 py-2 font-medium">بخش</th>
-                                      <th className="px-4 py-2 font-medium">شماره</th>
-                                      <th className="px-4 py-2 font-medium">دوره</th>
-                                      <th className="px-4 py-2 font-medium">مبلغ</th>
-                                      <th className="px-4 py-2 font-medium">وضعیت</th>
-                                      <th className="px-4 py-2 font-medium">گردش تایید</th>
+                                      <FilterHeader label="نوع" filterKey="type" active={!!type || !!columnFilters.type} onClick={() => setActiveFilter(activeFilter === "type" ? null : "type")} />
+                                      <FilterHeader label="بخش" filterKey="section" active={!!columnFilters.section} onClick={() => setActiveFilter(activeFilter === "section" ? null : "section")} />
+                                      <FilterHeader label="شماره" filterKey="statement_no" active={!!columnFilters.statement_no} onClick={() => setActiveFilter(activeFilter === "statement_no" ? null : "statement_no")} />
+                                      <FilterHeader label="دوره" filterKey="period" active={!!columnFilters.period} onClick={() => setActiveFilter(activeFilter === "period" ? null : "period")} />
+                                      <FilterHeader label="مبلغ" filterKey="amount" active={!!columnFilters.amount} onClick={() => setActiveFilter(activeFilter === "amount" ? null : "amount")} />
+                                      <FilterHeader label="وضعیت" filterKey="is_final" active={!!columnFilters.is_final || isFinal !== ""} onClick={() => setActiveFilter(activeFilter === "is_final" ? null : "is_final")} />
+                                      <th className="px-4 py-2 font-medium"><div className="flex gap-1"><FilterHeaderButton label="پیمانکار" active={!!columnFilters.contractor_approved} onClick={() => setActiveFilter(activeFilter === "contractor_approved" ? null : "contractor_approved")} /><FilterHeaderButton label="مشاور" active={!!columnFilters.consultant_approved} onClick={() => setActiveFilter(activeFilter === "consultant_approved" ? null : "consultant_approved")} /><FilterHeaderButton label="کارفرما" active={!!columnFilters.employer_approved} onClick={() => setActiveFilter(activeFilter === "employer_approved" ? null : "employer_approved")} /></div></th>
                                       <th className="px-4 py-2 font-medium">اقدامات</th>
                                     </tr>
                                   </thead>
@@ -341,4 +376,21 @@ export function StatementsScreen() {
       {importOpen && <ImportDialog kind="statements" onClose={() => setImportOpen(false)} onImported={() => void load()} />}
     </div>
   );
+}
+
+
+function FilterHeader({ label, active, onClick }: { label: string; filterKey: ColumnFilterKey; active: boolean; onClick: () => void }) {
+  return <th className="px-3 py-2 font-medium"><FilterHeaderButton label={label} active={active} onClick={onClick} /></th>;
+}
+
+function FilterHeaderButton({ label, active, onClick }: { label: string; active: boolean; onClick: () => void }) {
+  return <button type="button" title={`فیلتر ${label}`} onClick={(event) => { event.stopPropagation(); onClick(); }} className={`whitespace-nowrap rounded px-1 py-0.5 ${active ? "bg-teal-100 text-teal-800" : "hover:bg-slate-100"}`}>{label} <span aria-hidden="true">▾</span></button>;
+}
+
+function ColumnFilterEditor({ filterKey, value, onChange }: { filterKey: ColumnFilterKey; value: string; onChange: (value: string) => void }) {
+  const common = "h-9 min-w-48 rounded-lg border border-slate-200 bg-white px-2.5 text-xs outline-none focus:border-teal-400";
+  if (filterKey === "type") return <select className={common} value={value} onChange={(event) => onChange(event.target.value)}><option value="">همهٔ نوع‌ها</option><option value="وضعیت">وضعیت</option><option value="تعدیل">تعدیل</option><option value="مابه‌التفاوت">مابه‌التفاوت</option></select>;
+  if (filterKey === "section") return <select className={common} value={value} onChange={(event) => onChange(event.target.value)}><option value="">همهٔ بخش‌ها</option>{["پسماند", "AR2", "خرید(کالا)", "اجرا", "مهندسی", "مین روبی"].map((section) => <option key={section} value={section}>{section}</option>)}</select>;
+  if (["is_final", "contractor_approved", "consultant_approved", "employer_approved"].includes(filterKey)) return <select className={common} value={value} onChange={(event) => onChange(event.target.value)}><option value="">همه</option><option value="true">بله</option><option value="false">خیر</option></select>;
+  return <input className={common} type={filterKey === "statement_count" ? "number" : "text"} min={filterKey === "statement_count" ? 0 : undefined} value={value} onChange={(event) => onChange(event.target.value)} placeholder={filterKey === "period" ? "بخشی از تاریخ شمسی" : filterKey === "amount" || filterKey === "statements_amount" ? "بخشی از مبلغ" : `جست‌وجو در ${FILTER_LABELS[filterKey]}`} />;
 }
