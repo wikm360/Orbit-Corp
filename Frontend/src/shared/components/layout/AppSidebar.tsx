@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { Brain, ChartNoAxesCombined, ChevronDown, FileText, Folder, LayoutGrid, LogOut, MessageCircle, PanelLeft, Plus, Search, ShieldCheck, Users, X } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { BrandLogo } from "@/features/branding/BrandLogo";
 import { useBranding } from "@/features/branding/BrandingProvider";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -18,73 +20,49 @@ import { authApi } from "@/features/auth/api/authApi";
 import { useAuthStore } from "@/features/auth/hooks/useAuthStore";
 
 type IconName =
-  | "panel"
-  | "plus"
-  | "chat"
-  | "search"
-  | "document"
-  | "memory"
-  | "workspace"
-  | "folder"
-  | "chevron"
-  | "admin"
-  | "users"
-  | "chart"
-  | "logout"
-  | "close";
+  | "panel" | "plus" | "chat" | "search" | "document" | "memory" | "workspace"
+  | "folder" | "chevron" | "admin" | "users" | "chart" | "logout" | "close";
 
-const paths: Record<IconName, React.ReactNode> = {
-  panel: <><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></>,
-  plus: <path d="M12 5v14M5 12h14"/>,
-  chat: <path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z"/>,
-  search: <><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></>,
-  document: <><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h6"/></>,
-  memory: <><path d="M9.5 4.5A3.5 3.5 0 0 0 6 8v1a3 3 0 0 0-1 5.83V16a4 4 0 0 0 4 4h1V4.5h-.5ZM14.5 4.5A3.5 3.5 0 0 1 18 8v1a3 3 0 0 1 1 5.83V16a4 4 0 0 1-4 4h-1V4.5h.5Z"/><path d="M7 10h3M14 10h3M7 15h3M14 15h3"/></>,
-  workspace: <><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 9v12"/></>,
-  folder: <><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H10l2 2h6.5A2.5 2.5 0 0 1 21 9.5v7A2.5 2.5 0 0 1 18.5 19h-13A2.5 2.5 0 0 1 3 16.5z"/><path d="M3 10h18"/></>,
-  chevron: <path d="m6 9 6 6 6-6"/>,
-  users: <><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/></>,
-  chart: <><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></>,
-  admin: <><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></>,
-  logout: <><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/></>,
-  close: <path d="m18 6-12 12M6 6l12 12"/>,
+const icons: Record<IconName, LucideIcon> = {
+  panel: PanelLeft,
+  plus: Plus,
+  chat: MessageCircle,
+  search: Search,
+  document: FileText,
+  memory: Brain,
+  workspace: LayoutGrid,
+  folder: Folder,
+  chevron: ChevronDown,
+  admin: ShieldCheck,
+  users: Users,
+  chart: ChartNoAxesCombined,
+  logout: LogOut,
+  close: X,
 };
 
 function Icon({ name, className }: { name: IconName; className?: string }) {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={cn("h-5 w-5 shrink-0", className)}
-    >
-      {paths[name]}
-    </svg>
-  );
+  const IconComponent = icons[name];
+  return <IconComponent aria-hidden="true" className={cn("h-5 w-5 shrink-0", className)} strokeWidth={1.8} />;
 }
 
 const NAV_ITEMS = [
-  { href: "/chat", label: "دستیار", icon: "chat" as const },
-  { href: "/documents", label: "اسناد", icon: "document" as const },
-  { href: "/memories", label: "حافظه پروژه", icon: "memory" as const },
-  { href: "/workspace", label: "فضای کاری", icon: "workspace" as const, requiresWorkspaceAccess: true },
-  { href: "/volume-reports", label: "گزارش حجم عملیات", icon: "chart" as const, requiresVolumeModule: true },
-  { href: "/volume-reports/insights", label: "آزمایشگاه آنالیز داده", icon: "chart" as const, requiresVolumeModule: true },
-  { href: "/budget-dashboard", label: "داشبورد بودجه", icon: "chart" as const, requiresAccountingAccess: true },
-  { href: "/daily-payments", label: "پرداختی‌های روزانه", icon: "document" as const, requiresDailyPaymentsAccess: true, requiresDailyPayments: true },
-  { href: "/admin", label: "مدیریت", icon: "admin" as const, adminOnly: true },
-  { href: "/user-management", label: "مدیریت کاربران", icon: "users" as const, requiresUserManagement: true },
+  { href: "/chat", label: "دستیار", icon: "chat" as const, section: "chat" },
+  { href: "/documents", label: "اسناد", icon: "document" as const, section: "documents" },
+  { href: "/memories", label: "حافظه پروژه", icon: "memory" as const, section: "workspace" },
+  { href: "/workspace", label: "فضای کاری", icon: "workspace" as const, section: "workspace", requiresWorkspaceAccess: true },
+  { href: "/volume-reports", label: "گزارش حجم عملیات", icon: "chart" as const, section: "reports", requiresVolumeModule: true },
+  { href: "/volume-reports/insights", label: "آزمایشگاه آنالیز داده", icon: "chart" as const, section: "reports", requiresVolumeModule: true },
+  { href: "/budget-dashboard", label: "داشبورد بودجه", icon: "chart" as const, section: "finance", requiresAccountingAccess: true },
+  { href: "/daily-payments", label: "پرداختی‌های روزانه", icon: "document" as const, section: "finance", requiresDailyPaymentsAccess: true, requiresDailyPayments: true },
+  { href: "/admin", label: "مدیریت", icon: "admin" as const, section: "admin", adminOnly: true },
+  { href: "/user-management", label: "مدیریت کاربران", icon: "users" as const, section: "admin", requiresUserManagement: true },
 ];
 
 /** زیرمنوهای «دفتر فنی» — یک گروه جمع‌شونده با سه مسیر مستقل (فلگ دسترسی + فعال بودن ماژول). */
 const TECHNICAL_OFFICE_SUBMENU = [
-  { href: "/technical-office/contracts", label: "قراردادها" },
-  { href: "/technical-office/statements", label: "صورت‌وضعیت‌ها" },
-  { href: "/technical-office/incomes", label: "ثبت درآمد" },
+  { href: "/technical-office/contracts", label: "قراردادها", section: "technical" },
+  { href: "/technical-office/statements", label: "صورت‌وضعیت‌ها", section: "technical" },
+  { href: "/technical-office/incomes", label: "ثبت درآمد", section: "technical" },
 ];
 
 interface AppSidebarProps {
@@ -105,6 +83,13 @@ export function AppSidebar({
   onLogout,
 }: AppSidebarProps) {
   const pathname = usePathname();
+  const activeSection = pathname.startsWith("/technical-office") ? "technical" :
+    pathname.startsWith("/daily-payments") || pathname.startsWith("/budget-dashboard") ? "finance" :
+    pathname.startsWith("/volume-reports") ? "reports" :
+    pathname.startsWith("/documents") ? "documents" :
+    pathname.startsWith("/workspace") || pathname.startsWith("/memories") ? "workspace" :
+    pathname.startsWith("/admin") || pathname.startsWith("/user-management") ? "admin" :
+    pathname.startsWith("/profile") ? "settings" : "chat";
   const volumeModuleEnabled = useVolumeEnabled();
   const technicalOfficeEnabled = useTechnicalOfficeEnabled();
   const dailyPaymentsEnabled = useDailyPaymentsEnabled();
@@ -245,11 +230,31 @@ export function AppSidebar({
     <aside
       aria-label="نوار کناری اصلی"
       className={cn(
-        "orbit-sidebar fixed inset-y-0 right-0 z-50 flex w-[272px] flex-col border-l border-white/5 bg-ground p-3 transition-[transform,width] duration-200 ease-out md:relative md:z-20 md:translate-x-0",
+        "orbit-sidebar fixed inset-y-0 right-0 z-50 flex w-[360px] flex-row border-l border-white/10 transition-[transform,width] duration-200 ease-out md:relative md:z-20 md:translate-x-0",
+        isCollapsed && "orbit-sidebar--collapsed",
         isOpen ? "translate-x-0 shadow-2xl" : "translate-x-full",
-        isCollapsed && "md:w-[72px]"
+        isCollapsed && "md:w-[68px]"
       )}
     >
+      <nav className="orbit-icon-rail" aria-label="بخش‌های سامانه">
+        <Link href="/chat" aria-label={branding.app_title} onClick={onClose} className="orbit-icon-rail__brand"><BrandLogo className="h-9 w-9" /></Link>
+        <button type="button" onClick={onToggleCollapse} className="orbit-icon-button hidden md:inline-flex" aria-label={isCollapsed ? "باز کردن پنل کناری" : "جمع کردن پنل کناری"} title={isCollapsed ? "باز کردن پنل کناری" : "جمع کردن پنل کناری"}><Icon name="panel" className="h-4 w-4" /></button>
+        {[ 
+          { key: "chat", href: "/chat", label: "چت", icon: "chat" as const },
+          ...(technicalOfficeVisible ? [{ key: "technical", href: "/technical-office/contracts", label: "دفتر فنی", icon: "folder" as const }] : []),
+          ...((user?.daily_payments_access || user?.accounting_access) ? [{ key: "finance", href: user?.daily_payments_access && dailyPaymentsEnabled === true ? "/daily-payments" : "/budget-dashboard", label: "مالی", icon: "chart" as const }] : []),
+          ...(volumeModuleEnabled === true ? [{ key: "reports", href: "/volume-reports", label: "گزارشات", icon: "chart" as const }] : []),
+          { key: "documents", href: "/documents", label: "اسناد", icon: "document" as const },
+          { key: "workspace", href: user?.workspace_access ? "/workspace" : "/memories", label: "کارپوشه", icon: "workspace" as const },
+          ...((user?.role === "admin" || user?.role === "super_admin" || user?.user_management_access) ? [{ key: "admin", href: user?.role === "admin" || user?.role === "super_admin" ? "/admin" : "/user-management", label: "مدیریت", icon: "admin" as const }] : []),
+          { key: "settings", href: "/profile", label: "تنظیمات", icon: "users" as const },
+        ].map((item) => {
+          const isActive = activeSection === item.key;
+          return <Link key={item.key} href={item.href} onClick={onClose} aria-label={item.label} aria-current={isActive ? "page" : undefined} title={item.label} className={cn("orbit-icon-rail__item", isActive && "orbit-icon-rail__item--active")}><Icon name={item.icon} className="h-[19px] w-[19px]" /><span>{item.label}</span></Link>;
+        })}
+        <Link href="/profile" onClick={onClose} aria-label="پروفایل" title="پروفایل" className="orbit-icon-rail__profile"><span>{avatarLetter}</span></Link>
+      </nav>
+      <div className={cn("orbit-sidebar-panel", isCollapsed && "md:hidden")}>
       <div className="flex h-14 items-center gap-2 px-1">
         <Link
           href="/chat"
@@ -296,7 +301,7 @@ export function AppSidebar({
       </button>
 
       <nav aria-label="ناوبری اصلی" className="space-y-1">
-        {NAV_ITEMS.filter((item) => (!item.adminOnly || user?.role === "admin" || user?.role === "super_admin") && (!("requiresVolumeModule" in item) || volumeModuleEnabled === true) && (!("requiresWorkspaceAccess" in item) || user?.workspace_access === true) && (!("requiresUserManagement" in item) || user?.user_management_access === true) && (!("requiresAccountingAccess" in item) || user?.accounting_access === true) && (!("requiresDailyPaymentsAccess" in item) || user?.daily_payments_access === true) && (!("requiresDailyPayments" in item) || dailyPaymentsEnabled === true)).map((item) => {
+        {NAV_ITEMS.filter((item) => item.section === activeSection && (!item.adminOnly || user?.role === "admin" || user?.role === "super_admin") && (!("requiresVolumeModule" in item) || volumeModuleEnabled === true) && (!("requiresWorkspaceAccess" in item) || user?.workspace_access === true) && (!("requiresUserManagement" in item) || user?.user_management_access === true) && (!("requiresAccountingAccess" in item) || user?.accounting_access === true) && (!("requiresDailyPaymentsAccess" in item) || user?.daily_payments_access === true) && (!("requiresDailyPayments" in item) || dailyPaymentsEnabled === true)).map((item) => {
           const isActive =
             item.href === "/volume-reports"
               ? pathname.startsWith("/volume-reports") && !pathname.startsWith("/volume-reports/insights")
@@ -319,7 +324,7 @@ export function AppSidebar({
           );
         })}
 
-        {technicalOfficeVisible && (
+        {technicalOfficeVisible && activeSection === "technical" && (
           <div>
             <button
               type="button"
@@ -363,7 +368,7 @@ export function AppSidebar({
       <div className={cn("my-5 h-px bg-white/10", isCollapsed && "md:mx-1")} />
 
       <div className={cn("min-h-0 flex-1", isCollapsed && "md:hidden")}>
-        {pathname === "/chat" ? (
+        {activeSection === "chat" ? (
           <div className="flex h-full min-h-0 flex-col">
             <div className="flex items-center justify-between px-3 pb-2">
               <span className="text-xs font-medium text-slate-400">پروژه‌ها و گفتگوها</span>
@@ -476,6 +481,7 @@ export function AppSidebar({
             <Icon name="logout" className="h-4 w-4" />
           </button>
         </div>
+      </div>
       </div>
     </aside>
   );

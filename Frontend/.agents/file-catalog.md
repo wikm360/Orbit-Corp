@@ -2,7 +2,7 @@
 
 این فهرست برای پیدا کردن سریع فایل است و به‌صورت مکانیکی از src/ تهیه شده؛ توضیح مسئولیت هر دامنه در routes-and-features.md و معماری در architecture.md است. فایل‌های جدید یا حذف‌شده باید همراه با تغییر کد در مستندات و این فهرست منعکس شوند. مسیرهای route از روی page.tsxها تعریف می‌شوند؛ صفحه‌ها معمولاً Screen را از features فراخوانی می‌کنند.
 
-تعداد فایل‌های سورس فعلی: 213
+تعداد فایل‌های سورس فعلی: 214
 
 - src/app/(auth)/login/page.tsx
 - src/app/(main)/admin/page.tsx
@@ -197,6 +197,7 @@
 - src/shared/components/index.ts
 - src/shared/components/layout/AppSidebar.tsx
 - src/shared/components/layout/OrbitBackground.tsx
+- src/shared/components/layout/OrbitTopBar.tsx
 - src/shared/components/layout/UserSwitcherHeader.tsx
 - src/shared/components/ui/Badge.tsx
 - src/shared/components/ui/Button.tsx

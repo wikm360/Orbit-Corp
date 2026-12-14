@@ -1,19 +1,16 @@
 "use client";
 
-import { BrandLogo } from "@/features/branding/BrandLogo";
-import { useBranding } from "@/features/branding/BrandingProvider";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { useAuthStore } from "@/features/auth/hooks/useAuthStore";
 import { AppSidebar } from "@/shared/components/layout/AppSidebar";
-import { UserSwitcherHeader } from "@/shared/components/layout/UserSwitcherHeader";
+import { OrbitTopBar } from "@/shared/components/layout/OrbitTopBar";
 import { AUTH_REFRESHED_EVENT, AUTH_UNAUTHORIZED_EVENT } from "@/shared/lib/apiClient";
 import { TokenResponse } from "@/features/auth/types";
 
 export default function MainLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
-  const branding = useBranding();
   const pathname = usePathname();
   const { token, user, logout, hasHydrated } = useAuthStore();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -65,7 +62,7 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
     (pathname.startsWith("/daily-payments") && user?.daily_payments_access !== true)
   ) {
     return (
-      <div className="grid min-h-screen place-items-center bg-white text-sm text-gray-500">
+      <div className="grid min-h-screen place-items-center bg-[#0A1030] text-sm text-slate-300">
         در حال آماده‌سازی...
       </div>
     );
@@ -76,7 +73,7 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
   }
 
   return (
-    <div className="app-shell flex h-dvh min-h-0 overflow-hidden bg-[#f6f8fa]">
+    <div className="app-shell orbit-main-shell flex h-dvh min-h-0 overflow-hidden">
       {isSidebarOpen && (
         <button
           type="button"
@@ -95,35 +92,9 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
         onLogout={logout}
       />
 
-      <div className="app-shell-content flex min-w-0 flex-1 flex-col bg-[#f6f8fa]">
-        <header className="flex h-14 shrink-0 items-center justify-between border-b border-black/[0.06] px-3 md:hidden">
-          <button
-            type="button"
-            onClick={() => setIsSidebarOpen(true)}
-            className="rounded-xl p-2 text-gray-700 transition hover:bg-gray-100"
-            aria-label="باز کردن نوار کناری"
-          >
-            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5">
-              <path strokeLinecap="round" d="M4 7h16M4 12h16M4 17h16" />
-            </svg>
-          </button>
-          <div className="flex items-center gap-2">
-            <BrandLogo className="h-7 w-7" rounded="rounded-lg" />
-            <span className="text-sm font-semibold text-gray-900">{branding.short_name}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => router.push(`/chat?new=${Date.now()}`)}
-            className="rounded-xl p-2 text-gray-700 transition hover:bg-gray-100"
-            aria-label="گفتگوی جدید"
-          >
-            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5">
-              <path strokeLinecap="round" d="M12 5v14M5 12h14" />
-            </svg>
-          </button>
-        </header>
-        <UserSwitcherHeader />
-        <div className="app-shell-scroll min-h-0 flex-1 overflow-y-auto">{children}</div>
+      <div className="app-shell-content orbit-canvas flex min-w-0 flex-1 flex-col">
+        <OrbitTopBar onOpenSidebar={() => setIsSidebarOpen(true)} />
+        <div className="app-shell-scroll orbit-canvas-scroll min-h-0 flex-1 overflow-y-auto">{children}</div>
       </div>
     </div>
   );

@@ -171,10 +171,10 @@ export function UserSwitcherHeader() {
   return (
     <div
       className={cn(
-        "relative z-30 shrink-0 border-b transition-colors",
+        "orbit-user-switcher relative z-30 shrink-0 border-b transition-colors",
         isImpersonating
           ? "border-amber-400/80 bg-gradient-to-r from-amber-500/15 via-amber-400/20 to-orange-500/15 text-amber-950 backdrop-blur-sm"
-          : "border-slate-200/80 bg-white/95 text-slate-800 backdrop-blur-sm"
+          : "border-white/10 bg-white/[0.035] text-slate-200 backdrop-blur-sm"
       )}
     >
       <div className="mx-auto flex flex-wrap items-center justify-between gap-3 px-4 py-2 sm:px-6">
@@ -251,7 +251,7 @@ export function UserSwitcherHeader() {
                 "flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-medium transition shadow-sm",
                 isImpersonating
                   ? "border-amber-300 bg-white/90 text-amber-900 hover:bg-white hover:border-amber-400"
-                  : "border-slate-300 bg-white text-slate-700 hover:border-slate-400 hover:bg-slate-50"
+                  : "border-white/10 bg-white/[0.04] text-slate-200 hover:border-white/20 hover:bg-white/[0.08]"
               )}
               aria-expanded={isOpen}
               aria-haspopup="true"
@@ -274,7 +274,7 @@ export function UserSwitcherHeader() {
             {/* Dropdown Popover */}
             {isOpen && (
               <div
-                className="absolute left-0 mt-2 w-80 max-w-[90vw] sm:w-96 rounded-2xl border border-slate-200 bg-white p-3 shadow-xl ring-1 ring-black/5 z-50 text-right animate-in fade-in zoom-in-95 duration-100"
+                className="absolute left-0 mt-2 w-80 max-w-[90vw] sm:w-96 rounded-[9px] border border-white/10 bg-[#111B3A] p-3 shadow-2xl ring-1 ring-white/5 z-50 text-right animate-in fade-in zoom-in-95 duration-100"
               >
                 <div className="mb-2.5 flex items-center justify-between border-b border-slate-100 pb-2 px-1">
                   <div className="flex items-center gap-1.5">
