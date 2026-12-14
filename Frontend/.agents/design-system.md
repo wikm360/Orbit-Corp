@@ -2,7 +2,7 @@
 
 ## وضعیت مهاجرت
 
-M1 زیرساخت را آماده کرده است: Ant Design 6, AntdRegistry, OrbitThemeProvider, توکن‌ها، پس‌زمینه، theme نمودار و wrapperهای مشترک UI اضافه شده‌اند. در M2 پوستهٔ سه‌ناحیه‌ای راست‌چین، rail و panel زمینه‌ای، top bar و رنگ‌بندی آبی اضافه شد. در M3 صفحهٔ چت به‌عنوان تجربهٔ اصلی تیره شد: orb CSS واکنش‌پذیر و سازگار با reduced-motion، چهار کارت دستیار تخصصی، context chipهای پروژه/سال مالی، composer شیشه‌ای و کارت‌های پاسخ مستند. صفحه‌های دیگر هنوز مرحله‌ای در M4 و M5 مهاجرت می‌کنند.
+M1 زیرساخت را آماده کرده است: Ant Design 6, AntdRegistry, OrbitThemeProvider, توکن‌ها، پس‌زمینه، theme نمودار و wrapperهای مشترک UI اضافه شده‌اند. در M2 پوستهٔ سه‌ناحیه‌ای راست‌چین، rail و panel زمینه‌ای، top bar و رنگ‌بندی آبی اضافه شد. در M3 صفحهٔ چت به‌عنوان تجربهٔ اصلی تیره شد: orb CSS واکنش‌پذیر و سازگار با reduced-motion، چهار کارت دستیار تخصصی، context chipهای پروژه/سال مالی، composer شیشه‌ای و کارت‌های پاسخ مستند. در M4 صفحات داخل canvas با قواعد سازگاری تیره از سفید/خاکستری قدیمی به سطوح navy شیشه‌ای منتقل شدند؛ بودجه و دفتر فنی `StatTile` مشترک و کارت/حالت خالی گزارش احجام `PageCard` و `EmptyState` مشترک مصرف می‌کنند. قواعد legacy فقط داخل `.orbit-canvas` فعال‌اند تا صفحه ورود و خروجی‌های خارج پوسته مستقل بمانند.
 
 ## ویژگی‌های پایهٔ هدف و موجود
 
@@ -16,7 +16,7 @@ M1 زیرساخت را آماده کرده است: Ant Design 6, AntdRegistry, O
 ## توکن‌ها و کامپوننت‌های قابل استفاده
 
 - توکن‌های Tailwind: text-ground, bg-ground, text-brand-*, bg-teal-*, text-accent-* و opacity variants. مقادیر پایه در src/app/globals.css و mapping در tailwind.config.ts هستند.
-- UI shared: Button (primary/secondary/danger/ghost و سه اندازه)، Input، Select، MultiSelect، Modal، Badge، Spinner، Markdown و OrbitIcon در src/shared/components/ui/. آیکن‌ها از lucide-react هستند؛ OrbitIcon نام‌های معنایی این پروژه را نگاشت می‌کند.
+- UI shared: Button (primary/secondary/danger/ghost و سه اندازه)، Input، Select، MultiSelect، Modal، Badge، Spinner، Markdown و OrbitIcon در src/shared/components/ui/. آیکن‌ها از lucide-react هستند؛ OrbitIcon نام‌های معنایی این پروژه را نگاشت می‌کند. PageHeader، PageCard، StatTile، DataTable، EmptyState و Skeletons در src/shared/components/ primitives سطح صفحه‌اند.
 - Layout shared: AppSidebar, UserSwitcherHeader؛ branding مشترک: BrandLogo, BrandingProvider.
 - بعضی featureها components/ui.tsx محلی دارند؛ خصوصاً daily-payments و technical-office. این‌ها را بدون مقایسهٔ API/ظاهر با shared یکی نکن، چون ممکن است کنترل‌های دامنه‌ای خاص داشته باشند.
 

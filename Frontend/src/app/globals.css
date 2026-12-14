@@ -443,3 +443,27 @@
   .orbit-topbar__new-chat { width: 35px; height: 35px; justify-content: center; padding: 0; }
   .orbit-topbar__new-chat span { display: none; }
 }
+
+/* M4: dark-surface compatibility for legacy feature markup during page migration. */
+.orbit-canvas :is(.bg-white, .bg-gray-50, .bg-slate-50) { background-color: rgba(15, 27, 59, 0.84); }
+.orbit-canvas :is(.bg-gray-100, .bg-slate-100, .bg-slate-200) { background-color: rgba(180, 198, 232, 0.09); }
+.orbit-canvas :is(.border-gray-50, .border-gray-100, .border-slate-50, .border-slate-100, .border-slate-200, .border-slate-300) { border-color: rgba(224, 235, 255, 0.11); }
+.orbit-canvas :is(.text-gray-900, .text-slate-900, .text-slate-800, .text-slate-700) { color: #e6edfc; }
+.orbit-canvas :is(.text-gray-800, .text-slate-600, .text-gray-700) { color: #c1cde6; }
+.orbit-canvas :is(.text-gray-600, .text-slate-500, .text-gray-500) { color: #9cadcf; }
+.orbit-canvas :is(.text-slate-400, .text-gray-400) { color: #8799bd; }
+.orbit-canvas :is(.text-slate-300, .text-gray-300) { color: #7083aa; }
+.orbit-canvas :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) { border-color: rgba(224, 235, 255, 0.14); background-color: rgba(7, 15, 40, 0.62); color: #e8efff; }
+.orbit-canvas :is(input, select, textarea)::placeholder { color: #8394ba; }
+.orbit-canvas option { background: #101b3b; color: #e8efff; }
+.orbit-canvas table :is(th, td) { border-color: rgba(224, 235, 255, 0.09); }
+.orbit-canvas table thead :is(th, td) { background-color: rgba(255, 255, 255, 0.055); color: #c6d3ee; }
+.orbit-canvas :is(.hover\:bg-slate-50:hover, .hover\:bg-gray-50:hover) { background-color: rgba(255, 255, 255, 0.065); }
+.orbit-canvas .bg-red-50 { background-color: rgba(127, 29, 46, 0.24); }
+.orbit-canvas .bg-amber-50 { background-color: rgba(120, 84, 18, 0.2); }
+.orbit-canvas .bg-emerald-50 { background-color: rgba(16, 110, 75, 0.19); }
+.orbit-canvas .bg-teal-50 { background-color: rgba(14, 116, 113, 0.2); }
+
+@media (max-width: 767px) {
+  .orbit-canvas :is(.overflow-x-auto, .overflow-auto) { scrollbar-width: thin; }
+}

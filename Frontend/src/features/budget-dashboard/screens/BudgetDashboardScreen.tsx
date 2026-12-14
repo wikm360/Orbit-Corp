@@ -12,6 +12,8 @@ import { runSoon } from "../lib/defer";
 import { PieChart, GroupedBarChart } from "../components/DashboardCharts";
 import { FISCAL_MONTHS, formatChangePct, formatMilliard, formatRatio, formatSharePct } from "../lib/format";
 import type { BudgetDashboardResponse, FiscalYearOption } from "../types";
+import { PageHeader } from "@/shared/components/PageHeader";
+import { StatTile } from "@/shared/components/StatTile";
 
 function KpiCard({
   title,
@@ -27,22 +29,16 @@ function KpiCard({
   disabled?: boolean;
 }) {
   return (
-    <div className="rounded-xl border border-slate-100 bg-white px-4 py-3" title={hint}>
-      <p className="text-[11px] text-slate-500">{title}</p>
-      {disabled ? (
-        <p className="mt-1 text-lg font-semibold text-slate-300">—</p>
-      ) : (
-        <p className="mt-1 flex items-baseline gap-2 text-xl font-semibold text-slate-900">
-          {value}
-          <span className="text-[10px] font-normal text-slate-400">میلیارد ریال</span>
-        </p>
-      )}
-      {change && (
-        <p className={`mt-1 text-[11px] ${change.startsWith("−") || change.startsWith("-") ? "text-red-600" : "text-emerald-700"}`}>
-          تغییر نسبت به سال قبل: {change}
-        </p>
-      )}
-      {disabled && hint && <p className="mt-1 text-[11px] text-slate-400">{hint}</p>}
+    <div title={hint}>
+      <StatTile
+        label={title}
+        value={disabled ? <span className="text-slate-400">—</span> : <span className="text-xl">{value}</span>}
+        detail={<>
+          {!disabled && <span className="text-[10px] text-slate-400">میلیارد ریال</span>}
+          {change && <span className={`mt-1 block text-[11px] ${change.startsWith("−") || change.startsWith("-") ? "text-red-400" : "text-emerald-400"}`}>تغییر نسبت به سال قبل: {change}</span>}
+          {disabled && hint && <span className="mt-1 block text-[11px] text-slate-400">{hint}</span>}
+        </>}
+      />
     </div>
   );
 }
@@ -153,17 +149,16 @@ export function BudgetDashboardScreen() {
 
   return (
     <div className="mx-auto w-full max-w-[1400px] space-y-4 p-4 md:p-6" dir="rtl">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-bold text-slate-900">داشبورد مدیریت مقایسه بودجه — عملکرد در سال مالی {data ? toFaDigits(data.fiscal_year) : ""}-{data ? toFaDigits(data.fiscal_year + 1) : ""}</h1>
-          <p className="mt-1 text-xs text-slate-500">
+      <PageHeader
+          title={<>داشبورد مدیریت مقایسه بودجه — عملکرد در سال مالی {data ? toFaDigits(data.fiscal_year) : ""}-{data ? toFaDigits(data.fiscal_year + 1) : ""}</>}
+          description={<>
             دوره: <span className="font-medium text-slate-700">{data?.period_label ?? "—"}</span>
             <span className="mx-2 text-slate-300">|</span>
             مقایسه با: {data?.comparison_label ?? "—"}
             <span className="mx-2 text-slate-300">|</span>
             منبع: دیتابیس مالی راهکاران
-          </p>
-        </div>
+          </>}
+          actions={
         <div className="flex items-center gap-2">
           <select
             aria-label="سال مالی"
@@ -196,7 +191,8 @@ export function BudgetDashboardScreen() {
             })}
           </select>
         </div>
-      </header>
+          }
+      />
 
       {hasError && <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{hasError}</div>}
       {isLoading && <div className="animate-pulse rounded-xl border border-slate-100 bg-white p-16 text-center text-sm text-slate-400">در حال دریافت داده از دیتابیس مالی…</div>}

@@ -5,6 +5,8 @@ import type { ReactNode } from "react";
 import { Spinner } from "@/shared/components/ui/Spinner";
 import { friendlyErrorMessage } from "@/shared/lib/errorMessages";
 import { cn } from "@/shared/lib/utils";
+import { PageCard } from "@/shared/components/PageCard";
+import { EmptyState as SharedEmptyState } from "@/shared/components/EmptyState";
 
 import { STATUS_LABELS, STATUS_TONES } from "../lib/status";
 import type { ReportStatus } from "../types";
@@ -31,11 +33,7 @@ export function LoadingBlock({ label = "در حال دریافت..." }: { label?
 
 export function EmptyState({ title, hint, action }: { title: string; hint?: string; action?: ReactNode }) {
   return (
-    <div className="rounded-2xl border border-dashed border-slate-300 bg-white/60 px-6 py-10 text-center">
-      <p className="text-sm font-medium text-slate-700">{title}</p>
-      {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
-      {action && <div className="mt-4">{action}</div>}
-    </div>
+    <SharedEmptyState title={title} description={hint} action={action} />
   );
 }
 
@@ -50,15 +48,7 @@ export function ErrorBox({ error, onRetry, fallback = "خطایی رخ داد. �
 
 export function Card({ title, actions, children, className }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={cn("rounded-2xl border border-black/[0.06] bg-white p-4 shadow-sm", className)}>
-      {(title || actions) && (
-        <header className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          {title && <h2 className="text-sm font-semibold text-slate-800">{title}</h2>}
-          {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
-        </header>
-      )}
-      {children}
-    </section>
+    <PageCard title={title} actions={actions} className={cn("p-0", className)} bodyClassName="p-4" >{children}</PageCard>
   );
 }
 

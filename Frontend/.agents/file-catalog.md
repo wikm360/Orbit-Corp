@@ -2,7 +2,7 @@
 
 این فهرست برای پیدا کردن سریع فایل است و به‌صورت مکانیکی از src/ تهیه شده؛ توضیح مسئولیت هر دامنه در routes-and-features.md و معماری در architecture.md است. فایل‌های جدید یا حذف‌شده باید همراه با تغییر کد در مستندات و این فهرست منعکس شوند. مسیرهای route از روی page.tsxها تعریف می‌شوند؛ صفحه‌ها معمولاً Screen را از features فراخوانی می‌کنند.
 
-تعداد فایل‌های سورس فعلی: 214
+تعداد فایل‌های سورس فعلی: 215
 
 - src/app/(auth)/login/page.tsx
 - src/app/(main)/admin/page.tsx
@@ -69,6 +69,7 @@
 - src/features/chat/api/accountingApi.ts
 - src/features/chat/api/chatApi.ts
 - src/features/chat/components/AgentActivityBanner.tsx
+- src/features/chat/components/AssistantOrb.tsx
 - src/features/chat/components/ChatWindow.tsx
 - src/features/chat/components/ConversationSidebar.tsx
 - src/features/chat/components/MentionDropdown.tsx

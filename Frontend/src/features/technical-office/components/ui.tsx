@@ -6,26 +6,23 @@ import { ReactNode } from "react";
 import Link from "next/link";
 
 import { cn } from "@/shared/lib/utils";
+import { StatTile } from "@/shared/components/StatTile";
+import { EmptyState as SharedEmptyState } from "@/shared/components/EmptyState";
 
 import { CONTRACT_STATUS_LABEL, toFa, WORKFLOW_LABEL } from "../lib/format";
 
 export function SummaryCard({ title, value, hint, tone }: { title: string; value: string; hint?: string; tone?: "default" | "green" | "red" | "amber" }) {
   return (
-    <div className="rounded-xl border border-slate-100 bg-white px-4 py-3">
-      <p className="text-[11px] text-slate-500">{title}</p>
-      <p
-        className={cn(
-          "mt-1 text-lg font-semibold",
-          tone === "green" && "text-emerald-700",
-          tone === "red" && "text-red-600",
-          tone === "amber" && "text-amber-600",
-          (!tone || tone === "default") && "text-slate-900"
-        )}
-      >
-        {value}
-      </p>
-      {hint && <p className="mt-0.5 text-[10px] text-slate-400">{hint}</p>}
-    </div>
+    <StatTile
+      label={title}
+      value={<span className={cn(
+        tone === "green" && "text-emerald-400",
+        tone === "red" && "text-red-400",
+        tone === "amber" && "text-amber-300",
+        (!tone || tone === "default") && "text-slate-100"
+      )}>{value}</span>}
+      detail={hint && <span className="text-[10px]">{hint}</span>}
+    />
   );
 }
 
@@ -176,10 +173,7 @@ export function Pagination({ offset, limit, total, onPage }: { offset: number; l
 
 export function EmptyState({ message, action }: { message: string; action?: ReactNode }) {
   return (
-    <div className="grid place-items-center gap-2 px-4 py-14 text-center">
-      <p className="text-sm text-slate-400">{message}</p>
-      {action}
-    </div>
+    <SharedEmptyState title={message} action={action} />
   );
 }
 
