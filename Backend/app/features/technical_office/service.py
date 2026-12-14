@@ -3,8 +3,8 @@
 - Money math lives in `calculation.compute_income_amounts`; this service decides when a
   deduction amount is computed from its rate and when an explicit amount is a manual
   override that survives later gross/rate changes.
-- `cumulative_gross_before` is the running sum of previous FINAL rows of the same contract
-  and statement type; it is refreshed when a contributing income changes.
+- `cumulative_gross_before` is the sum of earlier statements of the same contract and type,
+  regardless of statement or income finality.
 - Fuzzy project matching for imports is text-only (`difflib`); it links an existing Orbit
   project when confident (≥0.90) and never creates one.
 """
@@ -514,6 +514,8 @@ async def create_statement(db: AsyncSession, contract_id: uuid.UUID, payload) ->
         data["period_from"] = await _derive_period_from(db, contract_id, payload.type) or contract.contract_date
     statement = ToStatement(contract_id=contract_id, **_stamp_approvals(data))
     db.add(statement)
+    await db.flush()
+    await _refresh_cumulative_snapshots(db, contract_id, statement.type)
     await db.commit()
     await db.refresh(statement)
     return _statement_row(statement, contract)
@@ -548,9 +550,9 @@ async def update_statement(db: AsyncSession, statement_id: uuid.UUID, payload) -
             changes[at] = None
     for key, value in changes.items():
         setattr(statement, key, value)
+    await db.flush()
+    await _refresh_cumulative_snapshots(db, statement.contract_id, previous_type)
     if statement.type != previous_type:
-        await db.flush()
-        await _refresh_cumulative_snapshots(db, statement.contract_id, previous_type)
         await _refresh_cumulative_snapshots(db, statement.contract_id, statement.type)
     await db.commit()
     await db.refresh(statement)
@@ -705,26 +707,57 @@ def _income_amounts(gross: Decimal, rates: dict, explicit: dict) -> dict:
     return amounts
 
 
-async def _refresh_cumulative_snapshots(db: AsyncSession, contract_id: uuid.UUID, statement_type: StatementType) -> None:
-    """Rebuild one (contract, type) sequence after FINAL status, gross, or membership changes."""
+async def _statement_cumulative_before(db: AsyncSession, statement: ToStatement) -> Decimal:
+    """Sum all earlier statement amounts in this contract and type, regardless of finality."""
     rows = (
         await db.execute(
-            select(ToIncomeRegistration)
-            .join(ToStatement, ToStatement.id == ToIncomeRegistration.statement_id)
-            .where(ToStatement.contract_id == contract_id, ToStatement.type == statement_type)
-            .order_by(
-                ToIncomeRegistration.created_at,
-                ToIncomeRegistration.letter_no.nulls_last(),
-                ToIncomeRegistration.id,
+            select(ToStatement).where(
+                ToStatement.contract_id == statement.contract_id,
+                ToStatement.type == statement.type,
+                ToStatement.id != statement.id,
             )
         )
     ).scalars().all()
-    cumulative = Decimal("0")
-    for income in rows:
-        if income.cumulative_gross_before != cumulative:
-            income.cumulative_gross_before = cumulative
-        if income.workflow_status == IncomeWorkflow.FINAL:
-            cumulative += income.gross_amount
+    current_from = _period_sort_key(statement.period_from)
+    current_to = _period_sort_key(statement.period_to)
+    prior_amounts = []
+    for candidate in rows:
+        candidate_to = _period_sort_key(candidate.period_to)
+        if current_from[0] == 0:
+            is_prior = candidate_to[0] == 0 and candidate_to[1] <= current_from[1]
+        else:
+            # Legacy rows without a valid from-date use their period end, then stable creation order.
+            is_prior = candidate_to < current_to or (
+                candidate_to == current_to
+                and (candidate.created_at, candidate.id) < (statement.created_at, statement.id)
+            )
+        if is_prior:
+            prior_amounts.append(candidate.amount)
+    return sum(prior_amounts, Decimal("0"))
+
+
+async def _refresh_cumulative_snapshots(db: AsyncSession, contract_id: uuid.UUID, statement_type: StatementType) -> None:
+    """Refresh income letter snapshots from earlier same-type statements, final or draft."""
+    statements = (
+        await db.execute(
+            select(ToStatement).where(
+                ToStatement.contract_id == contract_id,
+                ToStatement.type == statement_type,
+            )
+        )
+    ).scalars().all()
+    if not statements:
+        return
+    snapshots = {statement.id: await _statement_cumulative_before(db, statement) for statement in statements}
+    incomes = (
+        await db.execute(
+            select(ToIncomeRegistration).where(
+                ToIncomeRegistration.statement_id.in_(snapshots.keys())
+            )
+        )
+    ).scalars().all()
+    for income in incomes:
+        income.cumulative_gross_before = snapshots[income.statement_id]
 
 
 async def create_income(db: AsyncSession, statement_id: uuid.UUID, payload, user_id: uuid.UUID) -> dict:
@@ -735,15 +768,7 @@ async def create_income(db: AsyncSession, statement_id: uuid.UUID, payload, user
     rates = {rate_field: provided[rate_field] for rate_field, _ in _RATE_AMOUNT_PAIRS} | {"advance_amount": provided["advance_amount"]}
     explicit = {amount_field: provided.get(amount_field) for _, amount_field in _RATE_AMOUNT_PAIRS}
     amounts = _income_amounts(provided["gross_amount"], rates, explicit)
-    cumulative = await db.scalar(
-        select(func.coalesce(func.sum(ToIncomeRegistration.gross_amount), Decimal("0")))
-        .join(ToStatement, ToStatement.id == ToIncomeRegistration.statement_id)
-        .where(
-            ToStatement.contract_id == statement.contract_id,
-            ToStatement.type == statement.type,
-            ToIncomeRegistration.workflow_status == IncomeWorkflow.FINAL,
-        )
-    )
+    cumulative = await _statement_cumulative_before(db, statement)
     letter_no, letter_date = await _assign_letter_identity(
         db, statement, await db.get(ToContract, statement.contract_id), provided["letter_no"], provided["letter_date"]
     )
@@ -1157,6 +1182,11 @@ async def import_statements(db: AsyncSession, data: bytes, filename: str | None,
                     employer_approved_at=row.employer_approved_at,
                 )
             )
+        await db.flush()
+        for contract_id, statement_type in {
+            (contract.id, StatementType(row.type)) for row, contract, _created in new_rows
+        }:
+            await _refresh_cumulative_snapshots(db, contract_id, statement_type)
         await db.commit()
     return {
         "dry_run": dry_run,
@@ -1175,8 +1205,8 @@ async def import_incomes(db: AsyncSession, data: bytes, filename: str | None, *,
     Matching is by the statement identity «پروژه + نوع + شماره»: candidate statements with
     the same type/statement_no are ranked by project-name similarity against their contract;
     below the confident threshold the row errors instead of guessing. Rows never create
-    statements or contracts. `cumulative_gross_before` respects file order: a FINAL row sees
-    the finals committed before it plus the FINAL rows staged earlier in the same batch.
+    statements or contracts. `cumulative_gross_before` comes from earlier same-type statement
+    amounts and does not depend on income finality or import order.
     """
     parsed = parse_incomes_csv(data, filename)
     errors = list(parsed.errors)
@@ -1237,38 +1267,13 @@ async def import_incomes(db: AsyncSession, data: bytes, filename: str | None, *,
         seen_in_file.add(key)
         new_rows.append((row, best_statement))
     if not dry_run and new_rows:
-        group_keys = {(statement.contract_id, statement.type) for _, statement in new_rows}
-        contract_ids = {contract_id for contract_id, _statement_type in group_keys}
-        existing_totals = (
-            await db.execute(
-                select(
-                    ToStatement.contract_id,
-                    ToStatement.type,
-                    func.sum(ToIncomeRegistration.gross_amount),
-                )
-                .join(ToStatement, ToStatement.id == ToIncomeRegistration.statement_id)
-                .where(
-                    ToStatement.contract_id.in_(contract_ids),
-                    ToIncomeRegistration.workflow_status == IncomeWorkflow.FINAL,
-                )
-                .group_by(ToStatement.contract_id, ToStatement.type)
-            )
-        ).all()
-        final_totals: dict[tuple[uuid.UUID, StatementType], Decimal] = {
-            (contract_id, statement_type): total for contract_id, statement_type, total in existing_totals
-        }
-        for group_key in group_keys:
-            final_totals.setdefault(group_key, Decimal("0"))
         staged_seq: dict = {}
         contracts_by_id_import = {
             c.id: c
             for c in (await db.execute(select(ToContract).where(ToContract.id.in_({s.contract_id for _, s in new_rows})))).scalars()
         }
         for row, statement in new_rows:
-            group_key = (statement.contract_id, statement.type)
-            snapshot = final_totals[group_key]
-            if row.is_final:
-                final_totals[group_key] = snapshot + row.gross
+            snapshot = await _statement_cumulative_before(db, statement)
             letter_no, letter_date = await _assign_letter_identity(
                 db, statement, contracts_by_id_import[statement.contract_id], row.letter_no, row.letter_date, staged_seq
             )
