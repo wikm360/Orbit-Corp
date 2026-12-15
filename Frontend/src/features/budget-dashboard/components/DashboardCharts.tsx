@@ -1,6 +1,6 @@
 "use client";
 
-import { ORBIT_DARK_ECHARTS_THEME } from "@/shared/theme/echarts";
+import { useOceanEchartsTheme } from "@/shared/theme/useOceanEchartsTheme";
 
 
 /** ECharts wrappers (lazy-loaded, like volume-reports ResultsChart) for the dashboard pies and bars. */
@@ -15,6 +15,7 @@ export interface PieItem {
 export function PieChart({ items, height = 220 }: { items: PieItem[]; height?: number }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
+  const { mode, themeName, themeDefinition } = useOceanEchartsTheme();
 
   useEffect(() => {
     let disposed = false;
@@ -31,8 +32,8 @@ export function PieChart({ items, height = 220 }: { items: PieItem[]; height?: n
         core.use([charts.PieChart, components.TooltipComponent, components.LegendComponent, renderers.CanvasRenderer]);
         const host = hostRef.current;
         if (!host) return;
-        core.registerTheme("orbit-dark", ORBIT_DARK_ECHARTS_THEME);
-        chart = core.init(host, "orbit-dark", { renderer: "canvas" });
+        core.registerTheme(themeName, themeDefinition);
+        chart = core.init(host, themeName, { renderer: "canvas" });
         chart.setOption({
           tooltip: { trigger: "item", valueFormatter: (value: number) => `${Math.round(value / 1e9).toLocaleString("fa-IR")} میلیارد ریال` },
           legend: { bottom: 0, textStyle: { fontSize: 11 } },
@@ -58,9 +59,9 @@ export function PieChart({ items, height = 220 }: { items: PieItem[]; height?: n
       disposed = true;
       chart?.dispose();
     };
-  }, [items]);
+  }, [items, mode, themeName, themeDefinition]);
 
-  if (failed) return <div className="grid h-[220px] place-items-center text-xs text-slate-400">نمودار در دسترس نیست</div>;
+  if (failed) return <div className="grid h-[220px] place-items-center text-xs text-slate-400">نمودار در دسترس نیست</div>
   return <div ref={hostRef} style={{ height }} className="w-full" dir="rtl" />;
 }
 
@@ -80,6 +81,7 @@ export function GroupedBarChart({
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
+  const { mode, themeName, themeDefinition } = useOceanEchartsTheme();
 
   useEffect(() => {
     let disposed = false;
@@ -96,8 +98,8 @@ export function GroupedBarChart({
         core.use([charts.BarChart, components.GridComponent, components.TooltipComponent, components.LegendComponent, renderers.CanvasRenderer]);
         const host = hostRef.current;
         if (!host) return;
-        core.registerTheme("orbit-dark", ORBIT_DARK_ECHARTS_THEME);
-        chart = core.init(host, "orbit-dark", { renderer: "canvas" });
+        core.registerTheme(themeName, themeDefinition);
+        chart = core.init(host, themeName, { renderer: "canvas" });
         chart.setOption({
           tooltip: {
             trigger: "axis",
@@ -130,7 +132,7 @@ export function GroupedBarChart({
       disposed = true;
       chart?.dispose();
     };
-  }, [categories, series]);
+  }, [categories, series, mode, themeName, themeDefinition]);
 
   if (failed) return <div className="grid h-[320px] place-items-center text-xs text-slate-400">نمودار در دسترس نیست</div>;
   return <div ref={hostRef} style={{ height }} className="w-full" dir="rtl" />;

@@ -1,6 +1,6 @@
 "use client";
 
-import { ORBIT_DARK_ECHARTS_THEME } from "@/shared/theme/echarts";
+import { useOceanEchartsTheme } from "@/shared/theme/useOceanEchartsTheme";
 
 
 import Link from "next/link";
@@ -138,6 +138,7 @@ function CausesBoard({ company }: { company: InsightsCompany }) {
 
 function TrendsChart({ series, companyFilter }: { series: InsightsResponse["trends"]["series"]; companyFilter: string | null }) {
   const [host, setHost] = useState<HTMLDivElement | null>(null);
+  const { mode, themeName, themeDefinition } = useOceanEchartsTheme();
   const scoped = useMemo(() => series.filter((item) => !companyFilter || item.company === companyFilter), [series, companyFilter]);
   const periods = useMemo(() => [...new Set(scoped.flatMap((item) => item.points.map((point) => point.period_end)))].sort(), [scoped]);
   useEffect(() => {
@@ -153,8 +154,8 @@ function TrendsChart({ series, companyFilter }: { series: InsightsResponse["tren
         ]);
         if (disposed) return;
         core.use([charts.LineChart, components.GridComponent, components.TooltipComponent, components.LegendComponent, renderers.CanvasRenderer]);
-        core.registerTheme("orbit-dark", ORBIT_DARK_ECHARTS_THEME);
-        chart = core.init(element, "orbit-dark", { renderer: "canvas" });
+        core.registerTheme(themeName, themeDefinition);
+        chart = core.init(element, themeName, { renderer: "canvas" });
         chart.setOption({
           color: ["#4D8DFF", "#F2C230"],
           tooltip: { trigger: "axis" }, legend: { bottom: 0, textStyle: { fontFamily: "inherit" } },
@@ -174,7 +175,7 @@ function TrendsChart({ series, companyFilter }: { series: InsightsResponse["tren
       } catch { /* figures stay visible in the scorecard */ }
     })();
     return () => { disposed = true; observer.disconnect(); chart?.dispose(); };
-  }, [host, scoped, periods]);
+  }, [host, scoped, periods, mode, themeName, themeDefinition]);
 
   if (!scoped.length || !periods.length) return <p className="text-xs text-slate-400">برای روند، حداقل یک هفته‌ی پایدار لازم است.</p>;
   return <div role="img" aria-label="روند هفتگی SPI و CPI" className="h-64 w-full" ref={setHost} />;

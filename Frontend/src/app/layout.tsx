@@ -4,7 +4,7 @@ import { AntdRegistry } from "@ant-design/nextjs-registry";
 
 import { BrandingProvider } from "@/features/branding/BrandingProvider";
 import { OrbitBackground } from "@/shared/components/layout/OrbitBackground";
-import { OrbitThemeProvider } from "@/shared/theme/OrbitThemeProvider";
+import { AppThemeProviders } from "@/shared/theme/AppThemeProviders";
 import { brandingCss, getBranding } from "@/shared/lib/branding";
 import "./globals.css";
 
@@ -31,15 +31,16 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const branding = await getBranding();
   const css = brandingCss(branding.palette);
   return (
-    <html lang="fa" dir="rtl" className={vazirmatn.variable} data-brand={css ? "" : undefined}>
+    // next-themes flips the class before hydration; suppress React's mismatch warning.
+    <html lang="fa" dir="rtl" className={vazirmatn.variable} data-brand={css ? "" : undefined} suppressHydrationWarning>
       <head>{css && <style dangerouslySetInnerHTML={{ __html: css }} />}</head>
       <body className="orbit-body">
         <BrandingProvider branding={branding}>
           <AntdRegistry>
-            <OrbitThemeProvider branding={branding}>
+            <AppThemeProviders branding={branding}>
               <OrbitBackground />
               <div className="orbit-app-root">{children}</div>
-            </OrbitThemeProvider>
+            </AppThemeProviders>
           </AntdRegistry>
         </BrandingProvider>
       </body>

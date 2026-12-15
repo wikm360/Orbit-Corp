@@ -1,6 +1,6 @@
 "use client";
 
-import { ORBIT_DARK_ECHARTS_THEME } from "@/shared/theme/echarts";
+import { useOceanEchartsTheme } from "@/shared/theme/useOceanEchartsTheme";
 
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -18,6 +18,7 @@ export function ResultsChart({ rows, scope, catalog }: { rows: ResultRow[]; scop
   const activeUnit = unit && units.includes(unit) ? unit : units[0] ?? null;
   const element = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
+  const { mode, themeName, themeDefinition } = useOceanEchartsTheme();
 
   useEffect(() => {
     if (!activeUnit || !element.current) return;
@@ -32,8 +33,8 @@ export function ResultsChart({ rows, scope, catalog }: { rows: ResultRow[]; scop
         ]);
         if (disposed) return;
         core.use([charts.BarChart, components.GridComponent, components.TooltipComponent, components.LegendComponent, renderers.CanvasRenderer]);
-        core.registerTheme("orbit-dark", ORBIT_DARK_ECHARTS_THEME);
-        chart = core.init(host, "orbit-dark", { renderer: "canvas" });
+        core.registerTheme(themeName, themeDefinition);
+        chart = core.init(host, themeName, { renderer: "canvas" });
         chart.setOption(buildBarOption({ rows, unit: activeUnit, scope, catalog }), true);
         observer.observe(host);
       } catch {
@@ -41,7 +42,7 @@ export function ResultsChart({ rows, scope, catalog }: { rows: ResultRow[]; scop
       }
     })();
     return () => { disposed = true; observer.disconnect(); chart?.dispose(); };
-  }, [rows, scope, catalog, activeUnit]);
+  }, [rows, scope, catalog, activeUnit, mode, themeName, themeDefinition]);
 
   if (!units.length) return null;
   return (
