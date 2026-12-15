@@ -4,7 +4,7 @@
 
 - src/app/layout.tsx ریشهٔ App Router است. فونت محلی Vazirmatn را ثبت می‌کند، getBranding() را برای metadata و CSS پویا می‌خواند، lang=fa و dir=rtl می‌گذارد و BrandingProvider را دور کل برنامه قرار می‌دهد.
 - src/app/page.tsx کلاینتی است و بعد از hydrate شدن auth، کاربر را به /chat یا /login می‌فرستد.
-- گروه (auth) مسیر ورود را بدون پوستهٔ اصلی نگه می‌دارد. گروه (main) layout احراز هویت‌شده دارد: rail راست، پنل context، top bar، محتوای scroll شونده و کنترل دسترسی سمت کلاینت. shell در layout.tsx است؛ ناوبری و گفتگوها در AppSidebar، سربرگ در OrbitTopBar و انتخاب کاربر در UserSwitcherHeader قرار دارد.
+- گروه (auth) مسیر ورود را بدون پوستهٔ اصلی نگه می‌دارد. گروه (main) layout احراز هویت‌شده دارد: rail راست، پنل context، top bar در صفحه‌های غیرچت، محتوای scroll شونده و کنترل دسترسی سمت کلاینت. در `/chat` top bar مخفی است و کنترل ناوبری موبایل در خود صفحه قرار دارد. shell در layout.tsx است؛ ناوبری و گفتگوها در AppSidebar، سربرگ صفحه‌های دیگر در OrbitTopBar و انتخاب کاربر در UserSwitcherHeader قرار دارد.
 - /volume-reports/insights یک layout داخلی جدا (SuiteShell) دارد که زیرصفحه‌های آزمایشگاه را در بر می‌گیرد.
 - صفحه‌ها معمولاً Server Component پیش‌فرض Next هستند و صرفاً Screen را برمی‌گردانند؛ routeهایی که useParams، useSearchParams یا state دارند، مرز client را در صفحه یا Screen دارند. برای افزودن مرز کلاینت، فقط در صورت نیاز به state، event handler یا API مرورگر آن را به‌کار ببر.
 

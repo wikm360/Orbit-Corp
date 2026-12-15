@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Brain, ChartNoAxesCombined, ChevronDown, FileText, Folder, LayoutGrid, LogOut, MessageCircle, PanelLeft, Plus, Search, ShieldCheck, Users, X } from "lucide-react";
+import { Brain, ChartNoAxesCombined, ChevronDown, FileText, Folder, LayoutGrid, LogOut, MessageCircle, PanelLeft, Pencil, Plus, Search, ShieldCheck, Users, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { BrandLogo } from "@/features/branding/BrandLogo";
 import { useBranding } from "@/features/branding/BrandingProvider";
@@ -209,20 +209,14 @@ export function AppSidebar({
 
   function conversationButton(conversation: Conversation) {
     return (
-      <button
-        key={conversation.id}
-        type="button"
-        aria-label={conversation.title}
-        onClick={() => selectConversation(conversation.id)}
-        className={cn(
-          "mb-1 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-right text-[12px] text-slate-400 transition hover:bg-white/[0.06] hover:text-white",
-          conversation.id === activeConversationId && "bg-white/10 font-medium text-white"
-        )}
-      >
-        <Icon name={conversation.type === "project_group" ? "workspace" : "chat"} className="h-3.5 w-3.5 text-slate-500" />
-        <span className="min-w-0 flex-1 truncate">{conversation.title}</span>
-        {conversation.type === "project_group" && <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-teal-400" />}
-      </button>
+      <div key={conversation.id} className={cn("orbit-conversation-row", conversation.id === activeConversationId && "orbit-conversation-row--active")}>
+        <button type="button" aria-label={conversation.title} onClick={() => selectConversation(conversation.id)} className="orbit-conversation-row__open">
+          <Icon name={conversation.type === "project_group" ? "workspace" : "chat"} className="h-3.5 w-3.5 text-slate-500" />
+          <span className="min-w-0 flex-1 truncate">{conversation.title}</span>
+          {conversation.type === "project_group" && <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-teal-400" />}
+        </button>
+        {conversation.id === activeConversationId && <button type="button" aria-label="ویرایش عنوان گفتگو" title="ویرایش عنوان گفتگو" onClick={() => window.dispatchEvent(new Event("orbit:rename-conversation"))} className="orbit-conversation-row__edit"><Pencil className="h-3 w-3" /></button>}
+      </div>
     );
   }
 
@@ -239,6 +233,7 @@ export function AppSidebar({
       <nav className="orbit-icon-rail" aria-label="بخش‌های سامانه">
         <Link href="/chat" aria-label={branding.app_title} onClick={onClose} className="orbit-icon-rail__brand"><BrandLogo className="h-9 w-9" /></Link>
         <button type="button" onClick={onToggleCollapse} className="orbit-icon-button hidden md:inline-flex" aria-label={isCollapsed ? "باز کردن پنل کناری" : "جمع کردن پنل کناری"} title={isCollapsed ? "باز کردن پنل کناری" : "جمع کردن پنل کناری"}><Icon name="panel" className="h-4 w-4" /></button>
+        <button type="button" onClick={startNewConversation} className="orbit-rail-new-chat" aria-label="آغاز گفتگوی تازه" title="آغاز گفتگوی تازه"><Icon name="plus" className="h-4 w-4" /></button>
         {[ 
           { key: "chat", href: "/chat", label: "چت", icon: "chat" as const },
           ...(technicalOfficeVisible ? [{ key: "technical", href: "/technical-office/contracts", label: "دفتر فنی", icon: "folder" as const }] : []),
@@ -255,28 +250,7 @@ export function AppSidebar({
         <Link href="/profile" onClick={onClose} aria-label="پروفایل" title="پروفایل" className="orbit-icon-rail__profile"><span>{avatarLetter}</span></Link>
       </nav>
       <div className={cn("orbit-sidebar-panel", isCollapsed && "md:hidden")}>
-      <div className="flex h-14 items-center gap-2 px-1">
-        <Link
-          href="/chat"
-          onClick={onClose}
-          className={cn(
-            "flex min-w-0 flex-1 items-center gap-2 rounded-xl p-1.5 transition hover:bg-white/[0.05]",
-            isCollapsed && "md:hidden"
-          )}
-          aria-label={branding.app_title}
-        >
-          <BrandLogo className="h-9 w-9 shrink-0" />
-          <span className={cn("min-w-0", isCollapsed && "md:hidden")}><span className="block truncate text-sm font-bold text-white">{branding.short_name}</span><span className="mt-1 block text-[9px] tracking-[0.18em] text-slate-400" dir="ltr">{branding.product_label}</span></span>
-        </Link>
-        <button
-          type="button"
-          onClick={onToggleCollapse}
-          className="hidden rounded-xl p-2 text-slate-300 transition hover:bg-white/[0.06] hover:text-white md:block"
-          aria-label={isCollapsed ? "باز کردن نوار کناری" : "جمع کردن نوار کناری"}
-          title={isCollapsed ? "باز کردن نوار کناری" : "جمع کردن نوار کناری"}
-        >
-          <Icon name="panel" />
-        </button>
+      <div className="flex h-9 items-center justify-end px-1">
         <button
           type="button"
           onClick={onClose}
@@ -287,18 +261,21 @@ export function AppSidebar({
         </button>
       </div>
 
-      <button
-        type="button"
-        onClick={startNewConversation}
-        className={cn(
-          "mb-5 mt-6 flex h-11 w-full items-center justify-center gap-3 rounded-xl border border-teal-400/30 bg-teal-500/15 px-3 text-sm font-medium text-teal-100 transition hover:bg-teal-500/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-300",
-          isCollapsed && "md:justify-center md:px-0"
-        )}
-        title={isCollapsed ? "گفتگوی جدید" : undefined}
-      >
-        <Icon name="plus" />
-        <span className={cn(isCollapsed && "md:hidden")}>گفتگوی جدید</span>
-      </button>
+      <div className="mb-4 mt-4 flex gap-2">
+        <button
+          type="button"
+          onClick={startNewConversation}
+          className={cn(
+            "flex h-10 min-w-0 flex-1 items-center justify-center gap-2 rounded-lg border border-[#4d8dff]/35 bg-[#4d8dff]/15 px-3 text-xs font-medium text-blue-100 transition hover:bg-[#4d8dff]/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-300",
+            isCollapsed && "md:justify-center md:px-0"
+          )}
+          title={isCollapsed ? "گفتگوی جدید" : undefined}
+        >
+          <Icon name="plus" className="h-4 w-4" />
+          <span className={cn(isCollapsed && "md:hidden")}>گفتگوی جدید</span>
+        </button>
+        <button type="button" onClick={() => window.dispatchEvent(new Event("orbit:create-group"))} className="orbit-sidebar-icon-action" aria-label="گفتگوی گروهی جدید" title="گفتگوی گروهی جدید"><Users className="h-4 w-4" /></button>
+      </div>
 
       <nav aria-label="ناوبری اصلی" className="space-y-1">
         {NAV_ITEMS.filter((item) => item.section === activeSection && (!item.adminOnly || user?.role === "admin" || user?.role === "super_admin") && (!("requiresVolumeModule" in item) || volumeModuleEnabled === true) && (!("requiresWorkspaceAccess" in item) || user?.workspace_access === true) && (!("requiresUserManagement" in item) || user?.user_management_access === true) && (!("requiresAccountingAccess" in item) || user?.accounting_access === true) && (!("requiresDailyPaymentsAccess" in item) || user?.daily_payments_access === true) && (!("requiresDailyPayments" in item) || dailyPaymentsEnabled === true)).map((item) => {
@@ -371,12 +348,11 @@ export function AppSidebar({
         {activeSection === "chat" ? (
           <div className="flex h-full min-h-0 flex-col">
             <div className="flex items-center justify-between px-3 pb-2">
-              <span className="text-xs font-medium text-slate-400">پروژه‌ها و گفتگوها</span>
-              <span className="text-[10px] text-slate-500">{conversations.length.toLocaleString("fa-IR")}</span>
+              <span className="text-xs font-medium text-slate-400">گفتگوها</span>
             </div>
             <label className="mx-1 mb-3 flex items-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-2 text-slate-400">
               <Icon name="search" className="h-3.5 w-3.5" />
-              <input aria-label="جست‌وجوی گفتگوها" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="جست‌وجوی پروژه یا گفتگو" className="min-w-0 flex-1 bg-transparent text-[11px] text-slate-200 outline-none placeholder:text-slate-500" />
+              <input aria-label="جست‌وجوی گفتگوها" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="جست‌وجو" className="min-w-0 flex-1 bg-transparent text-[11px] text-slate-200 outline-none placeholder:text-slate-500" />
             </label>
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 pb-2">
               {isLoading && conversations.length === 0 && projects.length === 0 && (

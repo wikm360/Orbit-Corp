@@ -35,6 +35,12 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
   }, [logout]);
 
   useEffect(() => {
+    const openSidebar = () => setIsSidebarOpen(true);
+    window.addEventListener("orbit:open-sidebar", openSidebar);
+    return () => window.removeEventListener("orbit:open-sidebar", openSidebar);
+  }, []);
+
+  useEffect(() => {
     if (hasHydrated && token && pathname.startsWith("/admin") && user?.role !== "admin" && user?.role !== "super_admin") {
       router.replace("/chat");
     }
@@ -93,7 +99,7 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
       />
 
       <div className="app-shell-content orbit-canvas flex min-w-0 flex-1 flex-col">
-        <OrbitTopBar onOpenSidebar={() => setIsSidebarOpen(true)} />
+        {pathname !== "/chat" && <OrbitTopBar onOpenSidebar={() => setIsSidebarOpen(true)} />}
         <div className="app-shell-scroll orbit-canvas-scroll min-h-0 flex-1 overflow-y-auto">{children}</div>
       </div>
     </div>

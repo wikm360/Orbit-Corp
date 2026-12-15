@@ -1,6 +1,6 @@
-import { KeyboardEvent, useEffect, useRef, useState } from "react";
+import { KeyboardEvent, useCallback, useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
-import { OrbitIcon, OrbitIconName } from "@/shared/components/ui/OrbitIcon";
 import { Document } from "@/features/documents/types";
 import { useBatchUpload, type BatchUploadHandler } from "@/features/documents/hooks/useBatchUpload";
 import { BatchUploadSummary } from "@/features/documents/components/BatchUploadSummary";
@@ -36,17 +36,99 @@ interface ChatWindowProps {
   onStop?: () => void;
   userName?: string;
   activeProjectName?: string;
+  projectOptions?: { value: string; label: string }[];
+  selectedProjectId?: string;
+  onProjectChange?: (projectId: string) => void;
 }
 
 const MAX_TEXTAREA_HEIGHT_PX = 200;
 const AI_TRIGGER_TOKEN = process.env.NEXT_PUBLIC_AI_TRIGGER_TOKEN ?? "@bot";
 
-const SUGGESTIONS: { title: string; text: string; description: string; icon: OrbitIconName; color: string }[] = [
-  { title: "دستیار مالی", text: "گزارش مالی پروژه را بر اساس اطلاعات و اسناد در دسترس بررسی کن و نکات مهم را با ذکر منبع توضیح بده.", description: "بررسی پرداخت‌ها، درآمدها و وضعیت بودجه", icon: "chart", color: "text-[#4d8dff]" },
-  { title: "دستیار دفتر فنی", text: "تعهدات، مهلت‌ها و مسئولیت‌های قراردادهای پروژه را استخراج کن و موارد نیازمند پیگیری را بگو.", description: "قراردادها و صورت‌وضعیت‌های پروژه", icon: "briefcase", color: "text-[#53c9c4]" },
-  { title: "دستیار گزارشات", text: "گزارش احجام و روند پیشرفت پروژه را بررسی کن و تغییرات مهم را به‌صورت مستند توضیح بده.", description: "تحلیل احجام، پیشرفت و روندها", icon: "fileChart", color: "text-[#f2c230]" },
-  { title: "دستیار اسناد", text: "بر اساس اسناد در دسترس، به پرسش من پاسخ بده و برای هر نکته منبع را ذکر کن: ", description: "جست‌وجو و پاسخ مستند در دانش سازمان", icon: "document", color: "text-[#9d8aff]" },
-];
+function ProjectPicker({
+  value,
+  options,
+  placeholder,
+  onChange,
+  disabled = false,
+  ariaLabel = "اتصال اختیاری به پروژه",
+}: {
+  value: string;
+  options: { value: string; label: string }[];
+  placeholder: string;
+  onChange: (value: string) => void;
+  disabled?: boolean;
+  ariaLabel?: string;
+}) {
+  const id = useId();
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const popupRef = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const [position, setPosition] = useState({ top: 0, left: 0, width: 220 });
+  const selected = options.find((option) => option.value === value);
+
+  const placePopup = useCallback(() => {
+    const rect = buttonRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const width = Math.min(Math.max(rect.width, 220), window.innerWidth - 24);
+    const height = Math.min(256, Math.max(96, options.length * 40 + 12), window.innerHeight - 24);
+    const below = window.innerHeight - rect.bottom - 12;
+    const top = below >= Math.min(height, 160) || rect.top < height ? rect.bottom + 6 : rect.top - height - 6;
+    const left = Math.max(12, Math.min(rect.right - width, window.innerWidth - width - 12));
+    setPosition({ top: Math.max(12, Math.min(top, window.innerHeight - height - 12)), left, width });
+  }, [options.length]);
+
+  useEffect(() => {
+    if (!open) return;
+    placePopup();
+    const onOutside = (event: PointerEvent) => {
+      if (!buttonRef.current?.contains(event.target as Node) && !popupRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onEscape = (event: globalThis.KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
+    const updatePosition = () => placePopup();
+    document.addEventListener("pointerdown", onOutside);
+    document.addEventListener("keydown", onEscape);
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+    return () => {
+      document.removeEventListener("pointerdown", onOutside);
+      document.removeEventListener("keydown", onEscape);
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+    };
+  }, [open, placePopup]);
+
+  return <>
+    <button
+      ref={buttonRef}
+      type="button"
+      role="combobox"
+      aria-label={ariaLabel}
+      aria-expanded={open}
+      aria-controls={id}
+      aria-haspopup="listbox"
+      disabled={disabled || options.length === 0}
+      onClick={() => setOpen((current) => !current)}
+      onKeyDown={(event) => { if (event.key === "ArrowDown" || event.key === "Enter") { event.preventDefault(); setOpen(true); } }}
+      className="chat-project-picker__trigger"
+    >
+      <span className="truncate">{(value ? selected?.label : null) || placeholder}</span>
+      <span aria-hidden="true" className={`chat-project-picker__chevron ${open ? "chat-project-picker__chevron--open" : ""}`} />
+    </button>
+    {open && typeof document !== "undefined" && createPortal(
+      <div ref={popupRef} id={id} role="listbox" aria-label={ariaLabel} className="chat-project-dropdown" style={position}>
+        {options.map((option) => <button
+          key={option.value || "none"}
+          type="button"
+          role="option"
+          aria-selected={value === option.value}
+          onClick={() => { onChange(option.value); setOpen(false); }}
+          className="chat-project-dropdown__option"
+        >{option.label}</button>)}
+      </div>,
+      document.body,
+    )}
+  </>;
+}
 
 export function ChatWindow({
   messages,
@@ -66,6 +148,9 @@ export function ChatWindow({
   conversationDocuments = [],
   onStop,
   activeProjectName,
+  projectOptions = [],
+  selectedProjectId = "",
+  onProjectChange,
 }: ChatWindowProps) {
   const [draft, setDraft] = useState("");
   const { report, isUploading: uploading, run: uploadFiles } = useBatchUpload(onUpload ?? (async () => { throw new Error("آپلود در دسترس نیست."); }));
@@ -240,22 +325,18 @@ export function ChatWindow({
           ) : messages.length === 0 ? (
             <div className="m-auto w-full max-w-[760px] py-5 sm:py-8">
               {!group && <AssistantOrb />}
-              <div className="mb-5 text-center">
-                <h2 className="text-balance text-[25px] font-bold leading-[1.8] tracking-tight text-slate-100 sm:text-[31px]">{group ? "یک تیم، یک گفتگوی مشترک." : <><span className="sr-only">دانش سازمان</span>سلام، من دستیار هوشمند سازمان هستم</>}</h2>
-                <p className="mx-auto mt-2 max-w-xl text-[13px] leading-7 text-slate-400">
-                {group ? `با اعضای پروژه گفتگو کنید. برای کمک گرفتن از دستیار، ${AI_TRIGGER_TOKEN} را در پیام بنویسید.` : "بپرسید، اسناد را بررسی کنید و به تصمیم‌های روشن‌تر برسید. دستیار شما پاسخ را از میان منابع در دسترس پیدا می‌کند."}
-                </p>
-              </div>
-              {!group && <>
-                <div className="mb-3 mt-6 text-center"><p className="text-[13px] font-semibold text-slate-200">دستیارهای تخصصی</p></div>
-                <div className="grid gap-2.5 sm:grid-cols-2">
-                  {SUGGESTIONS.map((suggestion) => <button key={suggestion.title} type="button" disabled={composerBusy} onClick={() => { setDraft(suggestion.text); textareaRef.current?.focus(); }} className="suggestion-card group flex items-start gap-3 rounded-[9px] border border-white/10 bg-white/[0.045] p-3.5 text-right transition duration-200 hover:-translate-y-0.5 hover:border-[#4d8dff]/50 hover:bg-white/[0.075] hover:shadow-[0_8px_24px_-12px_rgba(77,141,255,.55)] disabled:opacity-50">
-                    <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-white/10 bg-[#0c1838] ${suggestion.color}`}><OrbitIcon name={suggestion.icon} className="h-[18px] w-[18px]" /></span>
-                    <span className="min-w-0 flex-1"><span className="block text-[13px] font-semibold text-slate-100">{suggestion.title}</span><span className="mt-1 block text-[11px] leading-5 text-slate-400">{suggestion.description}</span></span>
-                    <OrbitIcon name="arrow" className="mt-1 h-3.5 w-3.5 text-slate-500 transition group-hover:text-[#4d8dff]" />
-                  </button>)}
-                </div>
-              </>}
+              {!group && onProjectChange && <div className="chat-project-picker">
+                <ProjectPicker
+                  ariaLabel="محدودهٔ دانش"
+                  value={selectedProjectId}
+                  onChange={onProjectChange}
+                  options={projectOptions}
+                  placeholder={activeProjectName || "اتصال به پروژه"}
+                  disabled={composerBusy || isLoadingConversation}
+                />
+              </div>}
+              {!group && <button type="button" className="chat-accessibility-action" aria-label="خلاصهٔ یک سند" onClick={() => { setDraft("خلاصهٔ یک سند را آماده کن."); textareaRef.current?.focus(); }}>خلاصهٔ یک سند</button>}
+              {group && <span className="sr-only">برای کمک دستیار، {AI_TRIGGER_TOKEN} را در پیام بنویسید.</span>}
             </div>
           ) : (
             messages.map((message) => {
@@ -298,11 +379,6 @@ export function ChatWindow({
         }}
         className="relative shrink-0 px-3 pb-3 pt-3 sm:px-8 sm:pb-5"
       >
-        <div className="mx-auto mb-2 flex w-full max-w-[820px] flex-wrap items-center gap-2 px-1 text-[10px] text-slate-400">
-          {activeProjectName && <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1">پروژه: <span className="text-slate-200">{activeProjectName}</span></span>}
-          <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1">سال مالی: <span className="text-slate-200">۱۴۰۳</span></span>
-          <span className="mr-auto rounded-full border border-[#2bb8b4]/20 bg-[#2bb8b4]/[0.06] px-2.5 py-1 text-[#72d5d0]">جست‌وجو در اسناد</span>
-        </div>
         {mentionQuery !== null && mentionItems.length > 0 && (
           <MentionDropdown
             items={mentionItems}
@@ -338,7 +414,10 @@ export function ChatWindow({
         {report && <div className="mx-auto mb-2 max-h-48 max-w-3xl overflow-y-auto"><BatchUploadSummary report={report} documents={conversationDocuments} isUploading={uploading} /></div>}
         <div className="mx-auto flex w-full max-w-[820px] items-end gap-2 rounded-[10px] border border-white/10 bg-[#111d3d]/90 p-3 shadow-[0_12px_34px_-16px_rgba(0,0,0,.8)] transition focus-within:border-[#4d8dff]/60 focus-within:ring-2 focus-within:ring-[#4d8dff]/15">
           <div ref={attachmentPickerRef} className="relative shrink-0">
-          {uploadMenuOpen && !composerBusy && <div className="absolute bottom-full right-0 z-20 mb-2 w-40 rounded-lg border border-white/10 bg-[#111d3d] p-1 text-slate-100 shadow-lg">
+          {uploadMenuOpen && !composerBusy && <div className="absolute bottom-full right-0 z-20 mb-2 w-[250px] max-w-[80vw] rounded-lg border border-white/10 bg-[#111d3d] p-1 text-slate-100 shadow-lg">
+            {messages.length > 0 && !group && onProjectChange && <div className="border-b border-white/10 p-1.5">
+              <ProjectPicker ariaLabel="اتصال اختیاری به پروژه" value={selectedProjectId} onChange={onProjectChange} options={projectOptions} placeholder={activeProjectName || "اتصال به پروژه"} />
+            </div>}
             <button type="button" className="w-full rounded-md p-2 text-right text-xs hover:bg-white/10" onClick={() => { setUploadMenuOpen(false); fileRef.current?.click(); }}>انتخاب فایل‌ها</button>
             <button type="button" className="w-full rounded-md p-2 text-right text-xs hover:bg-white/10" onClick={() => { setUploadMenuOpen(false); folderRef.current?.click(); }}>انتخاب پوشه</button>
           </div>}
@@ -413,9 +492,7 @@ export function ChatWindow({
             )}
           </button>
         </div>
-        <p className="mx-auto mt-2 max-w-3xl text-center text-[10px] leading-5 text-slate-500">
-          {isDocumentProcessing ? "فایل در حال پردازش است؛ پس از آماده‌شدن می‌توانید پیام را ارسال کنید." : isDocumentStatusLoading ? "در حال دریافت وضعیت پیوست‌های گفتگو…" : "دستیار ممکن است اشتباه کند؛ اطلاعات مهم را راستی‌آزمایی کنید."}
-        </p>
+        {(isDocumentProcessing || isDocumentStatusLoading) && <p role="status" className="mx-auto mt-2 max-w-3xl text-center text-[10px] leading-5 text-slate-400">{isDocumentProcessing ? "فایل در حال پردازش است" : "در حال دریافت وضعیت فایل"}</p>}
       </form>
     </div>
   );
