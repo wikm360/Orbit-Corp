@@ -35,7 +35,7 @@ export function AgentActivityBanner({
         ]
       : [];
 
-  const [isExpanded, setIsExpanded] = useState(defaultExpanded ?? !isCompleted);
+  const [isExpanded, setIsExpanded] = useState(defaultExpanded ?? false);
 
   if (allSteps.length === 0) return null;
 
