@@ -4,7 +4,7 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { Fragment, useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 
 import { downloadTechnicalOfficeFile, technicalOfficeApi } from "../api/technicalOfficeApi";
 import { runSoon } from "../lib/defer";
@@ -23,7 +23,15 @@ import {
   WorkflowBadge,
 } from "../components/ui";
 import { formatJalaliDate, formatRial } from "../lib/format";
-import type { ContractDetail, Income, IncomeSummary, Statement } from "../types";
+import type { ContractDetail, Income, IncomeSummary, Statement, StatementSection, StatementType } from "../types";
+
+type StatementColumnFilter = "type" | "section" | "statement_no" | "period" | "amount" | "is_final" | "contractor_approved" | "consultant_approved" | "employer_approved";
+
+const STATEMENT_FILTER_LABELS: Record<StatementColumnFilter, string> = {
+  type: "نوع", section: "بخش", statement_no: "شماره", period: "دوره", amount: "مبلغ",
+  is_final: "وضعیت", contractor_approved: "تأیید پیمانکار", consultant_approved: "تأیید مشاور", employer_approved: "تأیید کارفرما",
+};
+const STATEMENT_SECTIONS: StatementSection[] = ["پسماند", "AR2", "خرید(کالا)", "اجرا", "مهندسی", "مین روبی"];
 
 export function ContractDetailScreen() {
   const params = useParams<{ id: string }>();
@@ -38,6 +46,25 @@ export function ContractDetailScreen() {
   const [statementForm, setStatementForm] = useState<{ statement?: Statement | null } | null>(null);
   const [incomeForm, setIncomeForm] = useState<{ statement: Statement; income?: Income | null } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<{ kind: "statement" | "income"; id: string; label: string } | null>(null);
+  const [columnFilters, setColumnFilters] = useState<Partial<Record<StatementColumnFilter, string>>>({});
+  const [activeFilter, setActiveFilter] = useState<StatementColumnFilter | null>(null);
+
+  const filteredStatements = useMemo(() => statements.filter((statement) => {
+    const textMatches = (key: "statement_no" | "period" | "amount", candidate: string) => {
+      const filter = columnFilters[key]?.trim();
+      return !filter || candidate.toLocaleLowerCase().includes(filter.toLocaleLowerCase());
+    };
+    if (columnFilters.type && statement.type !== columnFilters.type) return false;
+    if (columnFilters.section && statement.section !== columnFilters.section) return false;
+    if (!textMatches("statement_no", statement.statement_no)) return false;
+    if (!textMatches("period", `${statement.period_from ?? ""} ${statement.period_to ?? ""}`)) return false;
+    if (!textMatches("amount", String(statement.amount))) return false;
+    if (columnFilters.is_final && String(statement.is_final) !== columnFilters.is_final) return false;
+    if (columnFilters.contractor_approved && String(statement.contractor_approved) !== columnFilters.contractor_approved) return false;
+    if (columnFilters.consultant_approved && String(statement.consultant_approved) !== columnFilters.consultant_approved) return false;
+    if (columnFilters.employer_approved && String(statement.employer_approved) !== columnFilters.employer_approved) return false;
+    return true;
+  }), [columnFilters, statements]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -146,22 +173,37 @@ export function ContractDetailScreen() {
         {statements.length === 0 ? (
           <EmptyState message="برای این قرارداد هنوز صورت‌وضعیتی ثبت نشده است." action={<Button onClick={() => setStatementForm({ statement: null })}>ایجاد صورت‌وضعیت</Button>} />
         ) : (
+          <>
+          {activeFilter && (
+            <div className="flex flex-wrap items-center gap-2 border-b border-teal-200 bg-teal-50/60 p-3 text-xs">
+              <span className="font-medium text-slate-700">فیلتر ستون «{STATEMENT_FILTER_LABELS[activeFilter]}»</span>
+              <StatementColumnFilterEditor
+                filterKey={activeFilter}
+                value={columnFilters[activeFilter] ?? ""}
+                onChange={(value) => setColumnFilters((current) => ({ ...current, [activeFilter]: value }))}
+              />
+              <button type="button" className="rounded px-2 py-1 text-slate-600 hover:bg-white" onClick={() => setColumnFilters((current) => { const next = { ...current }; delete next[activeFilter]; return next; })}>پاک‌کردن این فیلتر</button>
+              <button type="button" className="rounded px-2 py-1 text-slate-600 hover:bg-white" onClick={() => setActiveFilter(null)}>بستن</button>
+            </div>
+          )}
           <div className="overflow-x-auto">
             <table className="w-full min-w-[880px] text-right text-xs">
               <thead className="bg-slate-50 text-slate-500">
                 <tr>
-                  <th className="p-3">نوع</th>
-                  <th className="p-3">بخش</th>
-                  <th className="p-3">شماره</th>
-                  <th className="p-3">دوره</th>
-                  <th className="p-3">مبلغ</th>
-                  <th className="p-3">وضعیت</th>
-                  <th className="p-3">گردش تایید</th>
+                  <StatementFilterHeader label="نوع" active={!!columnFilters.type} onClick={() => setActiveFilter(activeFilter === "type" ? null : "type")} />
+                  <StatementFilterHeader label="بخش" active={!!columnFilters.section} onClick={() => setActiveFilter(activeFilter === "section" ? null : "section")} />
+                  <StatementFilterHeader label="شماره" active={!!columnFilters.statement_no} onClick={() => setActiveFilter(activeFilter === "statement_no" ? null : "statement_no")} />
+                  <StatementFilterHeader label="دوره" active={!!columnFilters.period} onClick={() => setActiveFilter(activeFilter === "period" ? null : "period")} />
+                  <StatementFilterHeader label="مبلغ" active={!!columnFilters.amount} onClick={() => setActiveFilter(activeFilter === "amount" ? null : "amount")} />
+                  <StatementFilterHeader label="وضعیت" active={!!columnFilters.is_final} onClick={() => setActiveFilter(activeFilter === "is_final" ? null : "is_final")} />
+                  <th className="p-3"><div className="flex gap-1"><StatementFilterButton label="پیمانکار" active={!!columnFilters.contractor_approved} onClick={() => setActiveFilter(activeFilter === "contractor_approved" ? null : "contractor_approved")} /><StatementFilterButton label="مشاور" active={!!columnFilters.consultant_approved} onClick={() => setActiveFilter(activeFilter === "consultant_approved" ? null : "consultant_approved")} /><StatementFilterButton label="کارفرما" active={!!columnFilters.employer_approved} onClick={() => setActiveFilter(activeFilter === "employer_approved" ? null : "employer_approved")} /></div></th>
                   <th className="p-3">اقدامات</th>
                 </tr>
               </thead>
               <tbody>
-                {statements.map((statement) => (
+                {filteredStatements.length === 0 ? (
+                  <tr><td colSpan={8} className="p-6 text-center text-slate-400">صورت‌وضعیتی با فیلترهای انتخاب‌شده پیدا نشد.</td></tr>
+                ) : filteredStatements.map((statement) => (
                   <Fragment key={statement.id}>
                     <tr className="border-t border-slate-100 transition hover:bg-slate-50/60">
                       <td className="p-3 text-slate-700">{statement.type}</td>
@@ -206,6 +248,7 @@ export function ContractDetailScreen() {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
 
@@ -220,4 +263,20 @@ export function ContractDetailScreen() {
       )}
     </div>
   );
+}
+
+function StatementFilterHeader({ label, active, onClick }: { label: string; active: boolean; onClick: () => void }) {
+  return <th className="p-3"><StatementFilterButton label={label} active={active} onClick={onClick} /></th>;
+}
+
+function StatementFilterButton({ label, active, onClick }: { label: string; active: boolean; onClick: () => void }) {
+  return <button type="button" title={`فیلتر ${label}`} onClick={onClick} className={`whitespace-nowrap rounded px-1 py-0.5 ${active ? "bg-teal-100 text-teal-800" : "hover:bg-slate-100"}`}>{label} <span aria-hidden="true">▾</span></button>;
+}
+
+function StatementColumnFilterEditor({ filterKey, value, onChange }: { filterKey: StatementColumnFilter; value: string; onChange: (value: string) => void }) {
+  const common = "h-9 min-w-48 rounded-lg border border-slate-200 bg-white px-2.5 text-xs outline-none focus:border-teal-400";
+  if (filterKey === "type") return <select className={common} value={value} onChange={(event) => onChange(event.target.value)}><option value="">همهٔ نوع‌ها</option>{(["وضعیت", "تعدیل", "مابه‌التفاوت"] as StatementType[]).map((type) => <option key={type} value={type}>{type}</option>)}</select>;
+  if (filterKey === "section") return <select className={common} value={value} onChange={(event) => onChange(event.target.value)}><option value="">همهٔ بخش‌ها</option>{STATEMENT_SECTIONS.map((section) => <option key={section} value={section}>{section}</option>)}</select>;
+  if (["is_final", "contractor_approved", "consultant_approved", "employer_approved"].includes(filterKey)) return <select className={common} value={value} onChange={(event) => onChange(event.target.value)}><option value="">همه</option><option value="true">بله</option><option value="false">خیر</option></select>;
+  return <input className={common} type="text" value={value} onChange={(event) => onChange(event.target.value)} placeholder={filterKey === "period" ? "بخشی از تاریخ شمسی" : filterKey === "amount" ? "بخشی از مبلغ" : `جست‌وجو در ${STATEMENT_FILTER_LABELS[filterKey]}`} />;
 }
