@@ -36,7 +36,7 @@ COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml
 | `edge` | عادی | caddy (تنها سرویس با پورت منتشرشده) |
 دیتابیس‌ها هرگز به `egress` وصل نیستند.
 
-**Secrets**: `postgres_password`, `redis_password`, `mssql_sa_password` و credentialهای `rahkaran_smb_username/password` به‌عنوان Docker secret (از env `.env`) در `/run/secrets`. SMB secrets فقط به `rahkaran-smb-sync` mount می‌شوند؛ مقدار env آن‌ها در backend/worker خالی است.
+**Secrets**: `postgres_password`, `redis_password`, `mssql_sa_password` و credentialهای `rahkaran_smb_username/password` به‌عنوان Docker secret (از env `.env`) در `/run/secrets`. SMB secrets فقط به `rahkaran-smb-sync` mount می‌شوند؛ مقدار env آن‌ها در backend/worker خالی است. چون این سرویس `read_only` است و compose برای سرویس فقط‌خواندنی secret از نوع `environment:` را نمی‌پذیرد، این سرویس سه secret جدا با منبع `file:` دارد (`sync_*` از `data/secrets/`، مسیر با `RAHKARAN_SYNC_SECRETS_DIR` قابل تغییر)؛ bootstrap یک‌باره: `install -m 600 <(grep '^RAHKARAN_SA_PASSWORD=' .env | cut -d= -f2-) data/secrets/mssql_sa_password` و مشابهش برای دو فایل دیگر.
 
 **سخت‌سازی کانتینرها**: `read_only: true` + `tmpfs /tmp`, `cap_drop: [ALL]` (به‌جز موارد لازم: postgres: CHOWN/DAC_OVERRIDE/FOWNER/SETGID/SETUID؛ mssql و caddy: NET_BIND_SERVICE چون باینری‌ها file-capability دارند)، `no-new-privileges`, user `10001:10001`، محدودیت `mem_limit`/`pids_limit` (backend/worker 2g/512؛ postgres 2g؛ redis 512m؛ mssql 10g)، log rotation `json-file 10m×5`. Redis `read_only` ندارد (تزریق secret محیطی به rootfs فقط‌خواندنی ممکن نیست).
 

@@ -36,6 +36,16 @@ secrets:
     environment: RAHKARAN_SMB_USERNAME
   rahkaran_smb_password:
     environment: RAHKARAN_SMB_PASSWORD
+  # rahkaran-smb-sync is read_only, and compose only mounts `file:` secrets into read-only
+  # services (`environment:` secrets are rejected at up time). The bootstrap writes the values
+  # of RAHKARAN_SA_PASSWORD / RAHKARAN_SMB_USERNAME / RAHKARAN_SMB_PASSWORD into data/secrets/
+  # (gitignored, 0600) — see .agents/ops/infra-and-deploy.md.
+  sync_mssql_sa_password:
+    file: ${RAHKARAN_SYNC_SECRETS_DIR:-./data/secrets}/mssql_sa_password
+  sync_rahkaran_smb_username:
+    file: ${RAHKARAN_SYNC_SECRETS_DIR:-./data/secrets}/rahkaran_smb_username
+  sync_rahkaran_smb_password:
+    file: ${RAHKARAN_SYNC_SECRETS_DIR:-./data/secrets}/rahkaran_smb_password
 
 services:
   # ---------------------------------------------------------------- data tier
@@ -167,12 +177,12 @@ services:
     <<: *hardened
     user: "10001:10001"
     networks: !override [data, egress]
-    secrets: [mssql_sa_password, rahkaran_smb_username, rahkaran_smb_password]
+    secrets: [sync_mssql_sa_password, sync_rahkaran_smb_username, sync_rahkaran_smb_password]
     environment:
       <<: *appenv
-      RAHKARAN_SA_PASSWORD_FILE: /run/secrets/mssql_sa_password
-      RAHKARAN_SMB_USERNAME_FILE: /run/secrets/rahkaran_smb_username
-      RAHKARAN_SMB_PASSWORD_FILE: /run/secrets/rahkaran_smb_password
+      RAHKARAN_SA_PASSWORD_FILE: /run/secrets/sync_mssql_sa_password
+      RAHKARAN_SMB_USERNAME_FILE: /run/secrets/sync_rahkaran_smb_username
+      RAHKARAN_SMB_PASSWORD_FILE: /run/secrets/sync_rahkaran_smb_password
     mem_limit: 1g
     pids_limit: 128
     depends_on:
