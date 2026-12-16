@@ -26,9 +26,20 @@ function rehypeForceDetailsOpen() {
   };
 }
 
+// The typography plugin's default greys are tuned for light pages: bold, quotes, list markers and
+// table text came out dark-on-dark. Every prose colour is bound to the app tokens instead.
+const PROSE_CLASSES = [
+  "prose prose-sm max-w-none break-words prose-headings:mt-3 prose-headings:mb-1 prose-p:my-1 prose-table:my-2",
+  "[--tw-prose-body:var(--text-primary)] [--tw-prose-headings:var(--text-primary)] [--tw-prose-lead:var(--text-secondary)]",
+  "[--tw-prose-bold:var(--text-primary)] [--tw-prose-links:var(--accent-hover)] [--tw-prose-bullets:var(--text-muted)]",
+  "[--tw-prose-counters:var(--text-muted)] [--tw-prose-quotes:var(--text-secondary)] [--tw-prose-quote-borders:var(--border-strong)]",
+  "[--tw-prose-captions:var(--text-muted)] [--tw-prose-code:var(--accent-hover)] [--tw-prose-hr:var(--divider)]",
+  "[--tw-prose-th-borders:var(--border-soft)] [--tw-prose-td-borders:var(--divider)]",
+].join(" ");
+
 export function Markdown({ content }: { content: string }) {
   return (
-    <div className="prose prose-sm max-w-none break-words prose-headings:mt-3 prose-headings:mb-1 prose-p:my-1 prose-table:my-2">
+    <div className={PROSE_CLASSES}>
       <div className="overflow-x-auto">
         <ReactMarkdown
           remarkPlugins={[remarkGfm]}

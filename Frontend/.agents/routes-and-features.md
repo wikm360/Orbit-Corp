@@ -7,21 +7,21 @@
 | URL | Page و Screen | مسئولیت/نکته |
 |---|---|---|
 | / | app/page.tsx | بر اساس نشست به چت یا ورود هدایت می‌کند. |
-| /login | (auth)/login/page.tsx → auth/LoginScreen | ورود و ثبت‌نام، فرم فارسی و اتصال به auth store. |
+| /login | (auth)/login/page.tsx → auth/LoginScreen | ورود و ثبت‌نام در یک کارت ساده (بدون تصویر/پنل کناری)، پیام‌های خطای کوتاه، اتصال به auth store. |
 | /chat | (main)/chat/page.tsx → chat/ChatScreen | دستیار مکالمه‌ای، history، پیوست، گروه پروژه، منابع، پاسخ استریم‌شده. |
 | /documents | → documents/DocumentsScreen | مدیریت اسناد و فایل‌های پروژه/گفتگو، پوشه‌ها، آپلود گروهی و نمایش سند. |
 | /memories | → memory/MemoryScreen | حافظه‌های پروژه، جست‌وجو، فیلتر تأیید و CRUD بر اساس دسترسی. |
-| /workspace | → workspace/WorkspaceScreen | تیم، پروژه و عضویت‌ها؛ منو بر پایهٔ workspace_access. |
-| /profile | → profile/ProfileScreen | نمایه، مصرف/سهمیهٔ کاربر. |
+| /workspace | → workspace/WorkspaceScreen | تیم، پروژه و عضویت‌ها؛ منو بر پایهٔ workspace_access؛ UI به primitiveهای Hostpay منتقل شده، بازبینی پذیرش با نشست واقعی باقی است. |
+| /profile | → profile/ProfileScreen | نمایه، مصرف/سهمیهٔ کاربر؛ `shared/ui` و حالت‌های loading/error/empty روی صفحه مهاجرت شده‌اند، پذیرش بصری با نشست واقعی باقی است. |
 | /admin | → admin/AdminScreen | پنل مدیر: کاربر/تیم، دسترسی، سهمیه، برندینگ، اسناد و backup؛ admin/super_admin. |
 | /user-management | → user-management/UserManagementScreen | مدیریت کاربران و رمز عبور؛ منو بر اساس access flag. |
-| /budget-dashboard | → budget-dashboard/BudgetDashboardScreen | مقایسهٔ داشبورد بودجه و ماه/سال؛ مشروط به accounting access. |
+| /budget-dashboard | → budget-dashboard/BudgetDashboardScreen | عملکرد راهکاران در برابر بودجه‌ی تعدیل‌شده‌ی ضریب‌دار و انتخاب بازه‌ی ماهانه؛ مشاهده با accounting access و import/تأیید با budget_management_access. |
 | /daily-payments | page قاب‌بندی‌شده → daily-payments/DailyPaymentsScreen | import پرداخت روزانه، تطبیق، صف اجرا و خروجی سند؛ دسترسی و module probe جداگانه. |
 | /technical-office | redirect به /technical-office/contracts | ورودی گروه دفتر فنی. |
-| /technical-office/contracts | → technical-office/ContractsScreen | فهرست/فیلتر قرارداد، import/export. |
-| /technical-office/contracts/[id] | useParams → ContractDetailScreen | جزئیات قرارداد و صورت‌وضعیت/درآمدهای مرتبط. |
-| /technical-office/statements | → StatementsScreen | فهرست، فیلتر، گردش صورت‌وضعیت، import/export. |
-| /technical-office/incomes | → IncomesScreen | ثبت درآمد، PDF و تأیید نهایی. |
+| /technical-office/contracts | → technical-office/ContractsScreen | فهرست سمت‌سرور با فیلتر روی هر ستون، sort، جمع کل-فیلتر، import/export هم‌فیلتر. |
+| /technical-office/contracts/[id] | useParams → ContractDetailScreen | سه تب: صورت‌وضعیت‌ها (با نامه‌های هر کدام)، نامه‌های درآمد، مشخصات؛ KPI و پیشرفت مالی. |
+| /technical-office/statements | → StatementsScreen | دفتر کل صورت‌وضعیت‌ها (StatementsTable)، گردش تأیید، import/export. |
+| /technical-office/incomes | → IncomesScreen | دفتر کل نامه‌ها (IncomesTable)، PDF، تأیید نهایی تکی/گروهی. |
 | /volume-reports | → VolumeReportsScreen | فهرست، بازبینی و تنظیمات (?tab=..., ?project=...). در خاموشی ماژول به چت برمی‌گردد. |
 | /volume-reports/new | → NewReportScreen | ویزارد ساخت/ادامهٔ گزارش؛ ورودی project, docs, report در query. |
 | /volume-reports/[id] | useParams → ReportDetailScreen | نتایج، EVM، تحلیل، برنامه، روایت، بازبینی، منابع و فعالیت. |
@@ -42,26 +42,26 @@
 |---|---|
 | auth | api/authApi.ts, hooks/useAuthStore.ts, screens/LoginScreen.tsx, types.ts؛ نشست، ورود/ثبت‌نام، نقش/توکن. |
 | branding | BrandingProvider.tsx, BrandLogo.tsx؛ branding پویا در کل اپ و لوگو. داده و CSS در shared/lib/branding.ts. |
-| chat | api/chatApi.ts, api/accountingApi.ts, hooks/useChat.ts, screens/ChatScreen.tsx؛ ChatWindow, ConversationSidebar, MessageBubble, SourceCitation, SqlResultCard, MentionDropdown، وضعیت agent و export docx. |
+| chat | api/chatApi.ts, api/accountingApi.ts, hooks/useChat.ts, screens/ChatScreen.tsx؛ ChatWindow, MessageBubble, SourceCitation, SqlResultCard, MentionDropdown، وضعیت agent و export docx. |
 | documents | api/documentsApi.ts, hooks/useFileManager.ts, hooks/useBatchUpload.ts, lib/fileManager.ts, lib/batchUpload.ts, screens/DocumentsScreen.tsx؛ فایل‌منیجر، پوشه‌ها، batch upload، preview/viewer و archive. |
 | memory | api/memoryApi.ts, hooks/useProjectMemories.ts, MemoryScreen.tsx, فرم/کارت؛ حافظهٔ پروژه. |
 | workspace | WorkspaceScreen.tsx و shared/lib/workspaceApi.ts؛ مدیریت تیم‌ها، پروژه‌ها و membership. |
 | admin | api/adminApi.ts, hooks/useAdmin.ts, AdminScreen.tsx؛ پنل‌هایی برای کاربران/اسناد/backup/branding/quota. |
 | user-management | UserManagementScreen.tsx؛ مدیریت کاربران و reset password. |
-| profile | ProfileScreen.tsx؛ مصرف و سهمیهٔ خود کاربر. |
-| budget-dashboard | api/budgetDashboardApi.ts, screen/charts, lib/format.ts؛ نمای مالی/بودجه و تبدیل ارقام. |
+| profile | ProfileScreen.tsx + profile.css؛ هویت (آواتار/نقش/دسترسی‌ها)، خروج از حساب (`useAuthStore.logout` ← `/login`)، سهمیهٔ سه‌پنجره‌ای و مصرف ماه/روزانه؛ فقط توکن‌ها و پنل‌های تخت (کلاس‌های `pf-*`). |
+| budget-dashboard | api/budgetDashboardApi.ts, screens/BudgetDashboardScreen.tsx, components/BudgetManagementPanel.tsx, charts و lib/format.ts؛ نمای عملکرد/بودجه، ورود نسخه و تبدیل ارقام. |
 | daily-payments | api/dailyPaymentsApi.ts, DailyPaymentsScreen.tsx, JobPanel, دیالوگ کد پروژه و ویرایش ردیف؛ import، تطبیق و خروجی. |
-| technical-office | api/technicalOfficeApi.ts, چهار screen، dialogهای قرارداد/درآمد/صورت‌وضعیت/import, types.ts, lib/format.ts؛ حوزهٔ قرارداد و گردش درآمد. |
+| technical-office | api/technicalOfficeApi.ts, چهار screen (contracts/statements/incomes/detail), جدول‌های مشترک StatementsTable/IncomesTable (هم صفحهٔ مستقل هم تب جزئیات قرارداد با `fixed`/`embedded`), components/table (ServerTable, ColumnFilters, ListToolbar), components/form (MoneyInput, JalaliDateInput, RemoteSelect), components/dialogs, hooks/useListQuery (state جدول ↔ URL), types.ts, lib/format.ts + lib/jalali.ts؛ حوزهٔ قرارداد و گردش درآمد. |
 | volume-reports | api/volumeReportApi.ts, types.ts, screens و components متعدد، hooks و lib؛ ویزارد، اجرای گزارش، review، تحلیل، تنظیمات، chart و ارائهٔ summary. |
 | management-presentation | feature مستقل خروجی اسلاید: PresentationScreen.tsx, slide components, lib/presentation.ts, presentationExport.ts؛ route آن زیر volume-reports قرار دارد ولی کدش جدا است. |
 | analytics-suite | SuiteShell.tsx, PhasePlaceholder.tsx, lib/modules.ts, api/analyticsSuiteApi.ts, types.ts؛ پوسته و کاتالوگ placeholderهای آزمایشگاه. |
 
 ## قسمت‌های حساس به رفتار در ریفکتور UI
 
-- chat: SSE/socket، پاسخ موازی، stop، آپلود، لینک پروژه و queryهای conversation/new را دست‌نخورده نگه دار؛ UI این حالت‌ها در useChat و ChatScreen مدیریت می‌شود.
+- chat: SSE/socket، پاسخ موازی، stop (سمت سرور)، ادامهٔ پاسخ در حال تولید بعد از بازگشت به گفتگو (`attachToTurn`)، نشانگر «در حال پاسخ» سایدبار (`has_active_turn`)، آپلود، لینک پروژه و queryهای conversation/new را دست‌نخورده نگه دار؛ UI این حالت‌ها در useChat و ChatScreen مدیریت می‌شود.
 - documents: selection بین folder/document، آپلود batch، وضعیت پردازش/خطا، عملیات retry/move/copy/delete، preview و permission project به یک ظاهر صرفاً جدولی محدود نیست.
 - volume-reports: wizard و query string برای شروع از File Manager، اجرای در حال پردازش، polling، منطق review، تنظیمات و modalهای فایل تعامل نزدیک دارند. انواع و helperهای lib قبل از بازنویسی screen بخوان.
 - management-presentation: canvas اسلاید با نسبت 16:9 ثابت و scale responsive، چاپ/PDF، export مستقل HTML و CSS چاپ در globals.css دارد.
-- technical-office: فهرست‌های صفحه‌بندی‌شده و sortable، import پیش‌نمایش، export، داده‌های قرارداد/صورت وضعیت/درآمد و حالت finalized را در API و dialogs حفظ کن.
+- technical-office: همهٔ sort/فیلتر/جمع‌ها سمت سرور است و export همان پارامترهای جدول را می‌گیرد (`useListQuery().params`)؛ فهرست‌های صفحه‌بندی‌شده و sortable، import پیش‌نمایش، export، داده‌های قرارداد/صورت وضعیت/درآمد و حالت finalized را در API و dialogs حفظ کن.
 - daily-payments: حالات batch، preview، flags، job progress، unresolved matches و ویرایش ردیف‌ها بخش اصلی UX هستند.
 - admin و workspace: کنترل‌های UI بر role و permission بنا شده‌اند؛ در ریفکتور، نمایش/مخفی‌کردن کنترل‌های مجاز و در حال تغییر را با حذف قابلیت اشتباه نگیر.

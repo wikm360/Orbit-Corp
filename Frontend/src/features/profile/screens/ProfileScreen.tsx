@@ -1,46 +1,80 @@
 "use client";
 
+import { LogOut, RefreshCw } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { Badge } from "@/shared/components/ui/Badge";
-import { Button } from "@/shared/components/ui/Button";
+
 import { authApi } from "@/features/auth/api/authApi";
 import { useAuthStore } from "@/features/auth/hooks/useAuthStore";
+import { Badge } from "@/shared/components/ui/Badge";
+import { Button } from "@/shared/components/ui/Button";
 import { formatQuotaReset, friendlyErrorMessage } from "@/shared/lib/errorMessages";
 import type { MyUsage, QuotaWindow, UserQuota } from "@/shared/types";
 
+import "../profile.css";
+
 const ROLE_LABEL = { super_admin: "مدیر ارشد سازمان", admin: "مدیر سازمان", user: "عضو سازمان" } as const;
 const WINDOW_LABEL = { five_hour: "۵ ساعت اخیر", weekly: "۷ روز اخیر", monthly: "ماه شمسی جاری" } as const;
-const WINDOW_HINT = { five_hour: "پنجره‌ی شناور", weekly: "پنجره‌ی شناور", monthly: "از اول ماه شمسی" } as const;
-const PURPOSE_LABEL: Record<string, string> = { chat: "چت و دستیار", sql: "پرس‌وجوی مالی", rerank: "رتبه‌بندی جست‌وجو", vr_agent: "گزارش حجم", ocr: "خواندن اسناد (OCR)", embedding: "ایندکس اسناد" };
+const WINDOW_HINT = { five_hour: "پنجرهٔ شناور", weekly: "پنجرهٔ شناور", monthly: "از اول ماه شمسی" } as const;
+const PURPOSE_LABEL: Record<string, string> = {
+  chat: "چت و دستیار",
+  sql: "پرس‌وجوی مالی",
+  rerank: "رتبه‌بندی جست‌وجو",
+  vr_agent: "گزارش حجم",
+  ocr: "خواندن اسناد (OCR)",
+  embedding: "ایندکس اسناد",
+};
+const ACCESS_LABEL: [keyof NonNullable<ReturnType<typeof useAuthStore.getState>["user"]>, string][] = [
+  ["accounting_access", "ابزارهای حسابداری"],
+  ["budget_management_access", "مدیریت بودجه"],
+  ["technical_office_access", "دفتر فنی"],
+  ["daily_payments_access", "پرداختی‌های روزانه"],
+  ["workspace_access", "مدیریت پروژه‌ها و تیم‌ها"],
+  ["user_management_access", "مدیریت کاربران"],
+];
 
-const usd = (value: number) => `${value.toLocaleString("fa-IR", { minimumFractionDigits: 2, maximumFractionDigits: Math.abs(value) < 1 && value !== 0 ? 4 : 2 })} دلار`;
+const usd = (value: number) =>
+  `${value.toLocaleString("fa-IR", { minimumFractionDigits: 2, maximumFractionDigits: Math.abs(value) < 1 && value !== 0 ? 4 : 2 })} دلار`;
 
-function WindowCard({ window: w }: { window: QuotaWindow }) {
-  const limit = w.limit_usd;
-  const percent = limit ? Math.min(100, Math.round((w.used_usd / limit) * 100)) : 0;
-  const remaining = limit === null ? null : Math.max(limit - w.used_usd, 0);
-  const tone = w.exhausted ? "bg-rose-500" : percent >= 80 ? "bg-amber-500" : "bg-teal-600";
-  return <div className="space-y-2 rounded-xl border border-gray-100 p-4">
-    <div className="flex items-baseline justify-between gap-2">
-      <h3 className="text-sm font-semibold text-gray-800">{WINDOW_LABEL[w.name]}</h3>
-      <span className="text-[11px] text-gray-400">{WINDOW_HINT[w.name]}</span>
+function Meter({ percent, tone, label }: { percent: number; tone: "ok" | "warn" | "bad"; label: string }) {
+  return (
+    <div className="pf-meter" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} data-tone={tone}>
+      <span style={{ width: `${percent}%` }} />
     </div>
-    <p className="text-lg font-bold text-gray-900">{usd(w.used_usd)}</p>
-    {limit !== null
-      ? <>
-        <div className="h-2 overflow-hidden rounded-full bg-slate-200" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} aria-label={`مصرف ${WINDOW_LABEL[w.name]}`}>
-          <div className={`h-full rounded-full transition-all ${tone}`} style={{ width: `${percent}%` }} />
-        </div>
-        <p className="text-xs text-gray-600">سقف {usd(limit)} · باقی‌مانده <span className="font-semibold">{usd(remaining ?? 0)}</span> ({percent.toLocaleString("fa-IR")}٪ مصرف‌شده)</p>
-        {w.exhausted && <p className="text-xs text-rose-700">این سقف تمام شده است؛ {formatQuotaReset(w.resets_at) || "کمی بعد"} می‌توانید ادامه دهید.</p>}
-      </>
-      : <p className="text-xs text-gray-500">بدون سقف</p>}
-  </div>;
+  );
 }
 
-/** The signed-in user's own consumption: the three quota windows (used / cap / remaining), this month by purpose, the last days. */
+function QuotaWindowCell({ window: quotaWindow }: { window: QuotaWindow }) {
+  const limit = quotaWindow.limit_usd;
+  const percent = limit ? Math.min(100, Math.round((quotaWindow.used_usd / limit) * 100)) : 0;
+  const tone = quotaWindow.exhausted ? "bad" : percent >= 80 ? "warn" : "ok";
+  return (
+    <div className="pf-window">
+      <div className="pf-window__head">
+        <h3>{WINDOW_LABEL[quotaWindow.name]}</h3>
+        <span>{WINDOW_HINT[quotaWindow.name]}</span>
+      </div>
+      <p className="pf-window__value">{usd(quotaWindow.used_usd)}</p>
+      {limit !== null ? (
+        <>
+          <Meter percent={percent} tone={tone} label={`مصرف ${WINDOW_LABEL[quotaWindow.name]}`} />
+          <p className="pf-window__detail">
+            {percent.toLocaleString("fa-IR")}٪ از سقف {usd(limit)} · باقی‌مانده <strong>{usd(Math.max(limit - quotaWindow.used_usd, 0))}</strong>
+          </p>
+          {quotaWindow.exhausted && <p className="pf-window__alert">این سقف تمام شده است؛ {formatQuotaReset(quotaWindow.resets_at) || "کمی بعد"} می‌توانید ادامه دهید.</p>}
+        </>
+      ) : (
+        <p className="pf-window__detail">بدون سقف</p>
+      )}
+    </div>
+  );
+}
+
+/** The signed-in user's identity, quota windows and personal usage history. */
 export function ProfileScreen() {
+  const router = useRouter();
   const user = useAuthStore((state) => state.user);
+  const logout = useAuthStore((state) => state.logout);
   const [quota, setQuota] = useState<UserQuota | null>(null);
   const [usage, setUsage] = useState<MyUsage | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -49,62 +83,139 @@ export function ProfileScreen() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [q, u] = await Promise.all([authApi.myQuota(), authApi.myUsage(30)]);
-      setQuota(q); setUsage(u); setError(null);
-    } catch (err) { setError(friendlyErrorMessage(err, "دریافت اطلاعات مصرف ناموفق بود.")); } finally { setLoading(false); }
+      const [nextQuota, nextUsage] = await Promise.all([authApi.myQuota(), authApi.myUsage(30)]);
+      setQuota(nextQuota);
+      setUsage(nextUsage);
+      setError(null);
+    } catch (err) {
+      setError(friendlyErrorMessage(err, "دریافت اطلاعات مصرف ناموفق بود."));
+    } finally {
+      setLoading(false);
+    }
   }, []);
-  useEffect(() => { const timer = window.setTimeout(() => void load(), 0); return () => window.clearTimeout(timer); }, [load]);
 
-  const maxDay = Math.max(0, ...(usage?.daily.map((d) => d.cost_usd) ?? []));
-  const label = user?.full_name?.trim() || user?.email || "حساب کاربری";
+  useEffect(() => {
+    const timer = window.setTimeout(() => void load(), 0);
+    return () => window.clearTimeout(timer);
+  }, [load]);
 
-  return <main className="mx-auto max-w-4xl space-y-6 p-4 sm:p-6 lg:p-8">
-    <div className="flex items-center justify-between gap-3">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-900">پروفایل و مصرف من</h1>
-        <p className="mt-1 text-sm text-gray-500">{label}{user ? ` — ${ROLE_LABEL[user.role]}` : ""}{user?.full_name ? ` · ${user.email}` : ""}</p>
-      </div>
-      <Button type="button" variant="ghost" size="sm" onClick={() => void load()} disabled={loading}>به‌روزرسانی</Button>
-    </div>
-    {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-    {loading && !quota && <p className="text-sm text-gray-500">در حال بارگذاری...</p>}
+  function signOut() {
+    logout();
+    router.replace("/login");
+  }
 
-    {quota && <section className="space-y-3 rounded-2xl border border-gray-200 bg-white p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-semibold text-gray-800">سهمیه‌ی مصرف</h2>
-        {quota.unlimited ? <Badge tone="green">بدون سقف</Badge> : quota.enforced ? <Badge tone="green">سقف اعمال می‌شود</Badge> : <Badge tone="gray">فقط پایش؛ هنوز مسدود نمی‌شوید</Badge>}
-      </div>
-      <p className="text-xs text-gray-500">مصرف شما هزینه‌ی چت، پرس‌وجوها، گزارش‌ها و پردازش فایل‌هایی است که خودتان آپلود می‌کنید. سه سقف هم‌زمان اعمال می‌شود و هر کدام زودتر پر شود شما را نگه می‌دارد.</p>
-      {quota.unlimited
-        ? <p className="rounded-xl bg-slate-50 p-4 text-sm text-gray-700">برای حساب شما سقفی تعریف نشده است. مصرف‌تان همچنان ثبت می‌شود.</p>
-        : <div className="grid gap-3 md:grid-cols-3">{quota.windows.map((w) => <WindowCard key={w.name} window={w} />)}</div>}
-    </section>}
+  const name = user?.full_name?.trim() || user?.email || "حساب کاربری";
+  const maxDay = Math.max(0, ...(usage?.daily.map((day) => day.cost_usd) ?? []));
+  const accesses = user ? ACCESS_LABEL.filter(([key]) => Boolean(user[key])) : [];
 
-    {usage && <section className="space-y-4 rounded-2xl border border-gray-200 bg-white p-5">
-      <div>
-        <h2 className="font-semibold text-gray-800">مصرف این ماه (ماه شمسی)</h2>
-        <p className="mt-1 text-sm text-gray-700">جمع: <span className="font-bold">{usd(usage.month_used_usd)}</span>
-          {" "}از {new Date(usage.month.start).toLocaleDateString("fa-IR")}</p>
-      </div>
-      {usage.by_purpose.length === 0 ? <p className="text-sm text-gray-500">در این ماه مصرفی ثبت نشده است.</p>
-        : <ul className="space-y-2">{usage.by_purpose.map((row) => {
-          const share = usage.month_used_usd > 0 ? Math.round((row.cost_usd / usage.month_used_usd) * 100) : 0;
-          return <li key={row.purpose} className="space-y-1 text-sm">
-            <div className="flex justify-between gap-2"><span className="text-gray-700">{PURPOSE_LABEL[row.purpose] ?? row.purpose} <span className="text-xs text-gray-400">({row.calls.toLocaleString("fa-IR")} فراخوانی)</span></span><span className="font-medium text-gray-900">{usd(row.cost_usd)}</span></div>
-            <div className="h-1.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-teal-500" style={{ width: `${share}%` }} /></div>
-          </li>;
-        })}</ul>}
-      {usage.setup_pool_usd > 0 && <p className="rounded-xl bg-slate-50 p-3 text-xs text-gray-600">{usd(usage.setup_pool_usd)} از پردازش اسناد پروژه‌هایی که آپلود کرده‌اید از «اعتبار مشترک راه‌اندازی» سازمان پرداخت شده و از سهمیه‌ی شخصی شما کم نشده است.</p>}
+  return (
+    <main className="pf-shell">
+      <header className="pf-head">
+        <span className="pf-avatar" aria-hidden="true">{name.slice(0, 1).toLocaleUpperCase("fa-IR")}</span>
+        <div className="pf-identity">
+          <h1>{name}</h1>
+          <p>
+            {user?.full_name && <span dir="ltr">{user.email}</span>}
+            {user && <Badge tone="green">{ROLE_LABEL[user.role]}</Badge>}
+          </p>
+        </div>
+        <div className="pf-actions">
+          <Button variant="secondary" onClick={() => void load()} isLoading={loading} aria-label="به‌روزرسانی اطلاعات مصرف" title="به‌روزرسانی"><RefreshCw className="h-4 w-4" aria-hidden="true" /></Button>
+          <Button variant="danger" onClick={signOut}><LogOut className="h-4 w-4" aria-hidden="true" />خروج از حساب</Button>
+        </div>
+      </header>
 
-      <div className="space-y-2 border-t border-gray-100 pt-4">
-        <h3 className="text-sm font-semibold text-gray-800">مصرف روزانه (۳۰ روز اخیر)</h3>
-        {usage.daily.length === 0 ? <p className="text-sm text-gray-500">مصرفی ثبت نشده است.</p>
-          : <div className="flex h-28 items-end gap-1" role="img" aria-label="نمودار مصرف روزانه">{usage.daily.map((d) =>
-            <div key={d.date} className="group relative flex-1" title={`${new Date(d.date).toLocaleDateString("fa-IR")}: ${usd(d.cost_usd)}`}>
-              <div className="w-full rounded-t bg-teal-500/80 group-hover:bg-teal-600" style={{ height: `${maxDay ? Math.max(4, Math.round((d.cost_usd / maxDay) * 100)) : 4}%` }} />
-            </div>)}</div>}
-        <p className="text-[11px] text-gray-400">با نگه‌داشتن ماوس روی هر ستون، مبلغ آن روز دیده می‌شود. هزینه‌ها بر اساس تعرفه‌ی تنظیم‌شده‌ی سازمان محاسبه شده‌اند و تخمینی‌اند.</p>
-      </div>
-    </section>}
-  </main>;
+      {accesses.length > 0 && (
+        <p className="pf-access" aria-label="دسترسی‌های شما">
+          <span>دسترسی‌ها:</span>
+          {accesses.map(([key, label]) => <Badge key={String(key)} tone="gray">{label}</Badge>)}
+        </p>
+      )}
+
+      {error && (
+        <div className="pf-error" role="alert">
+          <span>{error}</span>
+          <Button variant="ghost" size="sm" onClick={() => void load()} disabled={loading}>تلاش دوباره</Button>
+        </div>
+      )}
+
+      {loading && !quota && <div className="pf-skeleton" aria-busy="true" aria-label="در حال بارگذاری اطلاعات مصرف" />}
+
+      {quota && (
+        <section className="pf-card" aria-labelledby="pf-quota">
+          <div className="pf-card__head">
+            <div>
+              <h2 id="pf-quota">سهمیهٔ مصرف</h2>
+              <p>سه سقف هم‌زمان اعمال می‌شود؛ هر کدام زودتر پر شود مصرف را متوقف می‌کند.</p>
+            </div>
+            {quota.unlimited ? <Badge tone="green">بدون سقف</Badge> : quota.enforced ? <Badge tone="green">سقف اعمال می‌شود</Badge> : <Badge tone="yellow">فقط پایش؛ مسدود نمی‌شوید</Badge>}
+          </div>
+          {quota.unlimited ? (
+            <p className="pf-note">برای حساب شما سقفی تعریف نشده است؛ مصرف‌تان همچنان ثبت می‌شود.</p>
+          ) : (
+            <div className="pf-windows">{quota.windows.map((quotaWindow) => <QuotaWindowCell key={quotaWindow.name} window={quotaWindow} />)}</div>
+          )}
+        </section>
+      )}
+
+      {usage && (
+        <div className="pf-grid">
+          <section className="pf-card" aria-labelledby="pf-purpose">
+            <div className="pf-card__head">
+              <div>
+                <h2 id="pf-purpose">مصرف این ماه</h2>
+                <p>از {new Date(usage.month.start).toLocaleDateString("fa-IR")} · بر اساس تعرفهٔ سازمان</p>
+              </div>
+              <strong className="pf-total">{usd(usage.month_used_usd)}</strong>
+            </div>
+            {usage.by_purpose.length === 0 ? (
+              <p className="pf-note">در این ماه مصرفی ثبت نشده است.</p>
+            ) : (
+              <ul className="pf-purposes">
+                {usage.by_purpose.map((row) => {
+                  const share = usage.month_used_usd > 0 ? Math.round((row.cost_usd / usage.month_used_usd) * 100) : 0;
+                  const label = PURPOSE_LABEL[row.purpose] ?? row.purpose;
+                  return (
+                    <li key={row.purpose}>
+                      <div className="pf-purposes__row">
+                        <span>{label}<small>{row.calls.toLocaleString("fa-IR")} فراخوانی</small></span>
+                        <strong>{usd(row.cost_usd)}</strong>
+                      </div>
+                      <Meter percent={share} tone="ok" label={`سهم ${label}`} />
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            {usage.setup_pool_usd > 0 && (
+              <p className="pf-note">{usd(usage.setup_pool_usd)} از پردازش اسناد پروژه‌هایی که آپلود کرده‌اید از «اعتبار مشترک راه‌اندازی» سازمان پرداخت شده و از سهمیهٔ شخصی شما کم نشده است.</p>
+            )}
+          </section>
+
+          <section className="pf-card" aria-labelledby="pf-daily">
+            <div className="pf-card__head">
+              <div>
+                <h2 id="pf-daily">مصرف روزانه</h2>
+                <p>۳۰ روز اخیر · با نگه‌داشتن ماوس روی هر ستون مبلغ آن روز دیده می‌شود</p>
+              </div>
+            </div>
+            {usage.daily.length === 0 ? (
+              <p className="pf-note">در ۳۰ روز اخیر مصرفی ثبت نشده است.</p>
+            ) : (
+              <div className="pf-bars" role="img" aria-label="نمودار مصرف روزانه در ۳۰ روز اخیر">
+                {usage.daily.map((day) => (
+                  <span key={day.date} className="pf-bars__item" title={`${new Date(day.date).toLocaleDateString("fa-IR")}: ${usd(day.cost_usd)}`}>
+                    <span style={{ height: `${maxDay ? Math.max(4, Math.round((day.cost_usd / maxDay) * 100)) : 4}%` }} />
+                  </span>
+                ))}
+              </div>
+            )}
+            <p className="pf-foot">هزینه‌ها تخمینی‌اند و بر اساس تعرفهٔ تنظیم‌شدهٔ سازمان محاسبه می‌شوند.</p>
+          </section>
+        </div>
+      )}
+
+      {!loading && !error && !quota && !usage && <p className="pf-note">اطلاعات مصرف برای این حساب در دسترس نیست.</p>}
+    </main>
+  );
 }

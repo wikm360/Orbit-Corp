@@ -1,17 +1,14 @@
 "use client";
 
-import { useTheme } from "next-themes";
-
 import { oceanEchartsTheme, oceanEchartsThemeName } from "./echarts";
+import { useThemeMode } from "./useThemeMode";
 
 /**
- * The ECharts theme for the current ocean mode + the matching register/init
- * pair. Charts add the returned mode to their effect deps so they re-init
- * (with the right theme) when the user dives between night and day.
+ * Hostpay ECharts theme + registration name for the active appearance. Chart wrappers list `mode` /
+ * `themeName` in their effect deps, so charts re-initialise when the user switches theme.
  */
 export function useOceanEchartsTheme() {
-  const { resolvedTheme } = useTheme();
-  const mode = resolvedTheme === "light" ? ("light" as const) : ("dark" as const);
+  const mode = useThemeMode();
   return {
     mode,
     themeName: oceanEchartsThemeName(mode),

@@ -5,16 +5,16 @@
 | دامنه | API client | مسیرهای اصلی/خانواده‌ها |
 |---|---|---|
 | نشست/برند | features/auth/api/authApi.ts, shared/lib/branding.ts | /auth/login, /auth/register, /auth/logout, /auth/me, /auth/refresh, /auth/me/quota, /auth/me/usage, /branding. |
-| چت | features/chat/api/chatApi.ts | /chat/conversations, /chat/conversations/{id}, /messages, /documents, /documents/batch؛ stream SSE/WebSocket در همین feature. |
+| چت | features/chat/api/chatApi.ts | /chat/conversations (هر مورد `has_active_turn`), /chat/conversations/{id}, /messages, /documents, /documents/batch, **/chat (شروع turn + SSE), /chat/conversations/{id}/stream (اتصال دوباره به پاسخ در حال تولید), /chat/conversations/{id}/stop**؛ stream SSE/WebSocket در همین feature. |
 | پرس‌وجوی مالی در چت | features/chat/api/accountingApi.ts | /accounting-db/queries/{id}/rows, /export, /feedback. |
 | workspace | shared/lib/workspaceApi.ts | /teams, /teams/mine, /teams/{id}/members, /teams/{id}/projects, /projects/mine, /projects/{id}/members, permission و فایل/پوشه‌های پروژه. |
 | اسناد | features/documents/api/documentsApi.ts | /projects/{id}/documents, /folders, /files, /archives؛ upload batch، preview/download، retry/reprocess و CRUD فایل/پوشه. |
 | حافظه | features/memory/api/memoryApi.ts | /projects/{id}/memories و عملیات روی حافظه. |
 | مدیریت | features/admin/api/adminApi.ts | /admin/users، role/access/quota/token usage، /admin/documents، /admin/branding، /admin/model-prices، /admin/usage، backup import/export. |
 | مدیریت کاربران | Screen خودش از API مربوطه استفاده می‌کند | /user-management/users, /user-management/users/{id}, /reset-password. |
-| بودجه | features/budget-dashboard/api/budgetDashboardApi.ts | /budget-dashboard؛ گزارش بودجه بر مبنای سال/ماه. |
+| بودجه | features/budget-dashboard/api/budgetDashboardApi.ts | /budget-dashboard؛ عملکرد و بودجه‌ی تعدیل‌شده با from/to fiscal month؛ `/budgets` list/import/approve/delete برای مجوز مدیریت بودجه؛ تاریخ تصویب و سال مالی خودکار از فایل خوانده می‌شود. |
 | پرداخت روزانه | features/daily-payments/api/dailyPaymentsApi.ts | /daily-payments، batch detail/preview/run/job/cancel، aliases، row update، /settings/project-codes، xlsx export. |
-| دفتر فنی | features/technical-office/api/technicalOfficeApi.ts | contracts, statements, incomes، grouped statements، import/template، PDF نامه درآمد و export هر فهرست. |
+| دفتر فنی | features/technical-office/api/technicalOfficeApi.ts | contracts/statements/incomes با sort و فیلتر ستونی و `summary` کل-فیلتر، facets، bulk-workflow، grouped statements، import/template، export هم‌فیلتر، PDF نامه درآمد و export هر فهرست. |
 | گزارش حجم | features/volume-reports/api/volumeReportApi.ts | /volume-reports, /catalog، report CRUD/run/continue/recompute/reopen/publish، files، questions/review، results، activity، analytics، insights، weekly packs و settings. |
 | سوئیت تحلیل | features/analytics-suite/api/analyticsSuiteApi.ts | متدهای آماده برای APIهای ماژول‌های تحلیل؛ routeهای audit/costs/forecasting/fleet/portfolio/revenue/evm-risk فعلاً placeholder هستند. |
 
@@ -22,6 +22,7 @@
 
 - authorizedFetch درخواست دارای توکن می‌سازد، refresh نشست را مدیریت می‌کند و در 401 نشست را revoke/رویداد unauthorized منتشر می‌کند. خطاها با ApiError/parseErrorMessage قابل نمایش‌اند.
 - برای ارسال فایل، از uploadRequest استفاده می‌شود تا progress و abort قابل مدیریت باشد. بعضی endpointهای streaming/download مسیرهای خاص دارند و ممکن است authorizedFetch را مستقیم بخواهند.
+- **turn شخصی روی سرور مستقل از اتصال است** (جزئیات: Backend/.agents/flows/chat-personal-sse.md): بستن صفحه/رفتن به گفتگوی دیگر فقط اتصال را قطع می‌کند و پاسخ ذخیره می‌شود. `useChat.loadConversation` اگر آخرین پیام assistant `status="generating"` باشد، آن را به‌صورت pending نشان می‌دهد و با `attachToTurn` (`snapshot` سپس رویدادها) دوباره وصل می‌شود؛ دکمهٔ «توقف» `POST …/stop` را می‌زند و stream را باز نگه می‌دارد تا پاسخ نیمه‌کاره‌ی ذخیره‌شده با `done` برسد (فقط اگر سرور `stopped:false` بدهد اتصال محلی قطع می‌شود). ۴۰۹ یعنی هنوز پاسخ می‌دهد. `steps` ذخیره‌شده خام است و با `hydrateAgentSteps` به برچسب فارسی تبدیل می‌شود.
 - چت پاسخ SSE را chunk به chunk parse می‌کند (features/chat/lib/eventStream.ts) و وضعیت ابزار/agent را از eventها به فعالیت فارسی تبدیل می‌کند (agentStatus.ts). تغییرات این parser را با تست contract بررسی کن.
 - probeهای module روی API backend انجام می‌شوند؛ منوی sidebar ممکن است هنگام probe در حالت نامعلوم باشد. خاموش/روشن‌کردن این featureها صرفاً با تغییر UI انجام نمی‌شود.
 - برای endpoint schema، فیلدهای permission و وضعیت دقیق، به features/<domain>/types.ts و متد متناظر در api/*Api.ts مراجعه کن. برای گزارش حجم، FRONTEND_PLAN.md سابقهٔ جزئیات قراردادی و تست‌ها را دارد؛ نسخهٔ روز کد API مرجع است.

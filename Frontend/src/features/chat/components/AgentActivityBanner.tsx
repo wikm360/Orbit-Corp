@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+
 import { OrbitIcon } from "@/shared/components/ui/OrbitIcon";
-import { agentStatusDetail, agentStatusLabel, agentToolIcon } from "../lib/agentStatus";
+import { toFaDigits } from "@/shared/lib/utils";
+import { agentStatusDetail, agentStatusLabel } from "../lib/agentStatus";
 import { AgentStatus, AgentStep } from "../types";
 
 export interface AgentActivityBannerProps {
@@ -8,6 +10,18 @@ export interface AgentActivityBannerProps {
   steps?: AgentStep[];
   isCompleted?: boolean;
   defaultExpanded?: boolean;
+  /** True when rendered inside an answer (it already has the start-side rule); otherwise the trace draws its own. */
+  inline?: boolean;
+}
+
+/** Seconds between the first step and the moment the answer started being written (or the last step). */
+function traceSeconds(steps: AgentStep[]): number | null {
+  const first = steps[0];
+  if (!first || first.timestamp <= 0) return null;
+  const end = steps.find((step) => step.status === "generating") ?? steps[steps.length - 1];
+  if (!end || end.timestamp <= first.timestamp) return null;
+  const seconds = (end.timestamp - first.timestamp) / 1000;
+  return seconds >= 1 && seconds < 3600 ? seconds : null;
 }
 
 export function AgentActivityBanner({
@@ -15,6 +29,7 @@ export function AgentActivityBanner({
   steps,
   isCompleted = false,
   defaultExpanded,
+  inline = false,
 }: AgentActivityBannerProps) {
   // Synthesize steps from status if steps array is empty
   const allSteps: AgentStep[] =
@@ -35,138 +50,128 @@ export function AgentActivityBanner({
         ]
       : [];
 
-  const [isExpanded, setIsExpanded] = useState(defaultExpanded ?? false);
+  const [isExpanded, setIsExpanded] = useState(defaultExpanded ?? true);
+  // The step list is only in the DOM while open (and while it animates shut): collapsed steps must not be read out or found.
+  const [mounted, setMounted] = useState(defaultExpanded ?? true);
+  const timers = useRef<number[]>([]);
+  const [now, setNow] = useState(0);
+  const [ghost, setGhost] = useState<{ key: string; label: string } | null>(null);
+  const previous = useRef<{ key: string; label: string } | null>(null);
+
+  const current = allSteps.find((step) => step.state === "running") ?? allSteps[allSteps.length - 1];
+  const currentKey = current?.id ?? "";
+  const currentLabel = current?.label ?? "";
+  const currentStart = current?.timestamp ?? 0;
+  const running = !isCompleted && allSteps.some((step) => step.state === "running");
+
+  useEffect(() => () => timers.current.forEach((id) => window.clearTimeout(id)), []);
+
+  function toggle() {
+    timers.current.forEach((id) => window.clearTimeout(id));
+    timers.current = [];
+    if (isExpanded) {
+      setIsExpanded(false);
+      timers.current.push(window.setTimeout(() => setMounted(false), 300));
+    } else {
+      setMounted(true);
+      // Two frames: the list must first render closed (0fr) for the grid-rows transition to have somewhere to start.
+      timers.current.push(window.setTimeout(() => setIsExpanded(true), 30));
+    }
+  }
+
+  // The previous line lifts away while the new one rises in (ticker). State is set from a timer, not the effect body.
+  useEffect(() => {
+    const prev = previous.current;
+    previous.current = { key: currentKey, label: currentLabel };
+    if (!prev || prev.key === currentKey) return;
+    const show = window.setTimeout(() => setGhost(prev), 0);
+    const hide = window.setTimeout(() => setGhost(null), 260);
+    return () => {
+      window.clearTimeout(show);
+      window.clearTimeout(hide);
+    };
+  }, [currentKey, currentLabel]);
+
+  // Long tool calls (accounting DB) can stay silent for minutes — show elapsed seconds after a short grace period.
+  useEffect(() => {
+    if (!running || currentStart <= 0) return;
+    const tick = () => setNow(Date.now());
+    const first = window.setTimeout(tick, 0);
+    const timer = window.setInterval(tick, 1000);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(timer);
+    };
+  }, [running, currentStart]);
 
   if (allSteps.length === 0) return null;
 
-  const runningStep = allSteps.find((s) => s.state === "running");
-  const stepCount = allSteps.length;
+  // Once the answer itself is being written, the text is the progress: the live line folds into the summary.
+  const live = running && current?.status !== "generating";
+  const failed = allSteps.some((step) => step.state === "failed");
+  const countable = allSteps.filter((step) => step.status !== "generating");
+  const stepCount = countable.length || allSteps.length;
+  const total = traceSeconds(allSteps);
+  const elapsed = running && now > 0 && currentStart > 0 ? Math.floor((now - currentStart) / 1000) : 0;
+  const bodyId = `agent-trace-${allSteps[0]?.id ?? "x"}`;
 
   return (
     <div
       role="status"
-      className="my-2 w-full max-w-full overflow-hidden rounded-2xl border border-teal-100/90 bg-teal-50/40 text-xs shadow-sm backdrop-blur-sm transition-all duration-200"
+      className={`agent-trace${inline ? "" : " agent-trace--standalone"}${failed ? " agent-trace--failed" : ""}`}
     >
-      {/* Header / Accordion Toggle */}
       <button
         type="button"
-        onClick={() => setIsExpanded((prev) => !prev)}
-        className="flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-right transition hover:bg-teal-50/80 focus:outline-none"
+        onClick={toggle}
+        className="agent-trace__head"
         aria-expanded={isExpanded}
+        aria-controls={mounted ? bodyId : undefined}
         aria-label="نمایش یا پنهان‌سازی مراحل انجام کار توسط دستیار"
       >
-        <div className="flex min-w-0 items-center gap-2.5">
-          {isCompleted ? (
-            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-lg bg-emerald-100/80 text-emerald-700">
-              <OrbitIcon name="check" className="h-3 w-3 stroke-[2.5]" />
+        {live ? (
+          <span className="agent-trace__ticker">
+            {ghost && <span key={`out-${ghost.key}`} className="agent-trace__line agent-trace__line--out" aria-hidden="true" data-text={ghost.label} />}
+            <span key={`in-${currentKey}`} className="agent-trace__line agent-trace__line--in">
+              <span className="agent-trace__label">{currentLabel}</span>
+              {elapsed >= 3 && <span className="agent-trace__elapsed">{toFaDigits(elapsed)} ثانیه</span>}
             </span>
-          ) : (
-            <span className="relative flex h-5 w-5 shrink-0 items-center justify-center rounded-lg bg-teal-100 text-teal-700">
-              <span className="absolute h-2 w-2 rounded-full bg-teal-600 animate-ping opacity-60" />
-              <OrbitIcon name="spark" className="h-3.5 w-3.5" />
-            </span>
-          )}
-
-          <div className="flex flex-wrap items-center gap-1.5 text-xs text-teal-900 font-medium">
-            <span>
-              {isCompleted
-                ? `تکمیل شده در ${stepCount} مرحله`
-                : "روند اجرای ایجنت و ابزارها"}
-            </span>
-            <span className="rounded-md bg-teal-100/80 px-1.5 py-0.5 text-[10px] font-semibold text-teal-800">
-              {stepCount} {stepCount === 1 ? "گام" : "مرحله"}
-            </span>
-            {!isExpanded && runningStep && (
-              <span className="text-[11px] font-normal text-teal-700/90">
-                — {runningStep.label}
-              </span>
+          </span>
+        ) : (
+          <span className="agent-trace__summary">
+            <span>{failed ? `${toFaDigits(stepCount)} مرحله — یک مرحله ناموفق بود` : `${toFaDigits(stepCount)} ${stepCount === 1 ? "گام" : "مرحله"}`}</span>
+            {total !== null && (
+              <>
+                <span aria-hidden="true" className="agent-trace__sep">·</span>
+                <span>{`${toFaDigits(total < 10 ? total.toFixed(1).replace(".", "٫") : Math.round(total))} ثانیه`}</span>
+              </>
             )}
-          </div>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-1.5 text-teal-600">
-          <span className="text-[11px] font-normal opacity-80">
-            {isExpanded ? "بستن" : "مشاهده مراحل"}
           </span>
-          <span
-            className={`transition-transform duration-200 ${
-              isExpanded ? "rotate-180" : ""
-            }`}
-          >
-            <OrbitIcon name="chevron" className="h-3.5 w-3.5" />
-          </span>
-        </div>
+        )}
+        <OrbitIcon name="chevron" className={`agent-trace__chevron${isExpanded ? " agent-trace__chevron--open" : ""}`} />
       </button>
 
-      {/* Expanded Hierarchical Steps / Timeline */}
-      {isExpanded && (
-        <div className="border-t border-teal-100/60 bg-white/70 px-4 py-3">
-          <div className="relative mr-2 space-y-3.5 border-r-2 border-teal-200/70 py-1 pr-4">
-            {allSteps.map((step, index) => {
-              const isCurrent = step.state === "running";
-              const isFailed = step.state === "failed";
+      {live && <span className="agent-trace__bar" aria-hidden="true" />}
 
-              return (
-                <div key={step.id || index} className="relative group text-right">
-                  {/* Timeline Node on vertical line */}
-                  <span
-                    className={`absolute -right-[1.45rem] flex h-5 w-5 items-center justify-center rounded-full shadow-xs transition-colors ${
-                      isCurrent
-                        ? "border-2 border-teal-500 bg-white text-teal-600 ring-4 ring-teal-100 animate-pulse"
-                        : isFailed
-                        ? "border border-red-300 bg-red-50 text-red-600"
-                        : "border border-emerald-300 bg-emerald-50 text-emerald-600"
-                    }`}
-                  >
-                    {isCurrent ? (
-                      <span className="h-2 w-2 rounded-full bg-teal-600" />
-                    ) : isFailed ? (
-                      <span className="text-[10px] font-bold">!</span>
-                    ) : (
-                      <OrbitIcon name="check" className="h-3 w-3 stroke-[2.5]" />
-                    )}
-                  </span>
-
-                  {/* Step Content */}
-                  <div className="min-w-0 pr-1">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5 font-medium text-slate-800 text-[12px]">
-                        <OrbitIcon
-                          name={agentToolIcon(step.tool, step.status)}
-                          className="h-3.5 w-3.5 shrink-0 text-teal-700"
-                        />
-                        <span>{step.label}</span>
-                      </div>
-
-                      {/* State Pill */}
-                      {isCurrent ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-teal-100 px-2 py-0.5 text-[10px] font-medium text-teal-800">
-                          <span className="h-1.5 w-1.5 rounded-full bg-teal-600 animate-ping" />
-                          در حال انجام...
-                        </span>
-                      ) : isFailed ? (
-                        <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-medium text-red-700">
-                          خطا در این گام
-                        </span>
-                      ) : (
-                        <span className="text-[10px] text-emerald-700 font-medium">
-                          انجام شد
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Step Detail / Args Preview */}
-                    {step.detail && (
-                      <div className="mt-1 rounded-lg border border-slate-100 bg-slate-50/80 px-2.5 py-1 text-[11px] text-slate-600 break-words">
-                        <bdi>{step.detail}</bdi>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+      {mounted && (
+      <div id={bodyId} className="agent-trace__body" data-open={isExpanded}>
+        <div>
+          <ol className="agent-trace__steps">
+            {allSteps.map((step, index) => (
+              <li
+                key={step.id || index}
+                className={`agent-trace__step agent-trace__step--${step.state}`}
+                style={{ "--i": Math.min(index, 8) } as React.CSSProperties}
+              >
+                <span className="agent-trace__step-label">
+                  {step.label}
+                  {step.state === "failed" && <span className="agent-trace__step-fail"> · ناموفق</span>}
+                </span>
+                {step.detail && <bdi className="agent-trace__detail">{step.detail}</bdi>}
+              </li>
+            ))}
+          </ol>
         </div>
+      </div>
       )}
     </div>
   );

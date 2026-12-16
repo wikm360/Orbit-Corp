@@ -1,200 +1,166 @@
 "use client";
 
-/** قراردادها — کارت‌های خلاصه، نوار ابزار فیلتر/جست‌وجو، جدول با مرتب‌سازی و صفحه‌بندی،
- *  فرم ساخت/ویرایش، دیالوگ ورود از اکسل و خروجی اکسل/CSV. */
+/** قراردادها — فهرست سمت‌سرور با فیلتر روی هر ستون، مرتب‌سازی، جمع‌های کل نتایج و خروجی هم‌فیلتر. */
 
+import type { ColumnsType } from "antd/es/table";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
 
-import { downloadTechnicalOfficeFile, technicalOfficeApi } from "../api/technicalOfficeApi";
-import { runSoon } from "../lib/defer";
-import { ContractFormDialog } from "../components/ContractFormDialog";
-import { DeleteDialog, RowAction } from "../components/DeleteDialog";
-import { ImportDialog } from "../components/ImportDialog";
-import { Button, EmptyState, ErrorState, Pagination, StatusBadge, SummaryCard } from "../components/ui";
-import { formatRial } from "../lib/format";
-import type { Contract, ContractStatus } from "../types";
+import { Button } from "@/shared/components/ui/Button";
 
-const PAGE_SIZE = 25;
+import { technicalOfficeApi } from "../api/technicalOfficeApi";
+import { ContractFormDialog } from "../components/dialogs/ContractFormDialog";
+import { DeleteDialog } from "../components/dialogs/DeleteDialog";
+import { ImportDialog } from "../components/dialogs/ImportDialog";
+import { ContractStatusTag, KpiStrip, RowMenu, TwoLine } from "../components/kit";
+import { PageTitle } from "../components/PageTitle";
+import { choiceFilter, rangeFilter, textFilter } from "../components/table/ColumnFilters";
+import { ListToolbar, type ChipDef } from "../components/table/ListToolbar";
+import { ServerTable, sortable } from "../components/table/ServerTable";
+import { useColumnVisibility } from "../hooks/useColumnVisibility";
+import { useListExport } from "../hooks/useListExport";
+import { useListQuery } from "../hooks/useListQuery";
+import { useRemoteList } from "../hooks/useRemoteList";
+import { CONTRACT_STATUS_LABEL, formatCompactRial, formatNumber, toFa } from "../lib/format";
+import type { Contract } from "../types";
 
-type SortKey = "display_name" | "contract_no" | "contractor_company" | "amount" | "status";
+const OPTIONAL = [
+  { key: "contractor", label: "پیمانکار" },
+  { key: "employer", label: "کارفرما" },
+  { key: "province", label: "استان" },
+  { key: "date", label: "تاریخ قرارداد" },
+  { key: "status", label: "وضعیت" },
+  { key: "discipline", label: "رشته کار" },
+  { key: "supervisor", label: "دستگاه نظارت" },
+  { key: "duration", label: "مدت (ماه)" },
+];
+const DEFAULT_VISIBLE = ["contractor", "employer", "province", "date", "status"];
 
 export function ContractsScreen() {
-  const [items, setItems] = useState<Contract[]>([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [q, setQ] = useState("");
-  const [province, setProvince] = useState("");
-  const [employer, setEmployer] = useState("");
-  const [company, setCompany] = useState("");
-  const [status, setStatus] = useState<"" | ContractStatus>("");
-  const [offset, setOffset] = useState(0);
-  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "display_name", dir: 1 });
-  const [formTarget, setFormTarget] = useState<Contract | null | undefined>(undefined); // undefined = closed
+  const router = useRouter();
+  const query = useListQuery({ defaultSort: { orderBy: "created_at", order: "desc" } });
+  const { data, loading, error, reload } = useRemoteList(() => technicalOfficeApi.listContracts(query.params), JSON.stringify(query.params));
+  const { data: facets } = useRemoteList(() => technicalOfficeApi.contractFacets(), "facets");
+  const exportList = useListExport("contracts", query.params);
+  const columnsState = useColumnVisibility("contracts", DEFAULT_VISIBLE);
+  const [formTarget, setFormTarget] = useState<Contract | null | undefined>(undefined);
   const [deleteTarget, setDeleteTarget] = useState<Contract | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const summary = data?.summary;
+  const show = (key: string) => columnsState.visible.includes(key);
 
-  const filters = useMemo(
-    () => ({ q: q || undefined, province: province || undefined, employer: employer || undefined, contractor_company: company || undefined, status: (status || undefined) as ContractStatus | undefined }),
-    [q, province, employer, company, status]
-  );
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const page = await technicalOfficeApi.listContracts({ ...filters, limit: 500, offset: 0 });
-      setItems(page.items);
-      setTotal(page.total);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "دریافت قراردادها ناموفق بود");
-    } finally {
-      setLoading(false);
+  const columns = useMemo<ColumnsType<Contract>>(() => {
+    const cols: ColumnsType<Contract> = [
+      {
+        title: "قرارداد",
+        ...sortable(query, "display_name"),
+        width: 260,
+        render: (_, row) => (
+          <TwoLine primary={<Link href={`/technical-office/contracts/${row.id}`} className="to-link-strong">{row.display_name}</Link>} secondary={row.contract_no} dirSecondary="ltr" />
+        ),
+      },
+    ];
+    if (show("contractor")) cols.push({ title: "پیمانکار", ...sortable(query, "contractor_company"), ...textFilter(query, "contractor_company", "پیمانکار", facets?.contractor_companies), width: 170, render: (_, row) => row.contractor_company });
+    if (show("employer")) cols.push({ title: "کارفرما", ...sortable(query, "employer"), ...textFilter(query, "employer", "کارفرما", facets?.employers), width: 150, render: (_, row) => row.employer ?? <span className="to-muted">—</span> });
+    if (show("province")) cols.push({ title: "استان", ...sortable(query, "province"), ...textFilter(query, "province", "استان", facets?.provinces), width: 100, render: (_, row) => row.province ?? <span className="to-muted">—</span> });
+    if (show("discipline")) cols.push({ title: "رشته کار", ...textFilter(query, "discipline", "رشته کار", facets?.disciplines), width: 140, render: (_, row) => row.discipline ?? <span className="to-muted">—</span> });
+    if (show("supervisor")) cols.push({ title: "دستگاه نظارت", ...textFilter(query, "supervisor", "دستگاه نظارت", facets?.supervisors), width: 160, render: (_, row) => row.supervisor ?? <span className="to-muted">—</span> });
+    if (show("date")) cols.push({ title: "تاریخ", ...sortable(query, "contract_date"), ...rangeFilter(query, "date_from", "date_to", "date"), width: 110, render: (_, row) => (row.contract_date ? <span dir="ltr">{toFa(row.contract_date)}</span> : <span className="to-muted">—</span>) });
+    if (show("duration")) cols.push({ title: "مدت", ...sortable(query, "duration_months"), className: "to-num-col", width: 90, render: (_, row) => (row.duration_months != null ? <span className="to-num">{toFa(String(row.duration_months))}</span> : <span className="to-muted">—</span>) });
+    cols.push({ title: "مبلغ (ریال)", ...sortable(query, "amount"), ...rangeFilter(query, "amount_min", "amount_max", "amount"), className: "to-num-col", width: 150, render: (_, row) => (row.amount ? <span className="to-num">{formatNumber(row.amount)}</span> : <span className="to-muted">—</span>) });
+    if (show("status")) {
+      cols.push({
+        title: "وضعیت",
+        ...sortable(query, "status"),
+        ...choiceFilter(query, "status", Object.entries(CONTRACT_STATUS_LABEL).map(([value, label]) => ({ value, label })), true),
+        width: 90,
+        render: (_, row) => <ContractStatusTag status={row.status} />,
+      });
     }
-  }, [filters]);
-
-  useEffect(() => runSoon(() => void load()), [load]);
-
-  const stats = useMemo(() => {
-    const active = items.filter((item) => item.status === "active").length;
-    const closed = items.filter((item) => item.status === "closed").length;
-    const cancelled = items.filter((item) => item.status === "cancelled").length;
-    const amountSum = items.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
-    return { total, active, closed, cancelled, amountSum };
-  }, [items, total]);
-
-  const sorted = useMemo(() => {
-    const rows = [...items];
-    rows.sort((a, b) => {
-      if (sort.key === "amount") {
-        return ((Number(a.amount) || 0) - (Number(b.amount) || 0)) * sort.dir;
-      }
-      const left = String(a[sort.key] ?? "");
-      const right = String(b[sort.key] ?? "");
-      return left.localeCompare(right, "fa-IR") * sort.dir;
+    cols.push({
+      title: "",
+      key: "actions",
+      width: 44,
+      fixed: "end",
+      render: (_, row) => (
+        <RowMenu
+          items={[
+            { key: "open", label: "باز کردن", onClick: () => router.push(`/technical-office/contracts/${row.id}`) },
+            { key: "edit", label: "ویرایش", onClick: () => setFormTarget(row) },
+            { key: "statements", label: "صورت‌وضعیت‌ها", onClick: () => router.push(`/technical-office/statements?contract_id=${row.id}`) },
+            "divider" as const,
+            { key: "delete", label: "حذف", danger: true, onClick: () => setDeleteTarget(row) },
+          ]}
+        />
+      ),
     });
-    return rows.slice(offset, offset + PAGE_SIZE);
-  }, [items, sort, offset]);
+    return cols;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `show` derives from `columnsState.visible`.
+  }, [query, facets, columnsState.visible]);
 
-  function toggleSort(key: SortKey) {
-    setSort((current) => ({ key, dir: current.key === key && current.dir === 1 ? -1 : 1 }));
-    setOffset(0);
-  }
+  const chips: ChipDef[] = [
+    { keys: ["q"], label: "جست‌وجو" },
+    { keys: ["contractor_company"], label: "پیمانکار" },
+    { keys: ["employer"], label: "کارفرما" },
+    { keys: ["province"], label: "استان" },
+    { keys: ["discipline"], label: "رشته" },
+    { keys: ["supervisor"], label: "نظارت" },
+    { keys: ["status"], label: "وضعیت", format: (f) => f.status!.split(",").map((value) => CONTRACT_STATUS_LABEL[value] ?? value).join("، ") },
+    { keys: ["amount_min", "amount_max"], label: "مبلغ", format: (f) => `${f.amount_min ? formatNumber(f.amount_min) : "…"} تا ${f.amount_max ? formatNumber(f.amount_max) : "…"}` },
+    { keys: ["date_from", "date_to"], label: "تاریخ", format: (f) => `${toFa(f.date_from ?? "…")} تا ${toFa(f.date_to ?? "…")}` },
+  ];
+  // The search box shows `q` itself; its chip would just repeat it.
+  const visibleChips = chips.filter((chip) => chip.keys[0] !== "q");
 
-  async function download(format: "csv" | "xlsx") {
-    const params = new URLSearchParams({ format });
-    Object.entries(filters).forEach(([key, value]) => value && params.set(key, String(value)));
-    await downloadTechnicalOfficeFile(`/technical-office/contracts/export?${params}`, `contracts.${format}`);
-  }
-
-  const th = (key: SortKey, label: string) => (
-    <th className="p-3">
-      <button type="button" onClick={() => toggleSort(key)} className="inline-flex items-center gap-1 hover:text-teal-700">
-        {label}
-        {sort.key === key && <span aria-hidden="true">{sort.dir === 1 ? "▲" : "▼"}</span>}
-      </button>
-    </th>
-  );
+  const amount = formatCompactRial(summary?.amount_total ?? "0");
 
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <SummaryCard title="کل قراردادها" value={stats.total.toLocaleString("fa-IR")} />
-        <SummaryCard title="فعال" value={stats.active.toLocaleString("fa-IR")} tone="green" />
-        <SummaryCard title="مختوم" value={stats.closed.toLocaleString("fa-IR")} />
-        <SummaryCard title="لغو شده" value={stats.cancelled.toLocaleString("fa-IR")} tone="red" />
-        <SummaryCard title="جمع مبالغ (صفحهٔ فعلی)" value={formatRial(stats.amountSum)} hint="فیلترها روی جمع اثر می‌گذارند" />
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-100 bg-white p-3">
-        <input
-          value={q}
-          onChange={(event) => {
-            setQ(event.target.value);
-            setOffset(0);
-          }}
-          placeholder="جست‌وجو در شماره قرارداد و نام‌ها…"
-          className="h-9 min-w-48 flex-1 rounded-lg border border-slate-200 px-2.5 text-xs outline-none focus:border-teal-400"
-          aria-label="جست‌وجو"
-        />
-        <input value={province} onChange={(event) => { setProvince(event.target.value); setOffset(0); }} placeholder="استان" className="h-9 w-28 rounded-lg border border-slate-200 px-2.5 text-xs outline-none focus:border-teal-400" aria-label="استان" />
-        <input value={employer} onChange={(event) => { setEmployer(event.target.value); setOffset(0); }} placeholder="کارفرما" className="h-9 w-36 rounded-lg border border-slate-200 px-2.5 text-xs outline-none focus:border-teal-400" aria-label="کارفرما" />
-        <input value={company} onChange={(event) => { setCompany(event.target.value); setOffset(0); }} placeholder="شرکت" className="h-9 w-40 rounded-lg border border-slate-200 px-2.5 text-xs outline-none focus:border-teal-400" aria-label="شرکت" />
-        <select value={status} onChange={(event) => { setStatus(event.target.value as ContractStatus | ""); setOffset(0); }} className="h-9 rounded-lg border border-slate-200 px-2 text-xs outline-none focus:border-teal-400" aria-label="وضعیت">
-          <option value="">همهٔ وضعیت‌ها</option>
-          <option value="active">فعال</option>
-          <option value="closed">مختوم</option>
-          <option value="cancelled">لغو شده</option>
-        </select>
-        <span className="flex-1" />
-        <Button onClick={() => setFormTarget(null)}>رکورد جدید</Button>
-        <Button variant="soft" onClick={() => setImportOpen(true)}>ورود از اکسل</Button>
-        <Button variant="soft" onClick={() => void download("xlsx")}>خروجی اکسل</Button>
-        <Button variant="soft" onClick={() => void download("csv")}>خروجی CSV</Button>
-      </div>
-
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-        {loading ? (
-          <p className="p-8 text-center text-sm text-slate-400">در حال بارگذاری…</p>
-        ) : error ? (
-          <ErrorState message={error} onRetry={() => void load()} />
-        ) : items.length === 0 ? (
-          <EmptyState
-            message="هنوز قراردادی ثبت نشده است — اولین قرارداد را ایجاد کنید یا از اکسل وارد کنید."
-            action={<Button onClick={() => setFormTarget(null)}>ایجاد قرارداد</Button>}
-          />
-        ) : (
-          <>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[880px] text-right text-xs">
-                <thead className="bg-slate-50 text-slate-500">
-                  <tr>
-                    {th("display_name", "قرارداد")}
-                    {th("contract_no", "شماره قرارداد")}
-                    {th("contractor_company", "پیمانکار")}
-                    <th className="p-3">کارفرما</th>
-                    <th className="p-3">استان</th>
-                    {th("amount", "مبلغ قرارداد")}
-                    {th("status", "وضعیت")}
-                    <th className="p-3">اقدامات</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {sorted.map((contract) => (
-                    <tr key={contract.id} className="border-t border-slate-100 transition hover:bg-slate-50/60">
-                      <td className="max-w-56 truncate p-3 font-medium text-slate-800" title={contract.display_name}>
-                        <Link href={`/technical-office/contracts/${contract.id}`} className="hover:text-teal-700">
-                          {contract.display_name}
-                        </Link>
-                      </td>
-                      <td className="p-3" dir="ltr">{contract.contract_no}</td>
-                      <td className="p-3 text-slate-600">{contract.contractor_company}</td>
-                      <td className="p-3 text-slate-600">{contract.employer ?? "—"}</td>
-                      <td className="p-3 text-slate-600">{contract.province ?? "—"}</td>
-                      <td className="p-3" dir="ltr">{formatRial(contract.amount)}</td>
-                      <td className="p-3"><StatusBadge status={contract.status} /></td>
-                      <td className="p-3">
-                        <span className="flex flex-wrap gap-0.5">
-                          <RowAction onClick={() => setFormTarget(contract)}>ویرایش</RowAction>
-                          <RowAction tone="danger" onClick={() => setDeleteTarget(contract)}>حذف</RowAction>
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <Pagination offset={offset} limit={PAGE_SIZE} total={total} onPage={setOffset} />
-          </>
-        )}
-      </div>
-
-      {formTarget !== undefined && (
-        <ContractFormDialog contract={formTarget} onClose={() => setFormTarget(undefined)} onSaved={() => void load()} />
-      )}
-      {deleteTarget && <DeleteDialog kind="contract" target={{ id: deleteTarget.id, label: deleteTarget.display_name }} onClose={() => setDeleteTarget(null)} onDeleted={() => void load()} />}
-      {importOpen && <ImportDialog kind="contracts" onClose={() => setImportOpen(false)} onImported={() => void load()} />}
+    <div className="to-page">
+      <PageTitle title="قراردادها" description="فهرست قراردادهای شرکت‌های هم‌مجموعه؛ روی سرستون هر ستون فیلتر و مرتب‌سازی دارید." crumbs={[{ label: "دفتر فنی", href: "/technical-office/contracts" }, { label: "قراردادها" }]} />
+      <KpiStrip
+        items={[
+          { label: "قراردادها", value: toFa(String(summary?.total_count ?? 0)) },
+          { label: "فعال", value: toFa(String(summary?.active_count ?? 0)), tone: "good" },
+          { label: "مختوم", value: toFa(String(summary?.closed_count ?? 0)) },
+          { label: "لغو شده", value: toFa(String(summary?.cancelled_count ?? 0)), tone: (summary?.cancelled_count ?? 0) > 0 ? "bad" : "default" },
+          { label: "جمع مبلغ قراردادها", value: amount.short, title: amount.full, hint: query.activeFilterCount ? "با فیلتر فعلی" : undefined },
+        ]}
+      />
+      <ListToolbar
+        query={query}
+        searchPlaceholder="جست‌وجوی نام، شمارهٔ قرارداد یا پیمانکار…"
+        chips={visibleChips}
+        primary={{ label: "قرارداد جدید", onClick: () => setFormTarget(null) }}
+        columns={{ choices: OPTIONAL, visible: columnsState.visible, onChange: columnsState.setVisible, onReset: columnsState.reset }}
+        actions={[
+          { key: "import", group: "import", label: "ورود از اکسل", onClick: () => setImportOpen(true) },
+          { key: "xlsx", group: "export", label: "خروجی اکسل", onClick: () => void exportList("xlsx") },
+          { key: "csv", group: "export", label: "خروجی CSV", onClick: () => void exportList("csv") },
+        ]}
+      />
+      <ServerTable<Contract>
+        columns={columns}
+        rows={data?.items ?? []}
+        total={data?.total ?? 0}
+        loading={loading}
+        error={error}
+        onRetry={() => void reload()}
+        query={query}
+        rowKey={(row) => row.id}
+        onRowClick={(row) => router.push(`/technical-office/contracts/${row.id}`)}
+        minWidth={1000}
+        empty={
+          <div className="to-empty">
+            <p className="to-empty__title">هنوز قراردادی ثبت نشده است.</p>
+            <p className="to-empty__text">اولین قرارداد را بسازید یا از اکسل وارد کنید.</p>
+            <Button size="sm" onClick={() => setFormTarget(null)}>قرارداد جدید</Button>
+          </div>
+        }
+      />
+      {formTarget !== undefined && <ContractFormDialog contract={formTarget} onClose={() => setFormTarget(undefined)} onSaved={() => void reload()} />}
+      {deleteTarget && <DeleteDialog kind="contract" target={{ id: deleteTarget.id, label: deleteTarget.display_name }} onClose={() => setDeleteTarget(null)} onDeleted={() => void reload()} />}
+      {importOpen && <ImportDialog kind="contracts" onClose={() => setImportOpen(false)} onImported={() => void reload()} />}
     </div>
   );
 }

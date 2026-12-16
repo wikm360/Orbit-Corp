@@ -123,6 +123,43 @@ export interface Page<T> {
   total: number;
 }
 
+/** Totals over the ENTIRE filtered set of a list (not just the visible page). */
+export interface ContractsSummary {
+  total_count: number;
+  active_count: number;
+  closed_count: number;
+  cancelled_count: number;
+  amount_total: string;
+}
+
+export interface ContractPage extends Page<Contract> {
+  summary?: ContractsSummary | null;
+}
+
+export interface StatementPage extends Page<Statement> {
+  summary?: StatementsSummary | null;
+}
+
+export interface IncomePage extends Page<Income> {
+  summary?: IncomeSummary | null;
+}
+
+export interface ContractFacets {
+  provinces: string[];
+  employers: string[];
+  contractor_companies: string[];
+  disciplines: string[];
+  executive_fields: string[];
+  supervisors: string[];
+}
+
+export type ApprovalStage = "contractor" | "consultant" | "employer";
+
+export interface BulkWorkflowResult {
+  updated: number;
+  missing: string[];
+}
+
 export interface IncomeSummary {
   total_count: number;
   draft_count: number;

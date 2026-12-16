@@ -9,8 +9,9 @@ import { AgentActivity, ChatMessage } from "../types";
 import { MessageBubble } from "./MessageBubble";
 import { MentionDropdown, MentionItem } from "./MentionDropdown";
 import { AgentActivityBanner } from "./AgentActivityBanner";
-import { AssistantOrb } from "./AssistantOrb";
 import { ListSkeleton } from "@/shared/components/Skeletons";
+import { useSendFlight } from "../hooks/useSendFlight";
+import { useCalmGrid } from "../hooks/useCalmGrid";
 
 export interface AvailableDoc {
   id: string;
@@ -109,6 +110,7 @@ function ProjectPicker({
       disabled={disabled || options.length === 0}
       onClick={() => setOpen((current) => !current)}
       onKeyDown={(event) => { if (event.key === "ArrowDown" || event.key === "Enter") { event.preventDefault(); setOpen(true); } }}
+      data-selected={value ? "true" : undefined}
       className="chat-project-picker__trigger"
     >
       <span className="truncate">{(value ? selected?.label : null) || placeholder}</span>
@@ -162,6 +164,8 @@ export function ChatWindow({
   const scrollAreaRef = useRef<HTMLDivElement>(null);
 
   const stickToBottomRef = useRef(true);
+  const launchSendFlight = useSendFlight(messages, scrollAreaRef);
+  useCalmGrid(messages.length > 0 || isLoadingConversation);
   const composerBusy = isSending || (!group && isStreaming) || isLoadingConversation || uploading || isUploadingDocument;
   const sendBlocked = composerBusy || isDocumentProcessing || isDocumentStatusLoading;
   const failedDocuments = conversationDocuments.filter((document) => document.status === "failed");
@@ -272,6 +276,7 @@ export function ChatWindow({
   function submit() {
     if (!draft.trim() || sendBlocked) return;
     stickToBottomRef.current = true;
+    launchSendFlight(draft, textareaRef.current?.getBoundingClientRect());
     onSend(draft.trim());
     setDraft("");
     setMentionQuery(null);
@@ -324,17 +329,6 @@ export function ChatWindow({
             <div className="m-auto w-full max-w-2xl"><ListSkeleton rows={3} /></div>
           ) : messages.length === 0 ? (
             <div className="m-auto w-full max-w-[760px] py-5 sm:py-8">
-              {!group && <AssistantOrb />}
-              {!group && onProjectChange && <div className="chat-project-picker">
-                <ProjectPicker
-                  ariaLabel="محدودهٔ دانش"
-                  value={selectedProjectId}
-                  onChange={onProjectChange}
-                  options={projectOptions}
-                  placeholder={activeProjectName || "اتصال به پروژه"}
-                  disabled={composerBusy || isLoadingConversation}
-                />
-              </div>}
               {!group && <button type="button" className="chat-accessibility-action" aria-label="خلاصهٔ یک سند" onClick={() => { setDraft("خلاصهٔ یک سند را آماده کن."); textareaRef.current?.focus(); }}>خلاصهٔ یک سند</button>}
               {group && <span className="sr-only">برای کمک دستیار، {AI_TRIGGER_TOKEN} را در پیام بنویسید.</span>}
             </div>
@@ -412,26 +406,35 @@ export function ChatWindow({
         )}
 
         {report && <div className="mx-auto mb-2 max-h-48 max-w-3xl overflow-y-auto"><BatchUploadSummary report={report} documents={conversationDocuments} isUploading={uploading} /></div>}
-        <div className="mx-auto flex w-full max-w-[820px] items-end gap-2 rounded-[10px] border border-white/10 bg-[#111d3d]/90 p-3 shadow-[0_12px_34px_-16px_rgba(0,0,0,.8)] transition focus-within:border-[#4d8dff]/60 focus-within:ring-2 focus-within:ring-[#4d8dff]/15">
+        {!group && onProjectChange && (
+          <div className="chat-context">
+            <ProjectPicker
+              ariaLabel="محدودهٔ دانش"
+              value={selectedProjectId}
+              onChange={onProjectChange}
+              options={projectOptions}
+              placeholder={activeProjectName || "بدون پروژه"}
+              disabled={composerBusy || isLoadingConversation}
+            />
+          </div>
+        )}
+        <div className="ocean-composer hp-chat-composer mx-auto flex w-full max-w-[820px] items-end gap-2">
           <div ref={attachmentPickerRef} className="relative shrink-0">
-          {uploadMenuOpen && !composerBusy && <div className="absolute bottom-full right-0 z-20 mb-2 w-[250px] max-w-[80vw] rounded-lg border border-white/10 bg-[#111d3d] p-1 text-slate-100 shadow-lg">
-            {messages.length > 0 && !group && onProjectChange && <div className="border-b border-white/10 p-1.5">
-              <ProjectPicker ariaLabel="اتصال اختیاری به پروژه" value={selectedProjectId} onChange={onProjectChange} options={projectOptions} placeholder={activeProjectName || "اتصال به پروژه"} />
-            </div>}
-            <button type="button" className="w-full rounded-md p-2 text-right text-xs hover:bg-white/10" onClick={() => { setUploadMenuOpen(false); fileRef.current?.click(); }}>انتخاب فایل‌ها</button>
-            <button type="button" className="w-full rounded-md p-2 text-right text-xs hover:bg-white/10" onClick={() => { setUploadMenuOpen(false); folderRef.current?.click(); }}>انتخاب پوشه</button>
+          {uploadMenuOpen && !composerBusy && <div className="hp-chat-composer__menu absolute bottom-full right-0 z-20 mb-2 w-[250px] max-w-[80vw] p-1">
+            <button type="button" className="hp-chat-composer__menu-item" onClick={() => { setUploadMenuOpen(false); fileRef.current?.click(); }}>انتخاب فایل‌ها</button>
+            <button type="button" className="hp-chat-composer__menu-item" onClick={() => { setUploadMenuOpen(false); folderRef.current?.click(); }}>انتخاب پوشه</button>
           </div>}
           <button
             type="button"
             onClick={() => setUploadMenuOpen((current) => !current)}
             aria-expanded={uploadMenuOpen}
             disabled={composerBusy || !onUpload}
-            className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-white/10 text-slate-300 transition hover:bg-white/10 disabled:opacity-40"
+            className="ocean-composer__tool ocean-composer__tool--square hp-chat-composer__attach"
             aria-label="افزودن سند به این گفتگو"
             title="افزودن سند به این گفتگو"
           >
             {uploading || isUploadingDocument ? (
-              <span className="h-4 w-4 animate-spin rounded-full border-2 border-gray-400 border-t-gray-800" />
+              <span className="hp-chat-composer__spinner h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
             ) : (
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5">
                 <path strokeLinecap="round" d="M12 5v14M5 12h14" />
@@ -462,7 +465,7 @@ export function ChatWindow({
             ref={textareaRef}
             rows={1}
             aria-label="پیام"
-            className="min-w-0 flex-1 resize-none overflow-y-auto bg-transparent px-2 py-1.5 text-[14px] leading-7 text-slate-100 outline-none placeholder:text-slate-500 disabled:cursor-not-allowed disabled:opacity-60"
+            className="ocean-composer__input hp-chat-composer__input min-w-0 flex-1 resize-none overflow-y-auto px-3 py-1.5 text-[14px] leading-7 disabled:cursor-not-allowed disabled:opacity-60"
             style={{ maxHeight: MAX_TEXTAREA_HEIGHT_PX }}
             placeholder={
               group
@@ -481,7 +484,7 @@ export function ChatWindow({
             onClick={!group && isStreaming ? onStop : undefined}
             disabled={!group && isStreaming ? false : !draft.trim() || sendBlocked}
             aria-label={!group && isStreaming ? "توقف دریافت پاسخ" : isDocumentProcessing ? "در حال پردازش فایل‌ها" : isDocumentStatusLoading ? "در حال دریافت وضعیت فایل‌ها" : "ارسال پیام"}
-            className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[#397ff0] text-white shadow-[0_0_18px_-4px_rgba(77,141,255,.8)] transition hover:bg-[#4d8dff] disabled:bg-white/10 disabled:text-slate-500"
+            className={`ocean-send hp-chat-composer__send${!group && isStreaming ? " hp-chat-composer__send--stop" : ""}`}
           >
             {!group && isStreaming ? (
               <span className="h-3 w-3 rounded-sm bg-white" />
@@ -492,7 +495,7 @@ export function ChatWindow({
             )}
           </button>
         </div>
-        {(isDocumentProcessing || isDocumentStatusLoading) && <p role="status" className="mx-auto mt-2 max-w-3xl text-center text-[10px] leading-5 text-slate-400">{isDocumentProcessing ? "فایل در حال پردازش است" : "در حال دریافت وضعیت فایل"}</p>}
+        {(isDocumentProcessing || isDocumentStatusLoading) && <p role="status" className="mx-auto mt-2 max-w-3xl text-center text-[10px] leading-5 text-[var(--text-muted)]">{isDocumentProcessing ? "فایل در حال پردازش است" : "در حال دریافت وضعیت فایل"}</p>}
       </form>
     </div>
   );

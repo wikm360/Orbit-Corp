@@ -2,7 +2,7 @@ import { cache } from "react";
 import { connection } from "next/server";
 import type { Branding } from "@/shared/types";
 
-/** Shown only while the backend cannot be reached (the CSS variables in globals.css hold the matching default colours). */
+/** Shown only while the backend cannot be reached. */
 export const FALLBACK_BRANDING: Omit<Branding, "palette"> & { palette: null } = {
   name: "سازمان",
   short_name: "سازمان",
@@ -12,7 +12,7 @@ export const FALLBACK_BRANDING: Omit<Branding, "palette"> & { palette: null } = 
   product_label: "ORBIT WORKSPACE",
   login_headline: "هر سؤالی درباره‌ی اسناد سازمان داری، همین‌جا بپرس.",
   login_footer: "ابزار داخلی کارکنان • دسترسی فقط با حساب سازمانی",
-  colors: { brand: "#3446b8", accent: "#e8c523", highlight: "#25b8b4" },
+  colors: { brand: "#111413", accent: "#8b7cf6", highlight: "#2eacaa" },
   palette: null,
   logo_url: null,
   updated_at: null,

@@ -1,80 +1,49 @@
-import { ORBIT_COLORS } from "./tokens";
+import { getChartSeriesColors, getHostpayColors, getOrbitColors, type OceanThemeMode } from "./tokens";
 
 const VazirFont = "var(--font-vazirmatn), Vazirmatn, Tahoma, sans-serif";
 
-/** The abyss at night — cyan-on-navy, matching the dark --ocean-* tokens. */
-export const ORBIT_DARK_ECHARTS_THEME = {
-  backgroundColor: "transparent",
-  color: ["#3D8BFF", "#2BB8B4", "#F2C230", "#9B8CFF", "#FF8C85"],
-  textStyle: {
-    color: ORBIT_COLORS.text,
-    fontFamily: VazirFont,
-  },
-  title: {
-    textStyle: { color: ORBIT_COLORS.text },
-    subtextStyle: { color: ORBIT_COLORS.muted },
-  },
-  legend: { textStyle: { color: ORBIT_COLORS.muted } },
-  categoryAxis: {
-    axisLine: { lineStyle: { color: "rgba(116, 158, 226, 0.35)" } },
-    axisTick: { lineStyle: { color: "rgba(116, 158, 226, 0.35)" } },
-    axisLabel: { color: ORBIT_COLORS.muted },
-    splitLine: { lineStyle: { color: "rgba(116, 158, 226, 0.1)" } },
-  },
-  valueAxis: {
-    axisLine: { lineStyle: { color: "rgba(116, 158, 226, 0.35)" } },
-    axisTick: { lineStyle: { color: "rgba(116, 158, 226, 0.35)" } },
-    axisLabel: { color: ORBIT_COLORS.muted },
-    splitLine: { lineStyle: { color: "rgba(116, 158, 226, 0.13)" } },
-  },
-  line: { lineStyle: { width: 2 }, symbolSize: 6 },
-  bar: { itemStyle: { borderRadius: [4, 4, 0, 0] } },
-  tooltip: {
-    backgroundColor: "#0D1936",
-    borderColor: "rgba(116, 158, 226, 0.3)",
-    textStyle: { color: ORBIT_COLORS.text },
-  },
-} as const;
+/** ECharts theme for one appearance, built from the same palette as tokens.css. */
+export function buildEchartsTheme(mode: OceanThemeMode) {
+  const c = getHostpayColors(mode);
+  const ink = getOrbitColors(mode);
+  return {
+    backgroundColor: "transparent",
+    color: getChartSeriesColors(mode),
+    textStyle: { color: ink.text, fontFamily: VazirFont },
+    title: { textStyle: { color: ink.text }, subtextStyle: { color: ink.muted } },
+    legend: { textStyle: { color: ink.muted } },
+    categoryAxis: {
+      axisLine: { lineStyle: { color: c.borderSoft } },
+      axisTick: { lineStyle: { color: c.borderSoft } },
+      axisLabel: { color: ink.muted },
+      splitLine: { lineStyle: { color: c.borderSubtle } },
+    },
+    valueAxis: {
+      axisLine: { lineStyle: { color: c.borderSoft } },
+      axisTick: { lineStyle: { color: c.borderSoft } },
+      axisLabel: { color: ink.muted },
+      splitLine: { lineStyle: { color: c.divider } },
+    },
+    line: { lineStyle: { width: 2 }, symbolSize: 6 },
+    bar: { itemStyle: { borderRadius: [4, 4, 0, 0] } },
+    // Plain muted labels: ECharts' default outlined (text-border) labels smear on dark panels.
+    pie: { label: { color: ink.muted, textBorderWidth: 0 }, labelLine: { lineStyle: { color: c.borderSoft } } },
+    tooltip: {
+      backgroundColor: c.panel,
+      borderColor: mode === "light" ? c.borderSoft : c.accentBorder,
+      textStyle: { color: ink.text },
+    },
+  };
+}
 
-/** The same sea at noon — navy-on-ice, matching the light --ocean-* tokens. */
-export const ORBIT_LIGHT_ECHARTS_THEME = {
-  backgroundColor: "transparent",
-  color: ["#1F6FE8", "#0F7F7C", "#C9A70F", "#6A5CFF", "#C4455B"],
-  textStyle: {
-    color: "#0B2545",
-    fontFamily: VazirFont,
-  },
-  title: {
-    textStyle: { color: "#0B2545" },
-    subtextStyle: { color: "#527699" },
-  },
-  legend: { textStyle: { color: "#527699" } },
-  categoryAxis: {
-    axisLine: { lineStyle: { color: "rgba(13, 63, 110, 0.35)" } },
-    axisTick: { lineStyle: { color: "rgba(13, 63, 110, 0.35)" } },
-    axisLabel: { color: "#527699" },
-    splitLine: { lineStyle: { color: "rgba(13, 63, 110, 0.1)" } },
-  },
-  valueAxis: {
-    axisLine: { lineStyle: { color: "rgba(13, 63, 110, 0.35)" } },
-    axisTick: { lineStyle: { color: "rgba(13, 63, 110, 0.35)" } },
-    axisLabel: { color: "#527699" },
-    splitLine: { lineStyle: { color: "rgba(13, 63, 110, 0.13)" } },
-  },
-  line: { lineStyle: { width: 2 }, symbolSize: 6 },
-  bar: { itemStyle: { borderRadius: [4, 4, 0, 0] } },
-  tooltip: {
-    backgroundColor: "#F7FBFE",
-    borderColor: "rgba(13, 63, 110, 0.25)",
-    textStyle: { color: "#0B2545" },
-  },
-} as const;
+export const ORBIT_DARK_ECHARTS_THEME = buildEchartsTheme("dark");
+export const ORBIT_LIGHT_ECHARTS_THEME = buildEchartsTheme("light");
 
-/** ECharts theme name for the given ocean mode — registered by the chart wrappers. */
-export function oceanEchartsThemeName(mode: "dark" | "light"): "orbit-dark" | "orbit-light" {
+/** ECharts theme name for the given mode — registered by the chart wrappers. */
+export function oceanEchartsThemeName(mode: OceanThemeMode = "dark"): "orbit-dark" | "orbit-light" {
   return mode === "light" ? "orbit-light" : "orbit-dark";
 }
 
-export function oceanEchartsTheme(mode: "dark" | "light") {
+export function oceanEchartsTheme(mode: OceanThemeMode = "dark") {
   return mode === "light" ? ORBIT_LIGHT_ECHARTS_THEME : ORBIT_DARK_ECHARTS_THEME;
 }

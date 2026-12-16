@@ -13,11 +13,6 @@
 - src/app/(main)/layout.tsx
 - src/app/(main)/memories/page.tsx
 - src/app/(main)/profile/page.tsx
-- src/app/(main)/technical-office/contracts/[id]/page.tsx
-- src/app/(main)/technical-office/contracts/page.tsx
-- src/app/(main)/technical-office/incomes/page.tsx
-- src/app/(main)/technical-office/page.tsx
-- src/app/(main)/technical-office/statements/page.tsx
 - src/app/(main)/user-management/page.tsx
 - src/app/(main)/volume-reports/[id]/page.tsx
 - src/app/(main)/volume-reports/[id]/presentation/page.tsx
@@ -53,10 +48,9 @@
 - src/features/analytics-suite/lib/modules.ts
 - src/features/analytics-suite/types.ts
 - src/features/auth/api/authApi.ts
-- src/features/auth/components/BrandPanel.tsx
 - src/features/auth/hooks/useAuthStore.ts
 - src/features/auth/lib/errorMessages.ts
-- src/features/auth/screens/LoginScreen.tsx
+- src/features/auth/screens/LoginScreen.tsx — یک کارت وسط صفحه برای ورود/ثبت‌نام (بدون پنل برند)؛ استایل در `features/auth/auth.css` (`auth-*`)
 - src/features/auth/types.ts
 - src/features/branding/BrandLogo.tsx
 - src/features/branding/BrandingProvider.tsx
@@ -71,13 +65,13 @@
 - src/features/chat/components/AgentActivityBanner.tsx
 - src/features/chat/components/AssistantOrb.tsx
 - src/features/chat/components/ChatWindow.tsx
-- src/features/chat/components/ConversationSidebar.tsx
 - src/features/chat/components/MentionDropdown.tsx
 - src/features/chat/components/MessageBubble.tsx
 - src/features/chat/components/SourceCitation.tsx
 - src/features/chat/components/SqlResultCard.tsx
 - src/features/chat/components/TokenQuotaBanner.tsx
 - src/features/chat/hooks/useChat.ts
+- src/features/chat/hooks/useSendFlight.ts
 - src/features/chat/lib/agentStatus.ts
 - src/features/chat/lib/conversationDocuments.ts
 - src/features/chat/lib/eventStream.ts
@@ -128,22 +122,17 @@
 - src/features/memory/screens/MemoryScreen.tsx
 - src/features/memory/types.ts
 - src/features/profile/screens/ProfileScreen.tsx
-- src/features/technical-office/api/technicalOfficeApi.ts
-- src/features/technical-office/components/ContractFormDialog.tsx
-- src/features/technical-office/components/DeleteDialog.tsx
-- src/features/technical-office/components/ImportDialog.tsx
-- src/features/technical-office/components/IncomeFormDialog.tsx
-- src/features/technical-office/components/StatementFormDialog.tsx
-- src/features/technical-office/components/ui.tsx
-- src/features/technical-office/hooks/useTechnicalOfficeEnabled.ts
-- src/features/technical-office/lib/defer.ts
-- src/features/technical-office/lib/format.ts
-- src/features/technical-office/screens/ContractDetailScreen.tsx
-- src/features/technical-office/screens/ContractsScreen.tsx
-- src/features/technical-office/screens/IncomesScreen.tsx
-- src/features/technical-office/screens/StatementsScreen.tsx
-- src/features/technical-office/types.ts
 - src/features/user-management/screens/UserManagementScreen.tsx
+- src/app/(main)/technical-office/{layout,page}.tsx و contracts|contracts/[id]|statements|incomes/page.tsx — layout: Suspense + `technical-office.css` + قاب مشترک
+- src/features/technical-office/api/technicalOfficeApi.ts — API + `downloadListExport` (export با همان فیلترهای جدول)
+- src/features/technical-office/screens/{Contracts,Statements,Incomes,ContractDetail}Screen.tsx
+- src/features/technical-office/components/{StatementsTable,IncomesTable}.tsx — دفترهای کل (فیلتر ستونی، KPI کل-فیلتر، منوی ردیف، گزینش گروهی)؛ با `fixed`+`embedded` در تب‌های جزئیات قرارداد
+- src/features/technical-office/components/table/{ServerTable,ColumnFilters,ListToolbar}.tsx — جدول AntD سمت‌سرور، پنل‌های فیلتر سرستون (متنی/انتخابی/بازه)، نوار ابزار + چیپ فیلترهای فعال + ستون‌ها + ورود/خروجی
+- src/features/technical-office/components/form/{FormField,MoneyInput,JalaliDateInput,JalaliCalendar,RemoteSelect}.tsx
+- src/features/technical-office/components/dialogs/{ContractFormDialog,StatementFormDialog,IncomeFormDialog,ImportDialog,DeleteDialog,DialogFrame}.tsx — حذف ابتدا وابستگی‌ها را نشان می‌دهد؛ فرم درآمد رسید زنده کنار فرم دارد
+- src/features/technical-office/components/{kit,PageTitle}.tsx — KpiStrip، ApprovalStages، تگ‌ها، RowMenu، TwoLine
+- src/features/technical-office/hooks/{useListQuery,useRemoteList,useColumnVisibility,useListExport,useToast,useTechnicalOfficeEnabled}.ts
+- src/features/technical-office/lib/{format,jalali,defer}.ts · types.ts · technical-office.css
 - src/features/volume-reports/api/volumeReportApi.ts
 - src/features/volume-reports/components/ActivityPanel.tsx
 - src/features/volume-reports/components/AddReportFilesModal.tsx
@@ -196,7 +185,11 @@
 - src/shared/components/Skeletons.tsx
 - src/shared/components/StatTile.tsx
 - src/shared/components/index.ts
-- src/shared/components/layout/AppSidebar.tsx
+- src/shared/components/layout/AppSidebar.tsx — سایدبار اصلی (ریل آیکون بخش‌ها + کلید تم + پروفایل)؛ زیرسایدبار را فقط وقتی بخش فعال چیزی برای نمایش دارد رندر می‌کند.
+- src/shared/components/layout/sidebar/nav.ts — مدل ناوبری مشترک: بخش‌ها، زیرصفحه‌ها، قواعد دسترسی، `hasSubSidebar` (زیرسایدبار فقط برای چت یا بخشی با ≥۲ زیرصفحهٔ قابل‌دیدن).
+- src/shared/components/layout/sidebar/SubSidebar.tsx — زیرسایدبار: برای چت `ChatHistoryPanel`، برای بقیه فهرست زیرصفحه‌های بخش.
+- src/shared/components/layout/sidebar/ChatHistoryPanel.tsx — تاریخچهٔ گفتگوها (جست‌وجو، پروژه‌ها، نقطهٔ زندهٔ پاسخ‌گویی) با بارگذاری داده مختص خودش.
+- src/shared/components/layout/sidebar/icons.tsx — آیکون‌های مشترک سایدبارها.
 - src/shared/components/layout/OrbitBackground.tsx
 - src/shared/components/layout/OrbitTopBar.tsx
 - src/shared/components/layout/UserSwitcherHeader.tsx
@@ -219,3 +212,7 @@
 - src/shared/theme/echarts.ts
 - src/shared/theme/tokens.ts
 - src/shared/types/index.ts
+
+- `src/shared/components/layout/ThemeToggle.tsx` — کلید تم (تاریک/روشن) در ریل آیکون سایدبار.
+- `src/shared/theme/useThemeMode.ts` — حالت مؤثر تم (`"dark" | "light"`) برای AntD/ECharts/کد وابسته به پالت.
+- `src/features/chat/hooks/useCalmGrid.ts` — در چتِ دارای پیام، گرید پس‌زمینه را کم‌رنگ و غیرتعاملی می‌کند (`html[data-grid-calm]`).

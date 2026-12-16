@@ -1,0 +1,125 @@
+import type { User } from "@/shared/types";
+
+import type { IconName } from "./icons";
+
+/**
+ * Navigation model shared by the two sidebars:
+ *  - the main sidebar (AppSidebar) — the icon rail, one entry per *section*;
+ *  - the sub-sidebar (SubSidebar) — the panel beside it, listing what lives *inside* the active section.
+ * A section only gets a sub-sidebar when it has something to list (see `hasSubSidebar`).
+ */
+
+export type SidebarSection = "chat" | "technical" | "finance" | "reports" | "documents" | "workspace" | "admin" | "settings";
+
+/** `null` while a module probe is still running, then true/false. */
+type Flag = boolean | null | undefined;
+
+export interface SidebarContext {
+  user: User | null;
+  volumeEnabled: Flag;
+  technicalOfficeEnabled: Flag;
+  dailyPaymentsEnabled: Flag;
+}
+
+export interface RailItem {
+  key: SidebarSection;
+  href: string;
+  label: string;
+  icon: IconName;
+}
+
+export interface SubNavItem {
+  href: string;
+  label: string;
+  icon: IconName;
+  section: SidebarSection;
+  visible?: (ctx: SidebarContext) => boolean;
+  /** Defaults to `pathname.startsWith(href)`. */
+  isActive?: (pathname: string) => boolean;
+}
+
+const isAdmin = (user: User | null) => user?.role === "admin" || user?.role === "super_admin";
+
+export function sectionForPath(pathname: string): SidebarSection {
+  if (pathname.startsWith("/technical-office")) return "technical";
+  if (pathname.startsWith("/daily-payments") || pathname.startsWith("/budget-dashboard")) return "finance";
+  if (pathname.startsWith("/volume-reports")) return "reports";
+  if (pathname.startsWith("/documents")) return "documents";
+  if (pathname.startsWith("/workspace") || pathname.startsWith("/memories")) return "workspace";
+  if (pathname.startsWith("/admin") || pathname.startsWith("/user-management")) return "admin";
+  if (pathname.startsWith("/profile")) return "settings";
+  return "chat";
+}
+
+export const SECTION_TITLES: Record<SidebarSection, string> = {
+  chat: "گفتگوها",
+  technical: "دفتر فنی",
+  finance: "مالی",
+  reports: "گزارشات",
+  documents: "اسناد",
+  workspace: "کارپوشه",
+  admin: "مدیریت",
+  settings: "تنظیمات",
+};
+
+const technicalOfficeVisible = (ctx: SidebarContext) =>
+  ctx.user?.technical_office_access === true && ctx.technicalOfficeEnabled !== false;
+
+/** Everything that can appear in a sub-sidebar (the chat section is special: it shows conversation history instead). */
+const SUB_NAV_ITEMS: SubNavItem[] = [
+  { href: "/technical-office/contracts", label: "قراردادها", icon: "document", section: "technical", visible: technicalOfficeVisible },
+  { href: "/technical-office/statements", label: "صورت‌وضعیت‌ها", icon: "document", section: "technical", visible: technicalOfficeVisible },
+  { href: "/technical-office/incomes", label: "ثبت درآمد", icon: "chart", section: "technical", visible: technicalOfficeVisible },
+
+  { href: "/budget-dashboard", label: "داشبورد بودجه", icon: "chart", section: "finance", visible: (ctx) => ctx.user?.accounting_access === true },
+  { href: "/daily-payments", label: "پرداختی‌های روزانه", icon: "document", section: "finance", visible: (ctx) => ctx.user?.daily_payments_access === true && ctx.dailyPaymentsEnabled === true },
+
+  {
+    href: "/volume-reports", label: "گزارش حجم عملیات", icon: "chart", section: "reports", visible: (ctx) => ctx.volumeEnabled === true,
+    isActive: (pathname) => pathname.startsWith("/volume-reports") && !pathname.startsWith("/volume-reports/insights"),
+  },
+  { href: "/volume-reports/insights", label: "آزمایشگاه آنالیز داده", icon: "chart", section: "reports", visible: (ctx) => ctx.volumeEnabled === true },
+
+  { href: "/documents", label: "اسناد", icon: "document", section: "documents" },
+
+  { href: "/memories", label: "حافظه پروژه", icon: "memory", section: "workspace" },
+  { href: "/workspace", label: "فضای کاری", icon: "workspace", section: "workspace", visible: (ctx) => ctx.user?.workspace_access === true },
+
+  { href: "/admin", label: "مدیریت", icon: "admin", section: "admin", visible: (ctx) => isAdmin(ctx.user) },
+  { href: "/user-management", label: "مدیریت کاربران", icon: "users", section: "admin", visible: (ctx) => ctx.user?.user_management_access === true },
+];
+
+export function getSubNavItems(section: SidebarSection, ctx: SidebarContext): SubNavItem[] {
+  return SUB_NAV_ITEMS.filter((item) => item.section === section && (item.visible?.(ctx) ?? true));
+}
+
+export function isSubNavItemActive(item: SubNavItem, pathname: string): boolean {
+  return item.isActive ? item.isActive(pathname) : pathname.startsWith(item.href);
+}
+
+/**
+ * A section opens a sub-sidebar only if it has something to choose between: the chat section (conversation
+ * history) or at least two visible sub-pages. A section with a single page (e.g. اسناد) has nothing to list.
+ */
+export function hasSubSidebar(section: SidebarSection, ctx: SidebarContext): boolean {
+  if (section === "chat") return true;
+  return getSubNavItems(section, ctx).length >= 2;
+}
+
+/** One entry per section the user may enter; the first element of each group goes to the rail's top block. */
+export function getRailItems(ctx: SidebarContext): RailItem[] {
+  const { user } = ctx;
+  return [
+    { key: "chat", href: "/chat", label: "چت", icon: "chat" },
+    ...(technicalOfficeVisible(ctx) ? [{ key: "technical" as const, href: "/technical-office/contracts", label: "دفتر فنی", icon: "folder" as const }] : []),
+    ...((user?.daily_payments_access || user?.accounting_access)
+      ? [{ key: "finance" as const, href: user?.daily_payments_access && ctx.dailyPaymentsEnabled === true ? "/daily-payments" : "/budget-dashboard", label: "مالی", icon: "chart" as const }]
+      : []),
+    ...(ctx.volumeEnabled === true ? [{ key: "reports" as const, href: "/volume-reports", label: "گزارشات", icon: "chart" as const }] : []),
+    { key: "documents", href: "/documents", label: "اسناد", icon: "document" },
+    { key: "workspace", href: user?.workspace_access ? "/workspace" : "/memories", label: "کارپوشه", icon: "workspace" },
+    ...((isAdmin(user) || user?.user_management_access)
+      ? [{ key: "admin" as const, href: isAdmin(user) ? "/admin" : "/user-management", label: "مدیریت", icon: "admin" as const }]
+      : []),
+  ];
+}

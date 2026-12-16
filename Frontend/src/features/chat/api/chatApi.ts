@@ -9,34 +9,43 @@ import { friendlyErrorMessage } from "@/shared/lib/errorMessages";
 import { BatchUploadResponse, Document } from "@/features/documents/types";
 import { batchFormData } from "@/features/documents/lib/batchUpload";
 
-import { normalizeAgentStatus } from "../lib/agentStatus";
+import { hydrateAgentSteps, normalizeAgentStatus } from "../lib/agentStatus";
 import { createEventStreamParser } from "../lib/eventStream";
 
 import { AgentStatus, ChatMessage, Conversation, ConversationDetail, MessageArtifact, SourceCitation } from "../types";
 
+export interface TurnSnapshot {
+  message_id: string;
+  content: string;
+  artifacts: MessageArtifact[];
+  /** Raw agent steps as stored by the server (see hydrateAgentSteps). */
+  steps: unknown;
+  status: string;
+}
+
 export interface ChatStreamHandlers {
-  onStart?: (conversationId: string) => void;
+  onStart?: (conversationId: string, messageId?: string) => void;
+  /** Re-attach only: what the reply looked like when this client (re)connected. */
+  onSnapshot?: (snapshot: TurnSnapshot) => void;
   onStatus?: (status: AgentStatus) => void;
   onDelta: (text: string) => void;
   /** A tool produced evidence (e.g. a database result): shown immediately, even if the model's summary later fails. */
   onArtifact?: (artifact: MessageArtifact) => void;
-  onDone?: (sources: SourceCitation[], messageId: string, artifacts: MessageArtifact[], unverifiedNumbers?: string[]) => void;
+  onDone?: (sources: SourceCitation[], messageId: string, artifacts: MessageArtifact[], unverifiedNumbers?: string[], status?: string) => void;
+  /** Re-attach only: the server has no running reply for this conversation. */
+  onIdle?: () => void;
   onError?: (message: string) => void;
 }
 
-export async function streamChat(
-  message: string,
-  conversationId: string | null,
+/** Reads one SSE response (new turn or re-attach) and dispatches its events. Ends on `done`/`idle`; a stream that closes before that is an error. */
+async function runStream(
+  open: () => Promise<Response>,
   handlers: ChatStreamHandlers,
-  signal?: AbortSignal
+  signal: AbortSignal | undefined,
+  fallbackError: string,
 ): Promise<void> {
   try {
-    const response = await authorizedFetch("/chat", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message, conversation_id: conversationId }),
-      signal,
-    });
+    const response = await open();
     if (!response.ok) throw new ApiError(response.status, await parseErrorMessage(response), response.headers);
     if (!response.body) throw new Error("پاسخی از سرور دریافت نشد.");
 
@@ -46,7 +55,8 @@ export async function streamChat(
     const parser = createEventStreamParser((eventName, payload) => {
       if (signal?.aborted || completed) return;
       const data = payload as Record<string, unknown>;
-      if (eventName === "start" && typeof data.conversation_id === "string") handlers.onStart?.(data.conversation_id);
+      if (eventName === "start" && typeof data.conversation_id === "string") handlers.onStart?.(data.conversation_id, typeof data.message_id === "string" ? data.message_id : undefined);
+      else if (eventName === "snapshot" && typeof data.message_id === "string") handlers.onSnapshot?.(data as unknown as TurnSnapshot);
       else if (eventName === "status") {
         const status = normalizeAgentStatus(data);
         if (status) handlers.onStatus?.(status);
@@ -54,7 +64,10 @@ export async function streamChat(
       else if (eventName === "artifact" && data.artifact && typeof data.artifact === "object") handlers.onArtifact?.(data.artifact as MessageArtifact);
       else if (eventName === "done" && typeof data.message_id === "string") {
         completed = true;
-        handlers.onDone?.((data.sources ?? []) as SourceCitation[], data.message_id, (Array.isArray(data.artifacts) ? data.artifacts : []) as MessageArtifact[], (Array.isArray(data.unverified_numbers) ? data.unverified_numbers : []) as string[]);
+        handlers.onDone?.((data.sources ?? []) as SourceCitation[], data.message_id, (Array.isArray(data.artifacts) ? data.artifacts : []) as MessageArtifact[], (Array.isArray(data.unverified_numbers) ? data.unverified_numbers : []) as string[], ...(typeof data.status === "string" ? [data.status] : []));
+      } else if (eventName === "idle") {
+        completed = true;
+        handlers.onIdle?.();
       } else if (eventName === "error") {
         throw new Error(typeof data.message === "string" ? data.message : "پاسخ‌گویی با خطا متوقف شد.");
       }
@@ -76,13 +89,54 @@ export async function streamChat(
     if (!completed) throw new Error("ارتباط با سرور پیش از تکمیل پاسخ قطع شد.");
   } catch (error) {
     if (signal?.aborted || (error instanceof DOMException && error.name === "AbortError")) return;
-    handlers.onError?.(friendlyErrorMessage(error, "ارسال پیام ناموفق بود."));
+    handlers.onError?.(friendlyErrorMessage(error, fallbackError));
   }
+}
+
+/** Starts a turn. The server keeps running it (and saves the reply) even if this connection is closed. */
+export async function streamChat(
+  message: string,
+  conversationId: string | null,
+  handlers: ChatStreamHandlers,
+  signal?: AbortSignal
+): Promise<void> {
+  await runStream(
+    () => authorizedFetch("/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message, conversation_id: conversationId }),
+      signal,
+    }),
+    handlers,
+    signal,
+    "ارسال پیام ناموفق بود.",
+  );
+}
+
+/** Re-attaches to a reply that is still being generated: a snapshot first, then the live events. */
+export async function attachToTurn(
+  conversationId: string,
+  messageId: string,
+  handlers: ChatStreamHandlers,
+  signal?: AbortSignal
+): Promise<void> {
+  await runStream(
+    () => authorizedFetch(`/chat/conversations/${conversationId}/stream?message_id=${encodeURIComponent(messageId)}`, { signal }),
+    handlers,
+    signal,
+    "اتصال به پاسخ در حال تولید ناموفق بود.",
+  );
 }
 
 export const chatApi = {
   listConversations: () => apiRequest<Conversation[]>("/chat/conversations"),
-  getConversation: (id: string) => apiRequest<ConversationDetail>(`/chat/conversations/${id}`),
+  getConversation: async (id: string) => {
+    const detail = await apiRequest<ConversationDetail>(`/chat/conversations/${id}`);
+    // The server stores raw steps; labels/details are derived here so history shows the same trace as a live turn.
+    return { ...detail, messages: detail.messages.map((message) => ({ ...message, steps: hydrateAgentSteps(message.steps) })) };
+  },
+  /** Stops the assistant's running reply (the partial answer is kept). `stopped:false` = nothing was running here. */
+  stopTurn: (id: string) => apiRequest<{ stopped: boolean }>(`/chat/conversations/${id}/stop`, { method: "POST" }),
   createPersonal: (linkedProjectId?: string | null, title?: string) =>
     apiRequest<Conversation>("/chat/conversations", {
       method: "POST",

@@ -10,6 +10,8 @@
 4. api-map.md — مسیرهای API و فایل مسئول هر دامنه.
 5. file-catalog.md — فهرست کامل فعلی فایل‌های سورس برای جست‌وجوی سریع.
 
+برنامهٔ بازطراحی کامل رابط با هویت Hostpay در [../HOSTPAY_REDESIGN_PLAN.md](../HOSTPAY_REDESIGN_PLAN.md) است؛ این برنامه اختلاف‌های سند طراحی با پشته و قراردادهای فعلی را هم ثبت می‌کند.
+
 ## نمای سریع ساختار
 
     src/
@@ -23,11 +25,11 @@
 
 ## پشتهٔ فنی
 
-- Next.js 16.3.4، React 19.2.8، TypeScript strict، Tailwind CSS 3.4.17 و alias @/* به src/*.
+- Next.js 16.3.4، React 19.2.8، TypeScript strict، Tailwind CSS 4.3 و alias @/* به src/*.
 - Ant Design 6 با AntdRegistry و OrbitThemeProvider؛ wrapperهای عمومی UI فعلاً API قبلی را حفظ می‌کنند.
 - Zustand برای نشست؛ ECharts با theme orbit-dark؛ lucide-react برای OrbitIcon؛ motion نصب شده و در مهاجرت‌های بعدی قابل استفاده است.
 - React Markdown برای چت؛ html-to-image و jspdf برای خروجی‌ها.
-- npm run dev، npm run build (با --webpack)، npm run lint، npm test. تست‌ها عمدتاً قراردادهای فرانت با مرز HTTP ساختگی‌اند و چند تست مرورگری Playwright دارند. M1 theme و shared UI را آماده کرده؛ مهاجرت صفحه‌ها در milestoneهای بعدی انجام می‌شود.
+- npm run dev، npm run build (با --webpack)، npm run lint، npm test. تست‌ها عمدتاً قراردادهای فرانت با مرز HTTP ساختگی‌اند و چند تست مرورگری دارند. Dark Emerald Glass در root theme/shell راه‌اندازی شده؛ جزئیات و مرزهای migration در design-system.md است.
 
 ## نکتهٔ مهم پیش از تغییر
 

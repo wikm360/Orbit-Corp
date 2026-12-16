@@ -65,14 +65,14 @@ export function SqlResultCard({ artifact }: { artifact: SqlResultArtifact }) {
   return (
     <SqlResultCardInner artifact={artifact} rows={rows} canPageMore={canPageMore} paging={paging} loadMore={loadMore}
       open={open} isFinal={isFinal} isSource={isSource}
-      sourceOpen={sourceOpen} setSourceOpen={setSourceOpen} />
+      setSourceOpen={setSourceOpen} />
   );
 }
 
-function SqlResultCardInner({ artifact, rows, canPageMore, paging, loadMore, open, isFinal, isSource, sourceOpen, setSourceOpen }: {
+function SqlResultCardInner({ artifact, rows, canPageMore, paging, loadMore, open, isFinal, isSource, setSourceOpen }: {
   artifact: SqlResultArtifact; rows: (string | number | boolean | null)[][]; canPageMore: boolean; paging: boolean;
   loadMore: () => void; open: boolean; isFinal: boolean; isSource: boolean;
-  sourceOpen: boolean; setSourceOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  setSourceOpen: React.Dispatch<React.SetStateAction<boolean>>;
 }) {
   const [sqlOpen, setSqlOpen] = useState(false);
   const [copied, setCopied] = useState(false);

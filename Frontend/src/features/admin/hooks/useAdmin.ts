@@ -55,6 +55,7 @@ export function useAdmin() {
     setAccountingAccess: (userId: string, enabled: boolean) => mutate(() => adminApi.setAccountingAccess(userId, enabled)),
     setTechnicalOfficeAccess: (userId: string, enabled: boolean) => mutate(() => adminApi.setTechnicalOfficeAccess(userId, enabled)),
     setDailyPaymentsAccess: (userId: string, enabled: boolean) => mutate(() => adminApi.setDailyPaymentsAccess(userId, enabled)),
+    setBudgetManagementAccess: (userId: string, enabled: boolean) => mutate(() => adminApi.setBudgetManagementAccess(userId, enabled)),
     setWorkspaceAccess: (userId: string, enabled: boolean) => mutate(() => adminApi.setWorkspaceAccess(userId, enabled)),
     setUserManagementAccess: (userId: string, enabled: boolean) => mutate(() => adminApi.setUserManagementAccess(userId, enabled)),
     setTokenLimit: (userId: string, limit: number | null) => mutate(() => adminApi.setTokenLimit(userId, limit)),

@@ -1,6 +1,7 @@
 "use client";
 
 import { useOceanEchartsTheme } from "@/shared/theme/useOceanEchartsTheme";
+import { getChartSeriesColors } from "@/shared/theme/tokens";
 
 
 /** ECharts wrappers (lazy-loaded, like volume-reports ResultsChart) for the dashboard pies and bars. */
@@ -43,11 +44,7 @@ export function PieChart({ items, height = 220 }: { items: PieItem[]; height?: n
               radius: ["0%", "62%"],
               center: ["50%", "44%"],
               label: { formatter: "{b}\n{d}%", fontSize: 11 },
-              data: items.map((item, index) => ({
-                name: item.title,
-                value: item.value,
-                itemStyle: { color: ["#4D8DFF", "#2BB8B4", "#F2C230", "#9B8CFF"][index % 4] },
-              })),
+              data: items.map((item) => ({ name: item.title, value: item.value })),
             },
           ],
         });
@@ -120,7 +117,7 @@ export function GroupedBarChart({
             name: item.title,
             type: "bar",
             barMaxWidth: 18,
-            itemStyle: { color: index === 0 ? "#4D8DFF" : "#2BB8B4" },
+            itemStyle: { color: getChartSeriesColors(mode)[index === 0 ? 0 : 1] },
             data: item.values,
           })),
         });

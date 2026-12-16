@@ -1,57 +1,27 @@
 import { apiRequest, authorizedFetch } from "@/shared/lib/apiClient";
 
 import type {
+  BulkWorkflowResult,
   Contract,
   ContractDetail,
+  ContractFacets,
   ContractInput,
-  ContractStatus,
+  ContractPage,
   Income,
   IncomeInput,
+  IncomePage,
   IncomeSummary,
-  IncomeWorkflow,
   ImportReport,
-  Page,
   Statement,
   StatementGroupPage,
   StatementInput,
-  StatementType,
+  StatementPage,
 } from "../types";
 
-export interface ContractFilters {
-  q?: string;
-  project_id?: string;
-  province?: string;
-  employer?: string;
-  contractor_company?: string;
-  status?: ContractStatus;
-  limit?: number;
-  offset?: number;
-}
+/** Query parameters of the three lists — one object feeds the table, its totals and the file exports. */
+export type ListParams = Record<string, string | number | boolean | undefined | null>;
 
-export type StatementOrderField = "created_at" | "statement_no" | "amount";
-export type OrderDirection = "asc" | "desc";
-
-export interface StatementFilters {
-  contract_id?: string;
-  type?: StatementType;
-  is_final?: boolean;
-  q?: string;
-  order_by?: StatementOrderField;
-  order?: OrderDirection;
-  limit?: number;
-  offset?: number;
-}
-
-export interface IncomeFilters {
-  statement_id?: string;
-  contract_id?: string;
-  workflow_status?: IncomeWorkflow;
-  q?: string;
-  limit?: number;
-  offset?: number;
-}
-
-function query(params: Record<string, unknown>): string {
+function query(params: ListParams): string {
   const search = new URLSearchParams();
   Object.entries(params).forEach(([key, value]) => {
     if (value !== undefined && value !== null && value !== "") search.set(key, String(value));
@@ -63,8 +33,9 @@ function query(params: Record<string, unknown>): string {
 /** A GET contract page plus its statements/incomes in one call (drill-down detail screen). */
 export const technicalOfficeApi = {
   // ------------------------------------------------------------- contracts
-  listContracts: (filters: ContractFilters = {}) =>
-    apiRequest<Page<Contract>>(`/technical-office/contracts${query({ ...filters })}`),
+  listContracts: (params: ListParams = {}) =>
+    apiRequest<ContractPage>(`/technical-office/contracts${query(params)}`),
+  contractFacets: () => apiRequest<ContractFacets>("/technical-office/contracts/facets"),
   getContract: (id: string) => apiRequest<ContractDetail>(`/technical-office/contracts/${id}`),
   createContract: (input: ContractInput) =>
     apiRequest<Contract>("/technical-office/contracts", { method: "POST", body: input }),
@@ -76,15 +47,13 @@ export const technicalOfficeApi = {
     apiRequest<IncomeSummary>(`/technical-office/contracts/${id}/income-summary`),
 
   // ------------------------------------------------------------ statements
-  listStatements: (filters: StatementFilters = {}) =>
-    apiRequest<Page<Statement>>(`/technical-office/statements${query({ ...filters })}`),
+  listStatements: (params: ListParams = {}) =>
+    apiRequest<StatementPage>(`/technical-office/statements${query(params)}`),
   /** Grouped view: contract rows with nested statements + whole-filtered-set summary. */
-  listStatementsGrouped: (filters: StatementFilters = {}) =>
-    apiRequest<StatementGroupPage>(`/technical-office/statements/grouped${query({ ...filters })}`),
-  listContractStatements: (
-    contractId: string,
-    filters: Omit<StatementFilters, "contract_id" | "limit" | "offset"> = {},
-  ) => apiRequest<Statement[]>(`/technical-office/contracts/${contractId}/statements${query({ ...filters })}`),
+  listStatementsGrouped: (params: ListParams = {}) =>
+    apiRequest<StatementGroupPage>(`/technical-office/statements/grouped${query(params)}`),
+  listContractStatements: (contractId: string, params: ListParams = {}) =>
+    apiRequest<Statement[]>(`/technical-office/contracts/${contractId}/statements${query(params)}`),
   createStatement: (contractId: string, input: StatementInput) =>
     apiRequest<Statement>(`/technical-office/contracts/${contractId}/statements`, { method: "POST", body: input }),
   updateStatement: (id: string, input: Partial<StatementInput>) =>
@@ -93,8 +62,10 @@ export const technicalOfficeApi = {
     apiRequest<void>(`/technical-office/statements/${id}`, { method: "DELETE" }),
 
   // --------------------------------------------------------------- incomes
-  listIncomes: (filters: IncomeFilters = {}) =>
-    apiRequest<Page<Income>>(`/technical-office/incomes${query({ ...filters })}`),
+  listIncomes: (params: ListParams = {}) =>
+    apiRequest<IncomePage>(`/technical-office/incomes${query(params)}`),
+  bulkIncomeWorkflow: (incomeIds: string[], action: "finalize" | "unfinalize") =>
+    apiRequest<BulkWorkflowResult>("/technical-office/incomes/bulk-workflow", { method: "POST", body: { income_ids: incomeIds, action } }),
   listStatementIncomes: (statementId: string) =>
     apiRequest<Income[]>(`/technical-office/statements/${statementId}/incomes`),
   createIncome: (statementId: string, input: IncomeInput) =>
@@ -129,6 +100,14 @@ export async function probeTechnicalOffice(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/** Download an export of a list with exactly the filters/sort currently applied to its table. */
+export function downloadListExport(kind: "contracts" | "statements" | "incomes", format: "csv" | "xlsx" | "pdf", params: ListParams, filename: string) {
+  const { limit: _limit, offset: _offset, ...filters } = params;
+  void _limit;
+  void _offset;
+  return downloadTechnicalOfficeFile(`/technical-office/${kind}/export${query({ ...filters, format })}`, filename);
 }
 
 /** Fetch a binary export (csv/xlsx) or the letter PDF and hand it to the browser as a download. */

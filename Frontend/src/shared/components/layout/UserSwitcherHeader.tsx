@@ -160,7 +160,14 @@ export function UserSwitcherHeader() {
   }, [users, searchQuery]);
 
   if (!shouldRender) {
-    return null;
+    const displayName = user?.full_name?.trim() || user?.email || "حساب کاربری";
+    return (
+      <button type="button" className="orbit-account-pill" onClick={() => router.push("/profile")} aria-label={`نمایهٔ ${displayName}`}>
+        <span className="orbit-account-pill__avatar" aria-hidden="true">{displayName.slice(0, 1).toLocaleUpperCase("fa-IR")}</span>
+        <span className="orbit-account-pill__copy"><span className="orbit-account-pill__name">{displayName}</span><span className="orbit-account-pill__role">{user ? getRoleLabel(user.role) : "نمایه"}</span></span>
+        <svg aria-hidden="true" viewBox="0 0 24 24" className="orbit-account-pill__chevron"><path d="m7 10 5 5 5-5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg>
+      </button>
+    );
   }
 
   const impersonatorEmail =
@@ -171,7 +178,7 @@ export function UserSwitcherHeader() {
   return (
     <div
       className={cn(
-        "orbit-user-switcher relative z-30 shrink-0 border-b transition-colors",
+        "orbit-user-switcher relative z-30 shrink-0 transition-colors",
         isImpersonating
           ? "border-amber-400/80 bg-gradient-to-r from-amber-500/15 via-amber-400/20 to-orange-500/15 text-amber-950 backdrop-blur-sm"
           : "border-white/10 bg-white/[0.035] text-slate-200 backdrop-blur-sm"
@@ -179,7 +186,7 @@ export function UserSwitcherHeader() {
     >
       <div className="mx-auto flex flex-wrap items-center justify-between gap-3 px-4 py-2 sm:px-6">
         {/* Right Info Section */}
-        <div className="flex min-w-0 items-center gap-2.5">
+        <div className="orbit-user-switcher__status flex min-w-0 items-center gap-2.5">
           {isImpersonating ? (
             <>
               <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-white shadow-sm ring-2 ring-amber-500/30">
@@ -248,7 +255,7 @@ export function UserSwitcherHeader() {
                 }
               }}
               className={cn(
-                "flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-medium transition shadow-sm",
+                "orbit-account-pill__trigger flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-medium transition shadow-sm",
                 isImpersonating
                   ? "border-amber-300 bg-white/90 text-amber-900 hover:bg-white hover:border-amber-400"
                   : "border-white/10 bg-white/[0.04] text-slate-200 hover:border-white/20 hover:bg-white/[0.08]"
@@ -256,10 +263,8 @@ export function UserSwitcherHeader() {
               aria-expanded={isOpen}
               aria-haspopup="true"
             >
-              <svg className="h-3.5 w-3.5 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
-              </svg>
-              <span>{isImpersonating ? "سوییچ به کاربر دیگر" : "انتخاب کاربر برای ورود..."}</span>
+              <span className="orbit-account-pill__avatar" aria-hidden="true">{(user?.full_name || user?.email || "م").slice(0, 1).toLocaleUpperCase("fa-IR")}</span>
+              <span className="orbit-account-pill__copy"><span className="orbit-account-pill__name">{user?.full_name?.trim() || user?.email || "حساب کاربری"}</span><span className="orbit-account-pill__role">{isImpersonating ? "مشاهده با حساب کاربر" : getRoleLabel(user?.role ?? "user")}</span></span>
               <svg
                 className={cn("h-3.5 w-3.5 text-slate-400 transition-transform", isOpen && "rotate-180")}
                 fill="none"

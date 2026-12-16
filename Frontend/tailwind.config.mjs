@@ -1,14 +1,10 @@
 import typography from "@tailwindcss/typography";
-import type { Config } from "tailwindcss";
 
 /**
- * Brand colours are CSS variables (see globals.css) set per organisation from GET /branding:
- *  - brand  → deep ground colour (login panel, headings)
- *  - accent → secondary accent
- *  - teal   → the highlight colour used by buttons and links (the organisation's "highlight")
- *  - ground → the dark surfaces (sidebar, primary button)
+ * Legacy utility names are retained during migration and point to the fixed
+ * Hostpay emerald and violet token ramps in globals.css.
  */
-const config: Config = {
+const config = {
   content: ["./src/**/*.{js,ts,jsx,tsx,mdx}"],
   theme: {
     extend: {
@@ -56,6 +52,7 @@ const config: Config = {
       },
       fontFamily: {
         sans: [
+          "var(--font-latin)",
           "var(--font-vazirmatn)",
           "Vazirmatn",
           "Tahoma",
@@ -64,7 +61,7 @@ const config: Config = {
         ],
       },
       boxShadow: {
-        card: "0 10px 40px -12px rgba(18, 26, 102, 0.25)",
+        card: "var(--shadow-panel)",
       },
       keyframes: {
         "fade-up": {

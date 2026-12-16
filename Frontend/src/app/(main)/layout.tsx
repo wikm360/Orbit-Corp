@@ -5,7 +5,6 @@ import { useEffect, useState } from "react";
 
 import { useAuthStore } from "@/features/auth/hooks/useAuthStore";
 import { AppSidebar } from "@/shared/components/layout/AppSidebar";
-import { OrbitTopBar } from "@/shared/components/layout/OrbitTopBar";
 import { AUTH_REFRESHED_EVENT, AUTH_UNAUTHORIZED_EVENT } from "@/shared/lib/apiClient";
 import { TokenResponse } from "@/features/auth/types";
 
@@ -14,7 +13,6 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
   const pathname = usePathname();
   const { token, user, logout, hasHydrated } = useAuthStore();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
 
   useEffect(() => {
     if (hasHydrated && !token) router.replace("/login");
@@ -68,14 +66,11 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
     (pathname.startsWith("/daily-payments") && user?.daily_payments_access !== true)
   ) {
     return (
-      <div className="grid min-h-screen place-items-center bg-[#0A1030] text-sm text-slate-300">
-        در حال آماده‌سازی...
+      <div className="orbit-loading-screen">
+        <span className="orbit-loading-screen__spinner" aria-hidden="true" />
+        <span>در حال آماده‌سازی...</span>
       </div>
     );
-  }
-
-  function toggleSidebar() {
-    setIsSidebarCollapsed((current) => !current);
   }
 
   return (
@@ -92,14 +87,10 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
       <AppSidebar
         user={user}
         isOpen={isSidebarOpen}
-        isCollapsed={isSidebarCollapsed}
         onClose={() => setIsSidebarOpen(false)}
-        onToggleCollapse={toggleSidebar}
-        onLogout={logout}
       />
 
-      <div className="app-shell-content orbit-canvas flex min-w-0 flex-1 flex-col">
-        {pathname !== "/chat" && <OrbitTopBar onOpenSidebar={() => setIsSidebarOpen(true)} />}
+      <div className="app-shell-content orbit-canvas relative z-[1] flex min-w-0 flex-1 flex-col">
         <div className="app-shell-scroll orbit-canvas-scroll min-h-0 flex-1 overflow-y-auto">{children}</div>
       </div>
     </div>

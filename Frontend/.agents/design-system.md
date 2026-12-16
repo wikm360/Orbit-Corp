@@ -2,27 +2,33 @@
 
 ## وضعیت مهاجرت
 
-زیرساخت Ant Design 6، AntdRegistry، OrbitThemeProvider، توکن‌ها، theme نمودار و wrapperهای مشترک UI آماده است. پوستهٔ سه‌ناحیه‌ای راست‌چین از rail سمت راست و پنل context استفاده می‌کند؛ در چت هدر سراسری پنهان است و rail به‌صورت پیش‌فرض پنل تاریخچه را جمع می‌کند. صفحهٔ آغازین چت به orb و تنها یک انتخاب‌گر اختیاری پروژه محدود است؛ دستیارهای پیشنهادی و چیپ‌های سال مالی/جست‌وجو حذف شده‌اند. کادر پیام، پیوست، استریم، گروه‌ها، تاریخچه، استناد و artifactها حفظ می‌شوند. پس‌زمینهٔ مشترک canvas دوبعدی با پرتوهای نرم و خطوط caustic متحرک است و به نشانگر واکنش می‌دهد؛ از `prefers-reduced-motion`، محدودیت DPR و توقف در پس‌زمینه پشتیبانی می‌کند. توکن‌های شعاع/سطح/حاشیه به شکل سراسری همسان شده‌اند و توضیحات تکراری PageHeader و PageCard مخفی می‌شوند. قواعد legacy فقط داخل `.orbit-canvas` فعال‌اند.
+پوسته و پایهٔ رنگی در حال مهاجرت به Dark Emerald Glass است. `src/core/styles/tokens.css` منبع توکن‌های رنگ، شعاع، فاصله، سایه و حرکت است و `hostpay.css` قاب، نور پس‌زمینه، sidebar دوکپسولی، header، سرچ، account pill، قواعد responsive و bridge کلاس‌های قدیمی را تعریف می‌کند. مسیرهای محصول، permissionها، auth، APIها، چت، آپلود، polling و exportها حفظ شده‌اند. پالت سازمان فقط نام/لوگو/متن را شخصی می‌کند؛ فرم Branding هنگام ذخیره رنگ‌های ثابت این سیستم را می‌فرستد.
+
+پوستهٔ دسکتاپ تمام‌صفحه است: header سراسری حذف شده، rail ناوبری در سمت راست است و محتوای صفحه RTL می‌ماند؛ تاریخچهٔ گفتگو فقط در مسیر `/chat` به‌عنوان context panel دیده می‌شود. در موبایل nav به کپسول پایین تبدیل می‌شود و لمس rail فعال چت پنل history را باز می‌کند. پنل چت spacer بالایی و لینک تکراری «دستیار» ندارد؛ footer نقش/پروفایل/logout نیز حذف شده. آواتار پروفایل، تنها میانبر پروفایل در rail اصلی و desktop/mobile است. `OrbitTopBar` عمداً از MainLayout برداشته شده؛ جست‌وجوی سراسری و account switcher آن در shell نمایش داده نمی‌شوند. هویت/impersonation نشست همچنان در auth store است، ولی کنترل switcher در UI فعلی در دسترس نیست.
+
+Tailwind 4.3 با PostCSS plugin رسمی و `@theme inline` راه‌اندازی شده؛ `tailwind.config.mjs` به‌طور صریح با `@config` برای حفظ کلاس‌های فعلی بارگذاری می‌شود. Ant Design 6 و wrapperهای UI هنوز برای کنترل‌های دامنه‌ای در پروژه‌اند و پوستهٔ آن‌ها با توکن‌های تیره همسان شده است. این یک مهاجرت تدریجیِ قابل‌ساخت است؛ همهٔ کامپوننت‌ها هنوز به API جدید `shared/ui` منتقل نشده‌اند.
 
 ## ویژگی‌های پایهٔ هدف و موجود
 
-- زبان اصلی فارسی و جهت کلی RTL (html dir=rtl و html { direction: rtl; }). ایمیل، شناسه و کد باید در صورت نیاز با کلاس .ltr از جهت متن فارسی جدا شوند.
-- فونت self-hosted در public/fonts/Vazirmatn-Variable.woff2 در root layout بارگذاری می‌شود؛ از next/font/local و متغیر --font-vazirmatn به Tailwind وصل است. فونت شبکه‌ای/Google وابستگی ایجاد نکن.
-- بک‌گراند عمومی خاکستری خیلی روشن #f6f8fa؛ متغیرهای رنگ brand, accent, teal, ground به شکل RGB CSS custom properties در globals.css تعریف شده‌اند. BrandingProvider palette سازمان را قابل تزریق می‌کند؛ رنگ‌ها را در جاهای مختلف به مقادیر ثابت پراکنده نکن.
-- Tailwind v3 برای layout و استایل‌های سفارشی باقی می‌ماند؛ کنترل‌های عمومی زیرساختی با Ant Design 6 ساخته می‌شوند. OrbitThemeProvider در src/shared/theme/ از darkAlgorithm، RTL، fa_IR و توکن‌های branding استفاده می‌کند. توکن‌ها و رنگ‌ها در src/shared/theme/tokens.ts هستند.
-- پوستهٔ اصلی: sidebar تیره با گرادیان ملایم، header و ناحیهٔ محتوای responsive. در موبایل sidebar drawer و overlay باز می‌شود؛ desktop امکان جمع‌کردن sidebar دارد. مدیریت آن در (main)/layout.tsx و AppSidebar.tsx است.
-- globals.css focus-visible فیروزه‌ای، selection، scrollbar باریک، reduced-motion و سطوح خاص چت/صفحه دارد.
+- زبان اصلی فارسی و جهت کلی RTL است (`html dir=rtl`). ایمیل، شناسه و کد را LTR نگه دار؛ جهت shell برای قرارگیری rail جدا از جهت محتواست.
+- فونت‌های self-hosted: Plus Jakarta Sans برای لاتین و Vazirmatn برای فارسی؛ هر دو با `next/font/local` ثبت می‌شوند.
+- هدر برند در کارت ورود از لوگوی ۸۸px داخل قاب روشن و نام شرکت با کنتراست بالا استفاده می‌کند؛ در موبایل لوگو به ۷۲px کاهش می‌یابد.
+- `core/styles/tokens.css` پالت ثابت روشن و تیره را تعریف می‌کند؛ تم اولیه روشن است و branding سازمان palette را تزریق نمی‌کند. متغیرهای `--ocean-*` فقط alias انتقالی‌اند.
+- Tailwind CSS 4.3 با `@tailwindcss/postcss` و `@theme inline` است؛ `tailwind.config.mjs` در گذار با `@config` بارگذاری می‌شود. Ant Design 6 و OrbitThemeProvider موقتاً برای کنترل‌های موجود حفظ شده‌اند و همگی باید از توکن‌های همین پالت استفاده کنند.
+- پوسته در `(main)/layout.tsx` و `AppSidebar.tsx` است: تمام‌صفحه، rail دسکتاپ دوکپسولی در راست، پنل context بخش فعال و nav capsule موبایل. `OrbitTopBar` در کد باقی است اما در layout استفاده نمی‌شود؛ دکمهٔ collapse rail حذف شده است.
+- قواعد پایه و reduced motion در `globals.css` و `core/styles/hostpay.css` است. رنگ، radius، spacing، shadow و duration جدید را فقط از tokenها بگیر.
 
 ## توکن‌ها و کامپوننت‌های قابل استفاده
 
-- توکن‌های Tailwind: text-ground, bg-ground, text-brand-*, bg-teal-*, text-accent-* و opacity variants. مقادیر پایه در src/app/globals.css و mapping در tailwind.config.ts هستند.
-- UI shared: Button (primary/secondary/danger/ghost و سه اندازه)، Input، Select، MultiSelect، Modal، Badge، Spinner، Markdown و OrbitIcon در src/shared/components/ui/. آیکن‌ها از lucide-react هستند؛ OrbitIcon نام‌های معنایی این پروژه را نگاشت می‌کند. PageHeader، PageCard، StatTile، DataTable، EmptyState و Skeletons در src/shared/components/ primitives سطح صفحه‌اند.
+- utilityهای legacy `text-ground`, `bg-ground`, `text-brand-*`, `bg-teal-*`, `text-accent-*` در گذار حفظ شده و از ramp ثابت سبز/بنفش `globals.css` و `tailwind.config.mjs` می‌آیند.
+- UI shared قدیمی: Button (primary/secondary/danger/ghost و سه اندازه)، Input، Select، MultiSelect، Modal، Badge، Spinner، Markdown و OrbitIcon در `src/shared/components/ui/`. primitiveهای semantic جدید در `src/shared/ui/` شامل `GlassPanel`, `PageHeader`, `ProgressBar`, `StatCard` و `StatusPill` هستند؛ استایل این‌ها فقط از کلاس‌های `hp-*` در `src/core/styles/hostpay.css` و توکن‌های `tokens.css` می‌آید. `/profile` و `/workspace` نخستین صفحه‌های منتقل‌شده به این APIها هستند. این دو لایه فعلاً هم‌زمان‌اند و مصرف legacy را نباید ناگهانی حذف کرد.
 - Layout shared: AppSidebar, UserSwitcherHeader؛ branding مشترک: BrandLogo, BrandingProvider.
-- بعضی featureها components/ui.tsx محلی دارند؛ خصوصاً daily-payments و technical-office. این‌ها را بدون مقایسهٔ API/ظاهر با shared یکی نکن، چون ممکن است کنترل‌های دامنه‌ای خاص داشته باشند.
+- بعضی featureها components/ui.tsx محلی دارند؛ خصوصاً daily-payments (technical-office دیگر ui.tsx محلی ندارد و روی کیت مشترک AntD + توکن‌ها ساخته شده). این‌ها را بدون مقایسهٔ API/ظاهر با shared یکی نکن، چون ممکن است کنترل‌های دامنه‌ای خاص داشته باشند.
 
 ## Asset map
 
 - public/fonts/Vazirmatn-Variable.woff2: فونت اصلی فارسی.
+- public/fonts/PlusJakartaSans-Latin.woff2 و مجوز OFL: فونت لاتین self-hosted.
 - public/logo.jpg و public/mehvar gostar nasr LOGO2-0۱ (2).png: لوگوهای ثابت موجود؛ برند runtime می‌تواند logo URL سازمانی داشته باشد.
 - public/volume-reports/*: تصویر شرکت‌ها/لوگوها برای اسلاید و گزارش حجم. فهرست فعلی شامل کارت/لوگوی Abadgaran, Faragir, Golomak, Mehvar, Sistan, Tezheh و تصویری برای Jihad Nasr Kerman است. نام فایل‌ها را در usages چک کن پیش از rename.
 
@@ -32,7 +38,10 @@
 - management-presentation canvas پایهٔ 1536×864 و اسلاید 16:9 را با scale نمایش می‌دهد (slide-canvas, presentation-slide-print). globals.css در چاپ 16in×9in تنظیم می‌کند، header/nav/sidebar را مخفی می‌کند و هر اسلاید را صفحهٔ جدا می‌سازد. تغییر global overflow/layout می‌تواند PDF/Print را خراب کند.
 - export HTML مستقل پرزنتیشن style و assetها را embed می‌کند؛ html-to-image/jspdf نیز در خروجی تصویری/PDF استفاده می‌شوند. دکمهٔ export بخشی از تجربهٔ feature است.
 - چت Markdown با react-markdown و پلاگین‌های GFM/raw/sanitize رندر می‌شود؛ خروجی docx سفارشی در مرورگر ایجاد می‌شود.
-- حالت آغازین چت و تجربهٔ گفتگو در features/chat/components/ChatWindow.tsx است؛ orb آن در AssistantOrb.tsx و نمایش پیام/منابع/نتایج در MessageBubble.tsx است. تغییر ظاهر این فایل‌ها باید حفظ آپلود فایل/پوشه، منشن @، stop/stream، فعالیت تیم، استناد و artifactهای SQL/احجام را در نظر بگیرد. کلیک کارت دستیار فقط متن پیش‌نویس را آماده می‌کند و آن را خودکار نمی‌فرستد.
+- composer چت در `ChatWindow.tsx` با `.ocean-composer.hp-chat-composer` یک سطح پیوسته دارد؛ textarea شفاف است، border داخلی ندارد و focus ring عمومی آن خاموش است تا فقط قاب اصلی focus دیده شود. focus beam، attach، send/stop و menu در `hostpay.css` token-based هستند و reduced-motion رعایت می‌شود.
+- نشانگر سراسری در `src/shared/components/interaction/InteractiveFluidCursor.tsx` قرار دارد: روی pointer دقیق، مختصات مرورگر را بدون smoothing/lag اضافه دنبال می‌کند، روی لینک/دکمه تغییر اندازه می‌دهد و داخل فیلد متنی به شکل I-beam باریک دیده می‌شود. هیچ smoke/trail رندر نمی‌شود؛ نشانگر در touch یا `prefers-reduced-motion` خاموش است و رویدادهای pointer را مسدود نمی‌کند.
+- orb حالت خالی چت در `features/chat/components/AssistantOrb.tsx` با Three.js ساخته می‌شود: حجم مرکزی تیره و چهار مش روبانی پارامتریِ بسته با مسیرهای موج‌دار و عرض متغیر. روبان‌ها متریال `MeshPhysicalMaterial` زمردی/بنفش، thin-film iridescence و محیط PMREM دارند؛ shader رئوسشان را اندکی متحرک می‌کند. فقط در empty state شخصی mount می‌شود؛ قاب desktop برابر ۱۶۰px و mobile برابر ۱۲۰px است. pointer parallax آرام، DPR/هندسهٔ محدود برای touch، fallback بدون WebGL و reduced-motion ثابت دارد؛ هنگام unmount منابع GPU آزاد می‌شوند.
+- تجربهٔ گفتگو در `features/chat/components/ChatWindow.tsx` است؛ نمایش پیام/منابع/نتایج در MessageBubble.tsx است. تغییر ظاهر این فایل‌ها باید حفظ آپلود فایل/پوشه، منشن @، stop/stream، فعالیت تیم، استناد و artifactهای SQL/احجام را در نظر بگیرد. کلیک کارت دستیار فقط متن پیش‌نویس را آماده می‌کند و آن را خودکار نمی‌فرستد.
 
 ## چک‌لیست حفظ رفتار در بازطراحی
 
@@ -48,4 +57,34 @@
 
 ## مرزهای فعلی
 
-Design system رسمی با مستندات Figma یا storybook در repo پیدا نشد؛ UI عمدتاً Tailwind utilityهای درون JSX است. در M1 wrapperها و shared primitives برای مهاجرت تدریجی آماده شده‌اند؛ صفحه‌ها هنوز یک‌دست نشده‌اند. بنابراین این فایل توکن‌های واقعی و اجزای مشترک موجود را ثبت می‌کند، نه یک کتابخانهٔ کامل و یکپارچهٔ طراحی. اگر ریفکتور هدف ساخت design system جدید است، این اجزا نقطهٔ شروع‌اند و مستندات همین فایل باید با توکن‌ها و قرارداد تازه به‌روز شود.
+Storybook در repo وجود ندارد. ظاهر shell با tokenها و compatibility bridge یکپارچه شده؛ `/profile` و `/workspace` از primitiveهای `shared/ui` استفاده می‌کنند. مهاجرت API کامپوننت‌ها از wrapperهای Ant Design و utilityهای legacy هنوز ادامه دارد. این دو route هنوز بازبینی واقعیِ responsive/keyboard با نشست authenticated و پذیرش نهایی نگرفته‌اند. هنگام افزودن primitive یا تغییر route این سند را همگام نگه دار.
+
+
+## پس‌زمینهٔ سراسری Interactive Dot Grid
+
+- افکت Nebula (Afterlight) و پیاده‌سازی پس‌زمینهٔ underwater/OrbitBackground قدیمی حذف شده‌اند. پس‌زمینهٔ حالا `InteractiveDotGrid` در `src/shared/components/layout/InteractiveDotGrid.tsx` است: گرید نقاط روی Canvas 2D که هر نقطه یک فنر میرای کوچک است؛ نقاط نزدیک نشانگر بزرگ‌تر و به رنگ Accent می‌شوند، از موس فاصله می‌گیرند و با موج فنری به جا برمی‌گردند. کلیک روی هر نقطهٔ سایت یک موج دایره‌ای در گرید می‌فرستد.
+- یک نمونهٔ سراسری در root layout (`src/app/layout.tsx`) داخل `.orbit-app-root` mount شده؛ به همین دلیل با جابه‌جایی مسیرها remount نمی‌شود و flicker ندارد. `.orbit-login` برای دیده‌شدن آن شفاف شده است.
+- تنظیمات پایه مثل مرجع ثابت است: `gap=26`، `dotSize=1.4`، `radius=140`، `push=14`. رنگ نقاط ساکن از `--divider`، رنگ واکنشی از `--accent` و پس‌زمینه شفاف روی `--bg-base` است؛ بدون prop همان‌ها resolve می‌شوند و رنگ بنفش پیش‌فرض مرجع استفاده نمی‌شود.
+- canvas با `pointer-events: none` در پایین‌ترین لایه (`z-index: 0` داخل `.orbit-app-root`) است؛ رویدادهای pointer از `window` خوانده می‌شوند، پس موس روی محتوای سایت هم نقاط را تحت تأثیر می‌گذارد و کلیک‌ها عملکرد دکمه‌ها را نمی‌شکنند.
+- صرف‌انجامی (sleep): حلقهٔ RAF فقط تا جا‌افتادن فنرها/موج‌ها فعال است و بعد متوقف می‌شود؛ در تب مخفی، خروج pointer و `prefers-reduced-motion` (فقط glow بدون جابه‌جایی) رسم یک‌باره انجام می‌شود. resize/DPR و reduced-motion با listener مدیریت می‌شوند و در unmount همهٔ listenerها پاک‌سازی می‌شوند.
+
+## تعدیل سطح‌ها و کامپوزر چت (آخرین بازبینی)
+
+- سطح‌ها (`--bg-panel*`, `--bg-input`, hover) در `core/styles/tokens.css` خنثی و مات (خاکستری گرافیتی) هستند؛ زمردی/بنفش فقط برای کنش اصلی، حالت فعال، لینک و وضعیت‌ها به کار می‌رود، نه برای رنگ خود سطح‌ها.
+- شعاع‌ها: frame 16، panel 14، card 12، md 10، sm 8. سایه و `backdrop-filter` روی پنل‌ها حذف شده (`--shadow-panel: none`, `--blur-glass: none`)؛ جداسازی با border نازک است. فقط منوها/مودال‌ها سایهٔ `--shadow-pop` دارند.
+- «اتصال به پروژه» دیگر وسط صفحهٔ خالی شناور نیست: chip کاملاً مات `.chat-context` بالای composer در `ChatWindow.tsx` (aria-label «محدودهٔ دانش») در هر دو حالت خالی و فعال.
+- پاسخ دستیار حباب ندارد (`.assistant-answer-card` فقط یک خط کنارِ شروع)؛ پیام کاربر بلوک ساده با `--bg-panel-2`. رنگ همهٔ عناصر `prose` در `Markdown.tsx` با متغیرهای `--tw-prose-*` به توکن‌ها وصل شده (پیش‌فرض خاکستری تیره باعث نامرئی شدن bold/نقل‌قول روی زمینهٔ تیره می‌شد).
+- گرید آرام در چت: وقتی گفتگو پیام دارد، `useCalmGrid` روی `<html>` مقدار `data-grid-calm="true"` می‌گذارد؛ `.dot-grid-background` تا ~۱۴٪ کم‌رنگ می‌شود و `InteractiveDotGrid` به حرکت موس و کلیک واکنش نمی‌دهد (نقطه‌ها آرام سر جای خود برمی‌گردند). در چت خالی و صفحه‌های دیگر گرید کامل و تعاملی است.
+- مراحل ایجنت (`AgentActivityBanner.tsx` + کلاس‌های `.agent-trace*` در `globals.css`): هنگام کار یک خط زنده (ticker) با hairline متحرک و شمارندهٔ ثانیه بعد از ۳ ثانیه؛ بعد از اتمام یک خلاصهٔ تک‌خطی «n مرحله · t ثانیه» نمایش داده می‌شود. جزئیات timeline به‌طور پیش‌فرض باز است و کاربر می‌تواند آن را ببندد یا دوباره باز کند. فقط transform/opacity انیمیت می‌شود؛ prop `inline` برای داخل پاسخ است (خود پاسخ خط کناری را دارد).
+- انیمیشن ارسال (`features/chat/hooks/useSendFlight.ts`): هنگام ارسال، یک **کلون** از حباب واقعی پیام کاربر از جای متن در composer شروع می‌کند، فشرده می‌شود (squeeze)، با کشیدگی عمودی بالا می‌رود و روی حباب واقعی فرود می‌آید (~۵۶۰ms، WAAPI روی `transform`/رنگ). حباب واقعی تا فرود `visibility:hidden` است (بدون چشمک)، پایه‌ی بصری یکسان چون کلون خود حباب است؛ با `prefers-reduced-motion` فعال نمی‌شود. حباب با `data-user-bubble` و `data-message-id` پیدا می‌شود. اگر پیام ظرف ۴ ثانیه رندر نشود پرواز لغو می‌شود.
+- مراحل ایجنت وقتی متن پاسخ شروع به نوشته شدن می‌کند (`status=generating`) از خط زنده به خلاصه جمع می‌شوند؛ لیست جزئیات در حالت پیش‌فرض باز و در DOM است و با بستن کاربر از DOM خارج می‌شود.
+
+## تم روشن («کاغذ») و کلید تم
+- پیش‌فرض **روشن** است؛ کاربر با `ThemeToggle` (ریل آیکون سایدبار، دو حالت: روشن ↔ تاریک؛ گزینهٔ «پیروی از سیستم» فعلاً حذف شده و `enableSystem={false}` است) انتخاب می‌کند. `next-themes` (`AppThemeProviders`، `storageKey="orbit-theme"`، `attribute="class"`) کلاس `light` / `dark` را روی `<html>` می‌گذارد و انتخاب ذخیره‌شدهٔ کاربر را حفظ می‌کند.
+- توکن‌های روشن در انتهای `src/core/styles/tokens.css` زیر `html.light` هستند (سطوح خنثی و مات، همان خط مویی، بدون سایه). رنگ تأکید در روشن تیره‌تر است (`#1a7f61` / بنفش `#6556dd`) تا متن روی آن‌ها AA شود. توکن‌های تازه: `--cursor-ink`، `--grid-dot` (رنگ نقطه‌های گرید).
+- پالت قدیمی «اقیانوسی» `html.light` در `globals.css` حذف شده است؛ فقط aliasهای `--ocean-*` در tokens.css مانده‌اند.
+- سمت JS: `src/shared/theme/tokens.ts` دو پالت دارد (`getHostpayColors(mode)`, `getChartSeriesColors(mode)`, `getOrbitThemeTokens(mode)`)؛ `useThemeMode()` حالت مؤثر را می‌دهد. AntD (`OrbitThemeProvider`) و ECharts (`buildEchartsTheme`, نام‌های `orbit-dark`/`orbit-light`, هوک `useOceanEchartsTheme`) با آن عوض می‌شوند؛ رنگ سری‌ها را در کامپوننت نمودار ثابت ننویس.
+- کلاس‌های Tailwind «روشن‌نوشت» (`bg-white`, `text-slate-*`) در `.orbit-canvas` و کلاس‌های «تاریک‌نوشتِ» سایدبار (`text-slate-300`, `border-white/10`) در انتهای `hostpay.css` به توکن‌ها نگاشت می‌شوند؛ کد جدید مستقیم از توکن‌ها (`var(--text-primary)` …) استفاده کند. لینک `<a class="text-white">` در `.orbit-canvas` رنگ `--text-on-accent` می‌گیرد (رنگ لینک AntD بدون layer بر Tailwind غلبه می‌کند).
+- `InteractiveDotGrid` با تغییر کلاس `<html>` پالت را دوباره می‌خواند.
+
+- Badgeهای وضعیت (`Badge` مشترک: success/warning/error) در هر دو تم با توکن‌های پالت رنگ می‌گیرند (انتهای `hostpay.css`)، نه رنگ‌های مشتق AntD که در تم روشن گل‌آلود می‌شد.

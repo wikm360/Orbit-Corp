@@ -3,30 +3,23 @@
 import { ThemeProvider as NextThemesProvider } from "next-themes";
 import type { ReactNode } from "react";
 
-import type { ResolvedBranding } from "@/shared/lib/branding";
-
 import { OrbitThemeProvider } from "./OrbitThemeProvider";
 
 /**
- * Ocean theme stack: next-themes owns the `dark`/`light` class on <html> and
- * persists the choice; OrbitThemeProvider feeds the resolved mode into AntD.
- * Dark (the abyss at night) is the default — light is the same sea at noon.
+ * Light is the default appearance; users can switch to dark (ThemeToggle).
+ * next-themes writes the `light` / `dark` class on <html> before hydration, so there is no flash.
  */
-export function AppThemeProviders({
-  branding,
-  children,
-}: {
-  branding: ResolvedBranding;
-  children: ReactNode;
-}) {
+export function AppThemeProviders({ children }: { children: ReactNode }) {
   return (
     <NextThemesProvider
       attribute="class"
-      defaultTheme="dark"
+      defaultTheme="light"
+      themes={["light", "dark"]}
       enableSystem={false}
+      storageKey="orbit-theme"
       disableTransitionOnChange
     >
-      <OrbitThemeProvider branding={branding}>{children}</OrbitThemeProvider>
+      <OrbitThemeProvider>{children}</OrbitThemeProvider>
     </NextThemesProvider>
   );
 }

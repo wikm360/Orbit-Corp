@@ -2,9 +2,9 @@
 
 ## جریان اجرای برنامه
 
-- src/app/layout.tsx ریشهٔ App Router است. فونت محلی Vazirmatn را ثبت می‌کند، getBranding() را برای metadata و CSS پویا می‌خواند، lang=fa و dir=rtl می‌گذارد و BrandingProvider را دور کل برنامه قرار می‌دهد.
+- src/app/layout.tsx ریشهٔ App Router است. فونت‌های محلی Plus Jakarta Sans و Vazirmatn را ثبت می‌کند، getBranding() را برای metadata می‌خواند، lang=fa و dir=rtl می‌گذارد و BrandingProvider را دور کل برنامه قرار می‌دهد. پالت رابط ثابت است و tenant فقط متن/لوگو را تغییر می‌دهد.
 - src/app/page.tsx کلاینتی است و بعد از hydrate شدن auth، کاربر را به /chat یا /login می‌فرستد.
-- گروه (auth) مسیر ورود را بدون پوستهٔ اصلی نگه می‌دارد. گروه (main) layout احراز هویت‌شده دارد: rail راست، پنل context، top bar در صفحه‌های غیرچت، محتوای scroll شونده و کنترل دسترسی سمت کلاینت. در `/chat` top bar مخفی است و کنترل ناوبری موبایل در خود صفحه قرار دارد. shell در layout.tsx است؛ ناوبری و گفتگوها در AppSidebar، سربرگ صفحه‌های دیگر در OrbitTopBar و انتخاب کاربر در UserSwitcherHeader قرار دارد.
+- گروه (auth) مسیر ورود را بدون پوستهٔ اصلی نگه می‌دارد. گروه (main) layout احراز هویت‌شدهٔ تمام‌صفحه دارد: rail سمت راست دسکتاپ، دو capsule ناوبری، پنل context بخش فعال، محتوای scroll شونده و کنترل دسترسی سمت کلاینت؛ هدر global در layout نمایش داده نمی‌شود. در موبایل nav پایین صفحه است و با لمس گزینهٔ فعال چت، پنل context باز می‌شود. پنل دفتر فنی زیرمنوی قراردادها، صورت‌وضعیت‌ها و درآمدها را نشان می‌دهد. shell در layout.tsx و ناوبری/گفتگوها در AppSidebar است؛ OrbitTopBar و UserSwitcherHeader در پوسته استفاده نمی‌شوند.
 - /volume-reports/insights یک layout داخلی جدا (SuiteShell) دارد که زیرصفحه‌های آزمایشگاه را در بر می‌گیرد.
 - صفحه‌ها معمولاً Server Component پیش‌فرض Next هستند و صرفاً Screen را برمی‌گردانند؛ routeهایی که useParams، useSearchParams یا state دارند، مرز client را در صفحه یا Screen دارند. برای افزودن مرز کلاینت، فقط در صورت نیاز به state، event handler یا API مرورگر آن را به‌کار ببر.
 
@@ -12,7 +12,7 @@
 
 - src/app: فقط routing، layout، redirect و گاهی قاب‌بندی سادهٔ صفحه.
 - src/features/<feature>: کد دامنه‌ای شامل api/، components/، hooks/، lib/، screens/، types.ts برحسب نیاز. Featureها مستقل از هم در مرز UI نگه داشته شوند؛ کد عمومی در shared قرار می‌گیرد.
-- src/shared/components/layout: پوستهٔ برنامه (AppSidebar, UserSwitcherHeader).
+- src/shared/components/layout: پوستهٔ برنامه (AppSidebar = سایدبار اصلی/ریل بخش‌ها، sidebar/SubSidebar = زیرسایدبار، sidebar/nav.ts = مدل ناوبری، UserSwitcherHeader).
 - src/shared/components/ui: کنترل‌های عمومی (Button, Input, Modal, Select, MultiSelect, Badge, Spinner, Markdown, OrbitIcon).
 - src/shared/lib: ارتباط HTTP، پیام خطا، workspace، برند، فرمت عمومی و شناسه.
 - src/shared/types/index.ts: مدل‌های مشترک کاربر/نقش/تیم/پروژه/عضویت/سهمیه/برند.
@@ -25,7 +25,7 @@
 - (main)/layout.tsx پس از hydrate نبودن توکن را به /login می‌فرستد، رویدادهای AUTH_UNAUTHORIZED_EVENT و AUTH_REFRESHED_EVENT را مدیریت می‌کند و برای admin، دفتر فنی و پرداخت روزانه redirect حفاظتی سمت UI دارد.
 - AppSidebar آیتم‌ها را بر اساس role، access flags و probe فعال‌بودن بعضی ماژول‌ها پنهان می‌کند. کنترل‌های layout و sidebar تجربهٔ دسترسی‌اند؛ مجوز قطعی باید سمت بک‌اند هم اعمال شود.
 - دسترسی‌های مهم در user: accounting_access, workspace_access, user_management_access, technical_office_access, daily_payments_access؛ نقش‌های admin شامل admin و super_admin است.
-- UserSwitcherHeader قابلیت جابه‌جایی/impersonation را هم نمایش/مدیریت می‌کند؛ پیش از تغییر header و خروج، مسیرهای impersonation و رویدادهای auth را بررسی کن.
+- کنترل جابه‌جایی کاربر از header حذف شده است؛ state و APIهای impersonation/auth همچنان در auth/admin موجودند، اما shell فعلی کنترل آغاز/توقف impersonation ندارد. دکمهٔ جمع‌کردن rail، گزینهٔ settings تکراری پروفایل و footer profile/role/logout از AppSidebar حذف شده‌اند؛ آواتار پروفایل تنها لینک profile در rail است.
 
 ## API و ارتباط با سرور
 
@@ -45,9 +45,9 @@
 
 ## CSS و build
 
-- Tailwind v3 با فایل tailwind.config.ts و CSS پایه در src/app/globals.css استفاده می‌شود. AntdRegistry و OrbitThemeProvider در RootLayout قرار دارند؛ provider زبان/جهت/fa_IR و theme.darkAlgorithm را اعمال می‌کند.
-- توکن‌های Ant Design در src/shared/theme/tokens.ts ساخته می‌شوند. رنگ اصلی از teal.500 و رنگ هشدار از accent.500 در palette چندمستاجری می‌آیند؛ fallbackها با palette پایهٔ Orbit هم‌راستا هستند. CSS پویا در brandingCss همچنان منبع متغیرهای tenant است.
+- Tailwind v4.3 با PostCSS plugin رسمی و `@theme inline` در src/app/globals.css است؛ `tailwind.config.mjs` با `@config` برای سازگاری کلاس‌های موجود بارگذاری می‌شود. AntdRegistry و OrbitThemeProvider در RootLayout قرار دارند؛ provider جهت RTL/fa_IR و theme.darkAlgorithm را اعمال می‌کند.
+- توکن‌های Ant Design و نمودار در src/shared/theme/tokens.ts از پالت ثابت Hostpay استفاده می‌کنند. Branding CSS dynamic در RootLayout تزریق نمی‌شود؛ API branding برای سازگاری سازمان همچنان حفظ است.
 - Tailwind preflight با reset.css آنت‌دیزاین در globals.css کنار هم تنظیم شده؛ wrapperهای shared/components/ui به Ant Design منتقل شده‌اند و props دامنه‌ای قبلی را نگه می‌دارند.
 - next.config.js: output=standalone، reactStrictMode، turbopack root و rewrite API دارد؛ اسکریپت production build صریحاً next build --webpack اجرا می‌کند.
 - tsconfig.json: strict, noUncheckedIndexedAccess, alias @/*؛ قبل از انتقال فایل‌ها بررسی importها و route type generation را انجام بده.
-- تجمیع CSS شامل قواعد RTL، فونت، فوکوس، reduced-motion، surfaces، پس‌زمینهٔ Orbit و چاپ پرزنتیشن 16:9 است؛ شرح در design-system.md. پوسته و صفحه‌های قدیمی هنوز در milestoneهای بعدی مهاجرت می‌کنند.
+- تجمیع CSS شامل قواعد RTL، فونت، فوکوس، reduced-motion، سطوح Emerald Glass و چاپ پرزنتیشن 16:9 است؛ شرح در design-system.md. توکن‌ها در core/styles/tokens.css و theme/shell/bridge در core/styles/hostpay.css هستند.

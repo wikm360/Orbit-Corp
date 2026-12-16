@@ -27,8 +27,8 @@ export function MessageBubble({
   if (isUser) {
     return (
       <div className="flex justify-start py-1.5">
-        <div className="max-w-[88%] rounded-lg border border-[#4d8dff]/20 bg-[#4d8dff]/[0.10] px-4 py-2.5 text-[14px] leading-7 text-slate-100 sm:max-w-[75%]">
-          {senderName && <p className="mb-1 text-xs font-semibold text-[#85adff]">{senderName}</p>}
+        <div data-user-bubble data-message-id={message.id} className="max-w-[88%] rounded-[var(--r-md)] bg-[var(--bg-panel-2)] px-3.5 py-2 text-[14px] leading-7 text-[var(--text-primary)] sm:max-w-[75%]">
+          {senderName && <p className="mb-0.5 text-xs font-semibold text-[var(--text-muted)]">{senderName}</p>}
           <p className="whitespace-pre-wrap break-words">{message.content}</p>
         </div>
       </div>
@@ -50,17 +50,12 @@ export function MessageBubble({
 
 
   return (
-    <div className="flex gap-3 py-2.5">
-      <div className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-[#2bb8b4]/20 bg-[#2bb8b4]/[0.08] text-[#61d1cb] shadow-sm">
-        <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4">
-          <path d="M12 2.75 14.1 9.9 21.25 12l-7.15 2.1L12 21.25 9.9 14.1 2.75 12 9.9 9.9 12 2.75Z" />
-        </svg>
-      </div>
-      <div className={`assistant-answer-card min-w-0 flex-1 rounded-[9px] border border-white/[0.09] bg-[#101b3b]/75 px-4 py-3 text-[14px] leading-8 text-slate-200 shadow-[0_8px_24px_-18px_rgba(0,0,0,.8)] ${isPending ? "assistant-answer-card--pending" : ""}`}>
-          {replyPreview && <p className="mb-2 border-r-2 border-[#4d8dff]/50 pr-2 text-xs leading-5 text-slate-400">در پاسخ به: {replyPreview}</p>}
+    <div className="py-2.5">
+      <div className={`assistant-answer-card min-w-0 ps-4 text-[14px] leading-8 text-[var(--text-primary)] ${isPending ? "assistant-answer-card--pending" : ""}`}>
+          {replyPreview && <p className="mb-2 border-r-2 border-[var(--border-strong)] pr-2 text-xs leading-5 text-[var(--text-muted)]">در پاسخ به: {replyPreview}</p>}
           {stepsToRender && stepsToRender.length > 0 && (
             <div className="mb-3">
-              <AgentActivityBanner steps={stepsToRender} isCompleted={!isPending} />
+              <AgentActivityBanner steps={stepsToRender} isCompleted={!isPending} inline />
             </div>
           )}
           {withheldFinancial ? (
@@ -72,16 +67,16 @@ export function MessageBubble({
               {[0, 1, 2].map((item) => (
                 <span
                   key={item}
-                  className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#67a0ff]"
+                  className="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--text-muted)]"
                   style={{ animationDelay: `${item * 150}ms` }}
                 />
               ))}
             </span>
           ) : (
-            <p className="py-1 text-sm text-slate-400">پاسخی دریافت نشد.</p>
+            <p className="py-1 text-sm text-[var(--text-muted)]">پاسخی دریافت نشد.</p>
           )}
           {!isPending && !withheldFinancial && message.content && (
-            <div className="mt-3 border-t border-white/[0.08] pt-2">
+            <div className="mt-3 border-t border-[var(--divider)] pt-2">
               <Button type="button" variant="ghost" size="sm" onClick={() => downloadAnswerDocx(message.content)} aria-label="دانلود پاسخ به صورت فایل ورد">
                 <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4 w-4"><path strokeLinecap="round" strokeLinejoin="round" d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v3h14v-3" /></svg>
                 دانلود نسخهٔ ورد
@@ -91,7 +86,7 @@ export function MessageBubble({
           {legacyArtifacts.map((artifact) => <SqlResultCard key={artifact.query_id} artifact={artifact} />)}
           {finalArtifacts.map((artifact) => <SqlResultCard key={artifact.query_id} artifact={artifact} />)}
           {sourceArtifacts.length > 0 && finalArtifacts.length > 0 && (
-            <p className="mt-3 text-[11px] font-medium text-slate-400">
+            <p className="mt-3 text-[11px] font-medium text-[var(--text-muted)]">
               کوئری‌های پشتیبان این پاسخ ({toFaDigits(sourceArtifacts.length)}):
             </p>
           )}
