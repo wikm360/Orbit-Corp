@@ -32,6 +32,7 @@ pillow==12.3.0
 
 # Rahkaran accounting-database connector
 pymssql==2.4.3
+smbprotocol==1.17.0
 sqlglot==30.21.0
 
 # Database Admin Panel

@@ -9,11 +9,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_settings
 from app.core.database import async_session_factory, get_db
 from app.core.dependencies import UserContext, get_current_user_context
-from app.core.exceptions import BadRequestError
+from app.core.exceptions import BadRequestError, ForbiddenError
 from app.core.security import decode_access_token
 from app.features.access_control.service import get_user_led_team_ids, get_user_team_ids
 from app.features.auth.models import User
-from app.features.chat import service
+from app.features.chat import service, turns
 from app.features.chat.dependencies import require_conversation_access
 from app.features.chat.financial import messages_for_reader
 from app.features.chat.models import Conversation, ConversationType
@@ -41,6 +41,7 @@ from app.features.usage.service import enforce_quota
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 settings = get_settings()
+_SSE_HEADERS = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
 
 
 @router.post("")
@@ -48,14 +49,39 @@ async def chat(
     payload: ChatRequest,
     context: UserContext = Depends(get_current_user_context),
 ):
-    """Personal AI chat: creates/continues a private conversation and streams
-    the assistant's answer over SSE."""
+    """Personal AI chat: creates/continues a private conversation and starts the assistant's turn.
+
+    The turn runs detached from this request and is saved even if the client disconnects; the SSE response just follows
+    it. 409 if the assistant is still answering in this conversation (re-attach with `GET …/stream` instead)."""
     await enforce_quota(context.user)  # 429 before anything is saved or streamed
+    turn = await service.begin_personal_turn(context, payload.conversation_id, payload.message)
+    return StreamingResponse(turns.follow(turn), media_type="text/event-stream", headers=_SSE_HEADERS)
+
+
+@router.get("/conversations/{conversation_id}/stream")
+async def attach_to_turn(
+    message_id: uuid.UUID | None = Query(None, description="The generating assistant reply the client is following"),
+    context: UserContext = Depends(get_current_user_context),
+    conversation: Conversation = Depends(require_conversation_access),
+):
+    """Re-attach to an assistant reply that is still being generated: a `snapshot` of what exists so far, then the live
+    events up to `done`. `idle` means nothing is running. Only the conversation's owner may follow its turns."""
+    if conversation.type != ConversationType.PERSONAL or conversation.created_by != context.id:
+        raise ForbiddenError("Only the owner can follow a personal conversation's live reply")
     return StreamingResponse(
-        service.stream_chat_response(context, payload.conversation_id, payload.message),
-        media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        service.attach_personal_turn(conversation.id, message_id), media_type="text/event-stream", headers=_SSE_HEADERS
     )
+
+
+@router.post("/conversations/{conversation_id}/stop")
+async def stop_turn(
+    context: UserContext = Depends(get_current_user_context),
+    conversation: Conversation = Depends(require_conversation_access),
+):
+    """Stops the assistant's running turn; the partial answer is kept (`status=stopped`)."""
+    if conversation.type != ConversationType.PERSONAL or conversation.created_by != context.id:
+        raise ForbiddenError("Only the owner can stop a personal conversation's reply")
+    return {"stopped": await service.stop_personal_turn(conversation.id)}
 
 
 @router.post("/conversations", response_model=ConversationRead)
@@ -81,6 +107,7 @@ async def get_conversation(
     conversation: Conversation = Depends(require_conversation_access),
     db: AsyncSession = Depends(get_db),
 ):
+    await turns.fail_stale_turns(db, conversation.id)  # a reply orphaned by a restart must not look "generating" forever
     await db.refresh(conversation, attribute_names=["messages"])
     detail = ConversationDetail.model_validate(conversation)
     detail.messages = messages_for_reader(conversation.messages, context.can_use_accounting)

@@ -49,6 +49,10 @@ class User(Base):
     daily_payments_access: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
     daily_payments_access_granted_by: Mapped[uuid.UUID | None] = mapped_column(PG_UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     daily_payments_access_granted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Delegated by a super admin: can upload and approve company budget versions.
+    budget_management_access: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+    budget_management_access_granted_by: Mapped[uuid.UUID | None] = mapped_column(PG_UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    budget_management_access_granted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Delegated by a super admin: lets this user manage plain-user accounts (create, change email, reset password, delete)
     # via /user-management, without any other admin power. Super admins always have it.
     user_management_access: Mapped[bool] = mapped_column(
@@ -98,6 +102,10 @@ class User(Base):
     def has_daily_payments_access(self) -> bool:
         """Effective access to /daily-payments: super admins always, everyone else only when explicitly granted."""
         return self.role == UserRole.SUPER_ADMIN or bool(self.daily_payments_access)
+
+    @property
+    def has_budget_management_access(self) -> bool:
+        return self.role == UserRole.SUPER_ADMIN or bool(self.budget_management_access)
 
     @property
     def has_user_management_access(self) -> bool:

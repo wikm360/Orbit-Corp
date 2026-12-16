@@ -117,8 +117,8 @@ class ToIncomeRegistration(Base):
     Both the rate and the amount of every deduction are stored; the rate is
     editable per row and the amount is computed/refreshed by the service unless
     the caller overrode it explicitly (see `calculation.compute_income_amounts`).
-    `cumulative_gross_before` is the running sum of previous FINAL incomes in the same
-    contract and statement type; service updates it when a contributing income changes.
+    `cumulative_gross_before` is the sum of amounts from earlier statements in the same
+    contract and statement type, regardless of finality; service refreshes it when statements change.
     """
 
     __tablename__ = "to_income_registrations"

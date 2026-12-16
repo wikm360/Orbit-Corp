@@ -32,7 +32,7 @@ erDiagram
 ## جدول‌ها
 
 ### `users` (`auth/models.py`)
-`id` UUID PK · `email` unique+index · `hashed_password` (bcrypt) · `full_name` nullable · `role` enum `user_role` (`super_admin|admin|user`، پیش‌فرض user) · **`accounting_access`** bool (پیش‌فرض false؛ واگذاری مالی توسط super_admin، مستقل از role) · `accounting_access_granted_by` FK→users SET NULL · `accounting_access_granted_at` · **`user_management_access`** bool (پیش‌فرض false؛ migration `0030`) + `_granted_by/at` · **`technical_office_access`** bool (پیش‌فرض false؛ migration `0039`) + `_granted_by/at` · `created_at`. **`workspace_access`** bool (migration `0031`) + `_granted_by/at` · property `has_workspace_access` (admin+ یا فلگ) · property `has_user_management_access` (super_admin یا فلگ) · property `has_accounting_access` = super_admin یا فلگ · property `has_technical_office_access` = super_admin یا فلگ.
+`id` UUID PK · `email` unique+index · `hashed_password` (bcrypt) · `full_name` nullable · `role` enum `user_role` (`super_admin|admin|user`، پیش‌فرض user) · **`accounting_access`** bool (پیش‌فرض false؛ واگذاری مالی توسط super_admin، مستقل از role) · `accounting_access_granted_by` FK→users SET NULL · `accounting_access_granted_at` · **`user_management_access`** bool (پیش‌فرض false؛ migration `0030`) + `_granted_by/at` · **`technical_office_access`** bool (پیش‌فرض false؛ migration `0039`) + `_granted_by/at` · `created_at`. **`workspace_access`** bool (migration `0031`) + `_granted_by/at` · **`budget_management_access`** bool (migration `0053`) + `_granted_by/at` · property `has_workspace_access` (admin+ یا فلگ) · property `has_user_management_access` (super_admin یا فلگ) · property `has_accounting_access` = super_admin یا فلگ · property `has_budget_management_access` = super_admin یا فلگ · property `has_technical_office_access` = super_admin یا فلگ.
 رابطه: `team_memberships` (cascade delete-orphan).
 
 ### ماژول technical_office (`technical_office/models.py`، migration `0039`+`0040`)
@@ -40,6 +40,9 @@ erDiagram
 **`to_statements`** — `id` · `contract_id` FK→to_contracts **CASCADE** · `type` enum `to_statement_type` (`وضعیت|تعدیل|مابه‌التفاوت`) · `statement_no` String متنی · `period_from/to` String(20) شمسی (متن آزاد؛ migration `0041`) — قرارداد دفتر فنی: `period_to` = تا تاریخِ خود دوره (همان ستون «دوره»ی فایل‌های ورودی) و `period_from` = تا‌تاریخِ دورهٔ قبلیِ همان نوع (migration داده‌ای `0042` رکوردهای قبلی را منتقل کرد) · `amount` Numeric(20,2) · `is_final` bool · سه جفت `*_approved` bool + `*_approved_at` DateTime nullable (پیمانکار/مشاور/کارفرما) · timestamps. **unique** `uq_to_statement(contract_id, type, statement_no)` · رابطه: `incomes` (cascade delete-orphan).
 **`to_income_registrations`** — `id` · `statement_id` FK→to_statements **CASCADE** · `letter_no`/`letter_date` (شمسی String(20)، migration `0041`) · `gross_amount` Numeric(20,2) · برای هر کسر هم نرخ Numeric(6,3) و هم مبلغ Numeric(20,2): `insurance` (1.6)، `goodwork` (10)، `commitment` (0)، `vat` (10)؛ `advance_amount` Numeric(20,2) پیش‌فرض 0 (مبلغ ثابت، بدون نرخ) · محاسباتی: `net_paid_amount`، `net_receivable_amount` · `cumulative_gross_before` Numeric(20,2) پیش‌فرض 0 (اسنپ‌شات هنگام ساخت: جمع ناخالص قطعی‌های قبلی همان قرارداد) · `workflow_status` enum `to_income_workflow` (`draft|final`) · `created_by` SET NULL · timestamps.
 **`to_company_profiles`** — سربرگ PDF: `name` unique (عیناً `contractor_company`) · `display_name` · `legal_name`/`registration_no`/`national_id`/`logo_path` (مسیر لوگوی سربرگ، نسبی به `letter_template/`)/`footer_note`/`letter_prefix` nullable · timestamps. seed شش شرکت در migration `0040` و لوگوی «شرکت محور گستر نصر» (استخراج‌شده از نامهٔ رسمی) در `0042`؛ قرارداد بدون پروفایل → سربرگ عمومی با نام همان رشته. جزئیات: [flows/technical-office.md](flows/technical-office.md).
+
+### `budget_versions` و `budget_lines` (`budget_dashboard/models.py`، migration `0053`)
+نسخه‌ی immutable بودجه با `fiscal_year/version_number/status`، تاریخ تصویب شمسی، نام/hash و محتوای فایل اصلی XLSX، خلاصه‌ی P&L و validation JSONB، بارگذار/تأییدکننده؛ `status`: `draft`، اولین baseline تأییدشده `approved`، نسخه‌های اصلاحی `revised`. رابطه‌ی نسخه به ردیف‌ها CASCADE است. `budget_lines` کلید ماهیت، مبلغ سالانه Numeric(24,4)، مبدأ شیت/ردیف را دارد.
 
 ### `refresh_tokens`
 `id` · `user_id` FK→users **CASCADE** · `token_hash` char(64) unique+index (SHA-256 توکن خام) · `expires_at` · `revoked_at` nullable (null=معتبر) · `created_at`. توکن خام هرگز ذخیره نمی‌شود.
@@ -62,7 +65,7 @@ erDiagram
 ایندکس: `created_by`, `project_id`. (هیچ CHECK بین type و project_id در DB نیست؛ در schema pydantic `ConversationCreate` اعمال می‌شود.)
 
 ### `messages`
-`id` · `conversation_id` FK CASCADE · `sender_type` enum `sender_type` (`user|assistant`) · `sender_id` FK SET NULL (null برای assistant) · `content` Text · **`sources` JSONB** (list از `SourceCitation`) · **`artifacts` JSONB** (list از artifact؛ پیش‌فرض `[]`) · **`contains_financial`** bool (پاسخ حاوی داده‌ی مالی؛ برای خواننده‌ی بدون دسترسی پنهان می‌شود) · **`unverified_numbers`** JSONB nullable (migration `0045`؛ خروجی soft number-guard روی پاسخ assistant - عددهای ≥۴ رقمی که در خروجی هیچ ابزانی نیستند؛ NULL/خالی = تمیز؛ برای خوانندهٔ بدون دسترسی مالی مثل خود متن پنهان می‌شود) · `reply_to_message_id` FK→messages SET NULL (پاسخ AI به پیام trigger) · `created_at`.
+`id` · `conversation_id` FK CASCADE · `sender_type` enum `sender_type` (`user|assistant`) · `sender_id` FK SET NULL (null برای assistant) · `content` Text · **`sources` JSONB** (list از `SourceCitation`) · **`artifacts` JSONB** (list از artifact؛ پیش‌فرض `[]`) · **`contains_financial`** bool (پاسخ حاوی داده‌ی مالی؛ برای خواننده‌ی بدون دسترسی پنهان می‌شود) · **`unverified_numbers`** JSONB nullable (migration `0045`؛ خروجی soft number-guard روی پاسخ assistant - عددهای ≥۴ رقمی که در خروجی هیچ ابزانی نیستند؛ NULL/خالی = تمیز؛ برای خوانندهٔ بدون دسترسی مالی مثل خود متن پنهان می‌شود) · `reply_to_message_id` FK→messages SET NULL (پاسخ AI به پیام trigger) · `created_at` · **`status`** String(16) (migration `0054`؛ `generating|completed|failed|stopped`، پیش‌فرض `completed`؛ `generating` = turn چت شخصی هنوز در پس‌زمینه می‌نویسد و `content/artifacts/steps` چک‌پوینت‌اند) · **`steps`** JSONB nullable (ردّ خام مراحل agent؛ NULL برای پیام‌های قدیمی/کاربر) · **`updated_at`** nullable (heartbeat چک‌پوینت؛ ردیف `generating` با heartbeat کهنه یتیم است → `failed`). ایندکس جزئی `ix_messages_generating(conversation_id)` با شرط `status = 'generating'`.
 ترتیب پیام‌ها: `(created_at, id)`. توجه: `created_at` زمان شروع transaction است، نه commit.
 ⚠️ پیام‌های `tool` و `tool_calls` (دورهای میانی agent) **ذخیره نمی‌شوند**؛ فقط متن نهایی + sources + artifacts.
 
@@ -94,6 +97,9 @@ erDiagram
 ### `db_query_logs`
 `id` · `user_id` SET NULL (index) · `conversation_id` SET NULL (index) · `question` · `hint_keys` JSONB · `sql_text` · `attempts` · `status` enum `db_query_status` (`ok|rejected|error`، index) · `error_message` · `row_count` · `truncated` · `duration_ms` · `feedback` smallint (+1 / −1 / null) · `feedback_note` · `created_at` (index).
 هر پرسش مالی (حتی ناموفق یا «بی‌پاسخ») یک ردیف می‌سازد؛ ماده‌ی خام بهبود hintها.
+
+### `rahkaran_backup_sync_runs` (`rahkaran_backup_sync/models.py`, migration `0051`)
+یک ردیف برای هر بررسی SMB: `status` (`running|restored|up_to_date|no_backups|failed`) · زمان شروع/پایان و مدت · نام FULL/DIFF کشف‌شده و انتخاب‌شده · `backup_timestamp` از timestamp نام فایل انتخاب‌شده (زمان محلی منبع، بدون ادعای timezone) · `downloaded_files` JSONB · `error_message` بدون credential · `restored_at` فقط وقتی دیتابیس جدید واقعاً swap شده است. این تاریخچه در Postgres می‌ماند و API ادمین آخرین تلاش و آخرین restore موفق را جدا می‌دهد.
 
 ### جدول‌های حذف‌شده
 `document_permissions` (اشتراک سند بین تیم‌ها، در 0002 حذف شد)، `documents.team_id` (جایش پروژه آمد)، `conversations.user_id` (→`created_by`)، `messages.role` (→`sender_type`).
@@ -129,6 +135,9 @@ erDiagram
 | `0044_to_backfill_letter_numbers` | داده‌ای: backfill شماره نامهٔ خودکار «{سال}-د-{ترتیب}» برای درآمدهای ثبت‌شده قبل از feature شماره‌گذاری خودکار (downgrade داده برنمی‌گرداند) |
 | `0042_to_period_from_previous` + `0043_to_first_period_contract` | داده‌ای: `period_from` صورت‌وضعیت = تا‌تاریخ دورهٔ قبلی همان نوع؛ ردیف‌های «اولین دوره» بدون تاریخ از تاریخ قرارداد |
 | `0045_message_unverified_numbers` | ستون `messages.unverified_numbers` JSONB nullable - persist شدن خروجی soft number-guard (هشدار کهربایی بعد از reload هم می‌ماند) |
+| `0051_rahkaran_backup_sync` | تاریخچه‌ی sync/restore بکاپ راهکاران از SMB برای API ادمین |
+| `0053_budget_dashboard` | مجوز مدیریت بودجه، نسخه‌های بودجه، خطوط استانداردشده و فایل منبع |
+| `0054_message_turn_state` | `messages.status/steps/updated_at` + ایندکس جزئی `generating`؛ پاسخ assistant از شروع turn در DB است (turn مستقل از اتصال HTTP) |
 
 قواعد: ← [guides/add-migration.md](guides/add-migration.md). تست `tests/test_migrations.py` تضمین می‌کند `upgrade head` دقیقاً همان جدول/ستون‌های `Base.metadata` را می‌سازد (فقط نام ستون‌ها مقایسه می‌شود، نه نوع/ایندکس).
 

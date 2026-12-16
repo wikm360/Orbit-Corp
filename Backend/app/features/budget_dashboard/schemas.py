@@ -1,10 +1,13 @@
 """Response schemas of the management budget-vs-performance dashboard (Rahkaran financial DB)."""
 
-from pydantic import BaseModel
+from datetime import datetime
+from uuid import UUID
+
+from pydantic import BaseModel, Field
 
 
 class PnlMetrics(BaseModel):
-    """Profit & loss aggregates of one period (fiscal year months 1..to_month), all amounts in Rial."""
+    """Profit & loss aggregates for the selected fiscal-month range, all amounts in Rial."""
 
     revenue_total: float = 0.0
     revenue_operating: float = 0.0
@@ -26,12 +29,13 @@ class PnlMetrics(BaseModel):
 
 
 class ExpenseNature(BaseModel):
-    """One cost-nature bucket of the bottom comparison chart (current vs prior-year same months)."""
+    """Actual and revenue-scaled budget for one expense-nature bucket."""
 
     key: str
     title: str
     current: float
     previous: float
+    budget: float | None = None
 
 
 class SalesMixSlice(BaseModel):
@@ -39,6 +43,33 @@ class SalesMixSlice(BaseModel):
     title: str
     current: float
     previous: float
+    budget: float | None = None
+
+
+class BudgetVersionSummary(BaseModel):
+    id: UUID
+    fiscal_year: int
+    version_number: int
+    status: str
+    approval_date: str | None = None
+    source_filename: str
+    unit: str
+    annual_operating_revenue: float
+    uploaded_at: datetime
+    approved_at: datetime | None = None
+    validation: dict = Field(default_factory=dict)
+
+
+class BudgetLineRead(BaseModel):
+    category_key: str
+    title: str
+    annual_amount: float
+    source_sheet: str
+    source_row: int | None = None
+
+
+class BudgetImportRead(BudgetVersionSummary):
+    lines: list[BudgetLineRead] = Field(default_factory=list)
 
 
 class Balances(BaseModel):
@@ -76,22 +107,24 @@ class FiscalYearOption(BaseModel):
 
 class BudgetDashboardResponse(BaseModel):
     fiscal_year: int
+    from_month: int
     to_month: int
     period_label: str  # مثلا «مهر ۱۴۰۴ تا مرداد ۱۴۰۵»
     comparison_label: str  # دوره‌ی مقایسه (سال قبل مشابه)
     unit: str = "rial"
-    data_as_of: dict[str, str] = {}
+    data_as_of: dict[str, str] = Field(default_factory=dict)
     current: PnlMetrics
     previous: PnlMetrics
     ratios_current: Ratios
     ratios_previous: Ratios
     balances_current: Balances
     balances_previous: Balances
-    expense_natures: list[ExpenseNature] = []
-    sales_mix: list[SalesMixSlice] = []
+    expense_natures: list[ExpenseNature] = Field(default_factory=list)
+    sales_mix: list[SalesMixSlice] = Field(default_factory=list)
     average_headcount_current: float | None = None
     average_headcount_previous: float | None = None
-    budget_note: str = (
-        "مقایسه با بودجه (برنامه عملکرد) در فاز بعدی با خواندن فایل بودجه فعال می‌شود؛ "
-        "در این نسخه مقایسه با دوره‌ی مشابه سال قبل است."
-    )
+    budget_factor: float | None = None
+    budget_version: BudgetVersionSummary | None = None
+    budget: PnlMetrics | None = None
+    budget_ratios: Ratios | None = None
+    budget_note: str = "برای سال مالی انتخاب‌شده بودجه‌ی مصوبی ثبت نشده است."

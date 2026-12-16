@@ -8,6 +8,7 @@ Read schemas serialize Decimals as strings (repo-wide convention for money).
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -82,9 +83,29 @@ class ContractDetail(ContractRead):
     final_net_total: Decimal = Decimal("0")
 
 
+class ContractsSummary(BaseModel):
+    """Aggregates over the entire filtered contract set — independent of limit/offset."""
+    total_count: int = 0
+    active_count: int = 0
+    closed_count: int = 0
+    cancelled_count: int = 0
+    amount_total: Decimal = Decimal("0")
+
+
 class ContractPage(BaseModel):
     items: list[ContractRead]
     total: int
+    summary: ContractsSummary | None = None
+
+
+class ContractFacets(BaseModel):
+    """Distinct values present in the data — feeds the filter dropdowns."""
+    provinces: list[str] = Field(default_factory=list)
+    employers: list[str] = Field(default_factory=list)
+    contractor_companies: list[str] = Field(default_factory=list)
+    disciplines: list[str] = Field(default_factory=list)
+    executive_fields: list[str] = Field(default_factory=list)
+    supervisors: list[str] = Field(default_factory=list)
 
 
 # --------------------------------------------------------------- statements
@@ -144,11 +165,6 @@ class StatementRead(BaseModel):
     project_name: str | None = None
 
 
-class StatementPage(BaseModel):
-    items: list[StatementRead]
-    total: int
-
-
 class StatementTypeTotal(BaseModel):
     """Per-type roll-up shown at the bottom of the statements page."""
     type: StatementType
@@ -165,6 +181,12 @@ class StatementsSummary(BaseModel):
     non_final_count: int = 0
     non_final_amount: Decimal = Decimal("0")
     by_type: list[StatementTypeTotal] = Field(default_factory=list)
+
+
+class StatementPage(BaseModel):
+    items: list[StatementRead]
+    total: int
+    summary: StatementsSummary | None = None
 
 
 class StatementGroupRead(BaseModel):
@@ -249,11 +271,6 @@ class IncomeRead(BaseModel):
     project_name: str | None = None
 
 
-class IncomePage(BaseModel):
-    items: list[IncomeRead]
-    total: int
-
-
 class IncomeSummary(BaseModel):
     """Per-contract roll-up of income registrations, split by workflow status."""
     total_count: int = 0
@@ -262,6 +279,22 @@ class IncomeSummary(BaseModel):
     gross_total: Decimal = Decimal("0")
     net_receivable_total: Decimal = Decimal("0")
     final_net_receivable_total: Decimal = Decimal("0")
+
+
+class IncomePage(BaseModel):
+    items: list[IncomeRead]
+    total: int
+    summary: IncomeSummary | None = None
+
+
+class BulkWorkflowRequest(BaseModel):
+    income_ids: list[uuid.UUID] = Field(min_length=1, max_length=200)
+    action: Literal["finalize", "unfinalize"]
+
+
+class BulkWorkflowResult(BaseModel):
+    updated: int
+    missing: list[uuid.UUID] = Field(default_factory=list)
 
 
 # ------------------------------------------------------------ import/export

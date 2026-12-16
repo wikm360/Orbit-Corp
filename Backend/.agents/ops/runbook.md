@@ -14,16 +14,15 @@ dc up -d --build           # migrate خودکار اجرا می‌شود؛ backe
 > migration `0008_chunk_lexical_search` جدول `document_chunks` را یک‌بار بازنویسی می‌کند (ستون generated + دو ایندکس GIN) و `search_text` را دسته‌ای backfill می‌کند؛ روی پایگاه بزرگ در ساعت کم‌تردد اجرا کنید. افزونه‌ی `pg_trgm` در image `pgvector/pgvector` هست و migration آن را می‌سازد (نیاز به دسترسی ساخت extension).
 
 ## آپدیت دیتابیس حسابداری (خروجی جدید شرکت)
-1. `FULL_*.bak` / `DIFF_*.bak` جدید را در `data/rahkaran-backups/` بریزید (زیرپوشه‌ها مهم نیستند؛ قدیمی‌ها ماندنشان مشکلی ندارد).
-2. `chmod -R a+rX data/rahkaran-backups`
-3. `dc up -d` (یا `dc run --rm rahkaran-refresh`) و `dc logs rahkaran-refresh`.
-گزینه‌ها: `dc run --rm rahkaran-refresh --dry-run` / `--force`. اگر خطا بدهد DB قبلی سالم می‌ماند. چند ثانیه قطعی هنگام swap. جزئیات: [../flows/accounting-data-refresh.md](../flows/accounting-data-refresh.md).
+۱. حالت خودکار: `RAHKARAN_SMB_SYNC_ENABLED=true` بگذارید؛ سرویس `rahkaran-smb-sync` به‌طور دوره‌ای share را بررسی می‌کند. وضعیت admin: `/api/v1/admin/rahkaran-backups/sync-status`.
+۲. bootstrap/restore دستی: `FULL_*.bak` و `DIFF_*.bak` را در `data/rahkaran-backups/` بریزید و مجوز خواندن را برای SQL Server برقرار کنید.
+۳. `dc run --rm rahkaran-refresh` (یا `--dry-run` / `--force`)؛ در صورت خطا DB قبلی سالم می‌ماند. چند ثانیه قطعی هنگام swap. جزئیات: [../flows/rahkaran-backup-sync.md](../flows/rahkaran-backup-sync.md) و [../flows/accounting-data-refresh.md](../flows/accounting-data-refresh.md).
 بعد از آپدیت داده لازم نیست hint ها دوباره ingest شوند مگر ساختار view ها عوض شده باشد.
 
 ## وضعیت و لاگ
 ```bash
 dc ps
-dc logs -f backend            # یا worker, caddy, frontend, mssql, rahkaran-refresh
+dc logs -f backend            # یا worker, caddy, frontend, mssql, rahkaran-smb-sync
 dc logs worker | grep 'OCR orientation'   # مسیر تصمیم تشخیص جهت هر تصویر (OSD/مدل/نتیجه)
 dc restart backend worker
 dc up -d --build backend      # بازسازی فقط یک سرویس
@@ -80,8 +79,9 @@ dc exec backend python -m app.features.db_connector.ingest              # hint �
 | علامت | علت / راه‌حل |
 |---|---|
 | `dc up` خطای `set POSTGRES_PASSWORD…` | متغیر در `.env` خالی است |
-| `rahkaran-refresh`: `no FULL backup found` | فایل‌ها در `data/rahkaran-backups/` نیستند یا نام `..._FULL_YYYYMMDD_HHMMSS.bak` ندارند |
-| refresh: خطای دسترسی فایل | `chmod -R a+rX data/rahkaran-backups` |
+| `rahkaran-smb-sync`: `no FULL backup found` | پوشه‌های SMB اشتباه‌اند یا فایل‌ها نام `..._FULL_YYYYMMDD_HHMMSS.bak` ندارند؛ status ادمین را ببینید |
+| sync: خطای SMB | دسترسی route/firewall به `200.20.20.156:445`، نام share، credential و پوشه‌ها را بررسی کنید |
+| refresh: خطای دسترسی فایل محلی | `chmod -R a+rX data/rahkaran-backups`; برای poller مالکیت uid/gid `10001` هم لازم است |
 | refresh: `SQL Server not reachable` | mssql هنوز بالا نیامده (start_period ۹۰ثانیه)؛ ۱–۲ دقیقه بعد `dc run --rm rahkaran-refresh` |
 | چت مالی «ابزار در دسترس نیست»/خطا | `RAHKARAN_DB_ENABLED=true`؟ پس از تغییر env backend را restart کردید؟ `dc logs backend`؛ ingest hint ها انجام شده؟ رمز reader درست؟ (اگر `schema_hints` خالی باشد به فایل jsonl برمی‌گردد؛ اگر `out/` هم نیست خطا) |
 | پرسش مالی: «سیستم کوئری نساخت» | مدل `NO_SQL` داده؛ پرسش را دقیق‌تر (ماه/سال/نام مرکز هزینه) بنویسید؛ در `db_query_logs.error_message` (`unanswerable: …`) ببینید |
@@ -92,7 +92,7 @@ dc exec backend python -m app.features.db_connector.ingest              # hint �
 | سند همیشه `processing` | worker بالا نیست؟ (`dc ps`, `dc logs worker`)، Redis؟ job کشته‌شده (OOM/timeout ۶۰۰ث)؟ سند را FAILED کنید یا حذف/دوباره آپلود کنید |
 | سند `failed` با 429/ECONNRESET | محدودیت embedding API؛ `POST …/documents/{id}/retry`؛ `WORKER_REPLICAS` را کم کنید |
 | پاسخ‌های گروه نمی‌رسد | Redis؟ WS با `?token=` معتبر؟ در Caddy WebSocket پشتیبانی می‌شود (reverse_proxy پیش‌فرض) ولی لاگ proxy توکن را می‌بیند |
-| بعد از restore داده، `ai` view ندارد | `rahkaran-refresh` خودکار apply می‌کند؛ دستی: `RAHKARAN_SA_PASSWORD=… python sql/rahkaran/apply.py` |
+| بعد از restore داده، `ai` view ندارد | `refresh.py` باید `apply.py` را خودکار اجرا کند؛ بررسی کنید sync کامل شده یا دستی: `RAHKARAN_SA_PASSWORD=… python sql/rahkaran/apply.py` |
 | `Permission denied` روی آپلود در dev | volume قدیمی با root ساخته شده؛ `chown 10001:10001` |
 
 ## اجرای محلی بدون Docker

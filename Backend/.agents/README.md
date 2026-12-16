@@ -28,6 +28,7 @@
 | آپلود سند، OCR، chunk، embedding، worker | [flows/document-ingestion.md](flows/document-ingestion.md) |
 | گزارش حجم عملیات (volume_report، در حال توسعه) | [flows/volume-report.md](flows/volume-report.md) |
 | پرداختی‌های روزانه → سند حسابداری راهکاران | [flows/daily-payments.md](flows/daily-payments.md) |
+| همگام‌سازی بکاپ FULL/DIFF راهکاران از SMB و وضعیت restore | [flows/rahkaran-backup-sync.md](flows/rahkaran-backup-sync.md) |
 | دفتر فنی، قرارداد، صورت‌وضعیت و درآمد | [flows/technical-office.md](flows/technical-office.md) |
 | انتقال دیتای گزارش‌های حجم از سیستم لوکال به سرور | [ops/vr-data-promotion.md](ops/vr-data-promotion.md) |
 | برنامه و وضعیت تحلیل عملکرد/هزینه‌ی گزارش‌های حجم | [volume-analytics-plan.md](volume-analytics-plan.md) |
@@ -49,6 +50,7 @@
 | متغیرهای env | [reference/configuration.md](reference/configuration.md) |
 | نقشه‌ی فایل‌به‌فایل کد | [reference/modules.md](reference/modules.md) |
 | Docker، Caddy، deploy، secrets | [ops/infra-and-deploy.md](ops/infra-and-deploy.md) + راهنمای قدم‌به‌قدم: [../DEPLOY.md](../DEPLOY.md) (production) و [../DEVELOPMENT.md](../DEVELOPMENT.md) (سیستم خودتان) |
+| شبکه‌ی هاست، WireGuard/PasarGuard، فایروال (ufw/DOCKER-USER)، DNS، مودم و مسیرهای دسترسی به پلتفرم | [ops/network-and-access.md](ops/network-and-access.md) |
 | دستورهای روزمره و troubleshooting | [ops/runbook.md](ops/runbook.md) |
 | اجرای تست و نوشتن تست | [ops/testing.md](ops/testing.md) |
 | افزودن endpoint/feature | [guides/add-endpoint-or-feature.md](guides/add-endpoint-or-feature.md) |

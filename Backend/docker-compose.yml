@@ -122,11 +122,11 @@ services:
       # Drop folder for the company's database export (FULL_/DIFF_ .bak files, any sub-folder). Read-only inside the container.
       - ${RAHKARAN_BACKUP_DIR:-./data/rahkaran-backups}:/backups:ro
 
-  # One-shot job: loads the newest backup from the drop folder into SQL Server if it is newer than what is loaded
-  # (no-op otherwise), applies the `ai` layer, swaps it in. Runs on every `up`; run it alone with:
+  # One-shot manual recovery job. The periodic SMB service owns automatic refreshes.
   #   docker compose run --rm rahkaran-refresh [--dry-run|--force]
   rahkaran-refresh:
     build: .
+    profiles: [manual]
     restart: "no"
     entrypoint: ["python", "sql/rahkaran/refresh.py"]
     environment:
@@ -139,6 +139,35 @@ services:
       - ${RAHKARAN_BACKUP_DIR:-./data/rahkaran-backups}:/backups:ro
     depends_on:
       - mssql
+
+  # Periodic SMB poller. Copies complete FULL/DIFF files into the shared backup
+  # folder and invokes the safe refresh job after a new file arrives.
+  rahkaran-smb-sync:
+    <<: *app
+    command: python -m workers.rahkaran_backup_sync
+    environment:
+      RAHKARAN_SMB_SYNC_ENABLED: ${RAHKARAN_SMB_SYNC_ENABLED:-false}
+      RAHKARAN_SMB_SERVER: ${RAHKARAN_SMB_SERVER:-200.20.20.156}
+      RAHKARAN_SMB_SHARE: ${RAHKARAN_SMB_SHARE:-win-o7ir3mtsni3$$mssqlserver2022}
+      RAHKARAN_SMB_ROOT: ${RAHKARAN_SMB_ROOT:-MehvarGostar}
+      RAHKARAN_SMB_FULL_DIR: ${RAHKARAN_SMB_FULL_DIR:-FULL}
+      RAHKARAN_SMB_DIFF_DIR: ${RAHKARAN_SMB_DIFF_DIR:-DIFF}
+      RAHKARAN_SMB_USERNAME: ${RAHKARAN_SMB_USERNAME:-}
+      RAHKARAN_SMB_PASSWORD: ${RAHKARAN_SMB_PASSWORD:-}
+      RAHKARAN_SMB_TIMEOUT_SECONDS: ${RAHKARAN_SMB_TIMEOUT_SECONDS:-60}
+      RAHKARAN_FULL_CHECK_INTERVAL_SECONDS: ${RAHKARAN_FULL_CHECK_INTERVAL_SECONDS:-86400}
+      RAHKARAN_DIFF_CHECK_INTERVAL_SECONDS: ${RAHKARAN_DIFF_CHECK_INTERVAL_SECONDS:-3600}
+      RAHKARAN_SA_PASSWORD: ${RAHKARAN_SA_PASSWORD:?set RAHKARAN_SA_PASSWORD in .env}
+      RAHKARAN_DB: ${RAHKARAN_DB_NAME:-MehvarGostar}
+      RAHKARAN_BACKUP_LOCAL_DIR: /backups
+      RAHKARAN_BACKUP_SQL_DIR: /backups
+    volumes:
+      - ${RAHKARAN_BACKUP_DIR:-./data/rahkaran-backups}:/backups
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      mssql:
+        condition: service_started
 
 volumes:
   postgres_data:

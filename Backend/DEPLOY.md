@@ -16,8 +16,8 @@
                                               └──/──► frontend (Next.js)          ▲
                                                        worker × N (ingestion) ────┘ ──► LLM/Embedding API (اینترنت خروجی)
 ```
-سرویس‌ها: `postgres`، `redis`، `mssql`، `migrate` (یک‌بار)، `backend`، `worker` (چند replica)، `rahkaran-refresh` (یک‌بار)، `frontend`، `caddy`.
-دیتابیس‌ها فقط در شبکهٔ داخلی‌اند؛ فقط backend و worker به اینترنت خروجی (برای LLM/Embedding) دسترسی دارند.
+سرویس‌ها: `postgres`، `redis`، `mssql`، `migrate` (یک‌بار)، `backend`، `worker` (چند replica)، `rahkaran-smb-sync` (پایش دوره‌ای)، `rahkaran-refresh` (اجرای دستی)، `frontend`، `caddy`.
+دیتابیس‌ها فقط در شبکهٔ داخلی‌اند. سرویس sync علاوه بر `data` به `egress` وصل است تا از SMB روی TCP/445 بکاپ بخواند؛ خود SQL Server دسترسی خروجی ندارد.
 
 ## ۱. پیش‌نیازها
 
@@ -26,8 +26,8 @@
 | سیستم‌عامل | Linux (Ubuntu/Debian)، دسترسی SSH با کلید |
 | نرم‌افزار | Docker Engine + **Docker Compose v2** (`docker compose`)، `git`، `openssl` |
 | منابع | CPU ≥ ۴ هسته، RAM ≥ **۱۶ GB** (SQL Server تا ۱۰GB، postgres ۲GB، backend/worker هرکدام تا ۲GB)، دیسک ≥ ۱۰۰ GB SSD (دو نسخه از دیتابیس راهکاران هنگام refresh + `.bak`ها + اسناد) |
-| شبکه | خروجی HTTPS به `LLM_API_BASE_URL` و `EMBEDDING_API_BASE_URL`؛ ورودی فقط روی پورت Caddy |
-| داده | فایل‌های `FULL_*.bak` و `DIFF_*.bak` خروجی راهکاران (برای قابلیت مالی) |
+| شبکه | خروجی HTTPS به `LLM_API_BASE_URL` و `EMBEDDING_API_BASE_URL`، و مسیر TCP/445 از سرویس sync به `200.20.20.156`؛ ورودی فقط روی پورت Caddy |
+| داده | خروجی FULL/DIFF راهکاران در SMB share (برای قابلیت مالی و sync خودکار) |
 | کلیدها | کلید API مدل چت و embedding |
 
 ## ۲. اولین راه‌اندازی
@@ -57,6 +57,9 @@ nano .env
 | `RAHKARAN_SA_PASSWORD` | رمز قوی SQL Server: حرف بزرگ+کوچک+عدد+نماد، ≥ ۸ نویسه (فقط بار اول اعمال می‌شود) |
 | `RAHKARAN_DB_PASSWORD` | رمز کاربر فقط‌خواندنی `rahkaran_ai_reader` |
 | `RAHKARAN_DB_ENABLED` | `true` برای فعال شدن ابزار مالی |
+| `RAHKARAN_SMB_SYNC_ENABLED` | `true` برای پایش share راهکاران |
+| `RAHKARAN_SMB_USERNAME` / `RAHKARAN_SMB_PASSWORD` | credential دسترسی read-only به share؛ در production فقط در Docker secrets سرویس sync mount می‌شود |
+| `RAHKARAN_FULL_CHECK_INTERVAL_SECONDS` / `RAHKARAN_DIFF_CHECK_INTERVAL_SECONDS` | فاصله‌ی بررسی؛ پیش‌فرض 86400 ثانیه برای FULL و 3600 برای DIFF |
 | `JWT_SECRET_KEY` | رشتهٔ تصادفی طولانی (`openssl rand -hex 48`) — **حتماً عوض شود** |
 | `LLM_API_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL` | مدل چت (سازگار با OpenAI، با tool-calling و stream) |
 | `EMBEDDING_API_BASE_URL` / `EMBEDDING_API_KEY` / `EMBEDDING_MODEL` / `EMBEDDING_DIMENSIONS` | مدل embedding؛ ابعاد باید با ستون vector دیتابیس یکی باشد (پیش‌فرض ۱۵۳۶) |
@@ -81,21 +84,23 @@ LLM_VISION_MODEL=gemini-3.5-flash-lite  # OCR: دقیق‌ترین و سریع�
 | چه | کجا |
 |---|---|
 | `.env` | `Backend/.env` (`chmod 600`) |
-| خروجی راهکاران: `FULL_*.bak` و `DIFF_*.bak` (هر زیرپوشه؛ نام باید شامل `_FULL_YYYYMMDD_HHMMSS.bak` یا `_DIFF_…` باشد) | `Backend/data/rahkaran-backups/` |
+| بکاپ راهکاران از SMB: زیرپوشه‌های تنظیم‌شده‌ی `FULL` و `DIFF` | سرویس `rahkaran-smb-sync` آن‌ها را در `Backend/data/rahkaran-backups/` cache می‌کند |
 ```bash
-mkdir -p data/rahkaran-backups   # فایل‌ها را بریزید
+mkdir -p data/rahkaran-backups
+sudo chown -R 10001:10001 data/rahkaran-backups
 chmod -R a+rX data/rahkaran-backups
 ```
+(در صورت نیاز به bootstrap دستی، فایل‌های FULL/DIFF با الگوی `_FULL_YYYYMMDD_HHMMSS.bak` و `_DIFF_YYYYMMDD_HHMMSS.bak` را در همین cache بگذارید.) دسترسی شبکه از سرور به `200.20.20.156:445` و نام share/پوشه‌ها را قبل از فعال‌سازی بررسی کنید.
 (فایل‌های hint ‏`sql/rahkaran/hints/out/` داخل git هستند و با `git pull` می‌آیند.)
 
 ### ۲.۴ build و اجرا
 ```bash
 docker compose up -d --build
-docker compose ps                      # همه healthy؛ migrate و rahkaran-refresh با وضعیت exited عادی است
+docker compose ps                      # migrate با وضعیت exited عادی است؛ rahkaran-smb-sync باید running باشد
 docker compose logs migrate            # باید به alembic upgrade head برسد
-docker compose logs rahkaran-refresh   # آخرش: "done - the new data is live" (چند دقیقه طول می‌کشد)
+docker compose logs -f rahkaran-smb-sync
 ```
-اولین build چند دقیقه است. اگر `rahkaran-refresh` خطا داد: [بخش ۸](#۸-مشکلات-رایج).
+اولین build چند دقیقه است. اگر sync شکست خورد: لاگ `rahkaran-smb-sync` و تاریخچه‌ی ادمین را بررسی کنید.
 
 ### ۲.۵ hint های Text-to-SQL (خودکار)
 هینت‌های پایگاه داده به صورت کاملاً خودکار در startup بک‌اند همگام‌سازی و بارگذاری می‌شوند (نیازی به اجرای دستور دستی نیست). اگر به هر دلیلی خواستید دستی آن را فراخوانی کنید:
@@ -181,17 +186,15 @@ docker compose ps && docker compose logs --tail=50 migrate backend
 
 ### ۶.۲ دیتابیس حسابداری (خروجی جدید شرکت)
 ```bash
-cp /path/FULL_*.bak /path/DIFF_*.bak data/rahkaran-backups/
-chmod -R a+rX data/rahkaran-backups
-docker compose up -d                                       # یا: docker compose run --rm rahkaran-refresh
-docker compose logs rahkaran-refresh
+docker compose logs -f rahkaran-smb-sync
 ```
-خودکار جدیدترین FULL و DIFF هم‌زنجیره را انتخاب، در دیتابیس جانبی restore، لایهٔ `ai` را اعمال و تست می‌کند و بعد با چند ثانیه قطعی جایگزین می‌کند؛ در صورت خطا دیتابیس قبلی سالم می‌ماند. گزینه‌ها: `docker compose run --rm rahkaran-refresh --dry-run` / `--force`. اگر ساختار view ها عوض نشده، ingest مجدد hint لازم نیست.
+برای bootstrap دستی، فایل‌های FULL/DIFF را با نام استاندارد در `data/rahkaran-backups/` بگذارید و مجوز خواندن را به SQL Server بدهید. در حالت معمول `rahkaran-smb-sync` با intervalهای مستقل آن‌ها را دریافت می‌کند. refresh جدیدترین FULL و DIFF هم‌زنجیره را انتخاب، در دیتابیس جانبی restore، لایهٔ `ai` را اعمال و تست می‌کند و سپس با چند ثانیه قطعی جایگزین می‌کند؛ خطا پیش از swap دیتابیس قبلی را دست‌نخورده می‌گذارد. برای اجرای دستی: `docker compose run --rm rahkaran-refresh --dry-run` / `--force`.
+تاریخچه و زمان آخرین restore موفق: `GET /api/v1/admin/rahkaran-backups/sync-status` و `GET /api/v1/admin/rahkaran-backups/sync-runs` (فقط admin). اگر ساختار viewها عوض نشده، ingest مجدد hint لازم نیست.
 
 ### ۶.۳ تغییر `.env`
 ```bash
 nano .env
-docker compose up -d backend worker      # تنظیمات فقط با restart اعمال می‌شوند
+docker compose up -d backend worker rahkaran-smb-sync      # تنظیمات فقط با restart اعمال می‌شوند
 ```
 (رمز postgres/redis/mssql بعد از اولین راه‌اندازی با تغییر `.env` عوض نمی‌شود؛ برای Postgres: `docker compose exec postgres psql -U postgres -c "ALTER USER postgres PASSWORD '...'"`.)
 
@@ -233,6 +236,7 @@ docker run --rm -v backend_uploads_data:/d -v "$PWD":/b alpine tar czf /b/upload
 | `docker compose up` خطای `set POSTGRES_PASSWORD…` | متغیر الزامی در `.env` خالی است |
 | `rahkaran-refresh`: `no FULL backup found` | فایل‌ها در `data/rahkaran-backups/` نیستند یا نام استاندارد ندارند |
 | refresh: خطای دسترسی | `chmod -R a+rX data/rahkaran-backups` |
+| `rahkaran-smb-sync`: اتصال SMB ناموفق | بررسی route/firewall TCP/445، نام share و credentialها؛ تاریخچه‌ی خطا در API ادمین ثبت می‌شود |
 | refresh: `SQL Server not reachable` | mssql هنوز بالا نیامده (تا ۹۰ثانیه)؛ چند دقیقه بعد `docker compose run --rm rahkaran-refresh` |
 | چت مالی خطا می‌دهد | `RAHKARAN_DB_ENABLED=true`؟ backend بعد از تغییر env restart شده؟ ingest hint ها؟ رمز reader درست؟ `docker compose logs backend` |
 | مرورگر خطای گواهی | root.crt نصب نیست یا `SITE_ADDRESS` با آدرس مرورگر یکی نیست |

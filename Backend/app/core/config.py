@@ -254,6 +254,23 @@ class Settings(BaseSettings):
     # Fetched result rows kept server-side (db_query_results) for model inspection and client paging; pruned on insert.
     rahkaran_result_ttl_hours: int = 24
 
+    # Periodic copy of Rahkaran FULL/DIFF backups from the internal SMB share.
+    rahkaran_smb_sync_enabled: bool = False
+    rahkaran_smb_server: str = "200.20.20.156"
+    rahkaran_smb_share: str = "win-o7ir3mtsni3$mssqlserver2022"
+    rahkaran_smb_root: str = "MehvarGostar"
+    rahkaran_smb_full_dir: str = "FULL"
+    rahkaran_smb_diff_dir: str = "DIFF"
+    rahkaran_smb_username: str = ""
+    rahkaran_smb_password: str = ""
+    rahkaran_smb_username_file: str = ""
+    rahkaran_smb_password_file: str = ""
+    rahkaran_smb_timeout_seconds: int = 60
+    rahkaran_full_check_interval_seconds: int = 86400
+    rahkaran_diff_check_interval_seconds: int = 3600
+    rahkaran_backup_local_dir: str = "/backups"
+    rahkaran_backup_sql_dir: str = "/backups"
+
     # Spreadsheet query tool (SQLite over a sheet): hard cap of rows returned per query and a per-query time limit.
     spreadsheet_query_max_rows: int = 200
     spreadsheet_query_timeout_seconds: float = 5.0

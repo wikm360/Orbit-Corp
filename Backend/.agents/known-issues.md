@@ -68,7 +68,9 @@
 | مورد | توضیح | محل |
 |---|---|---|
 | گفتگوی شخصی ناشناخته | `POST /chat` با `conversation_id` نامعتبر/مال دیگری بی‌صدا گفتگوی جدید می‌سازد (نه 404) | `get_or_create_personal_conversation` |
-| متن پیش از tool-call | delta گام‌های میانی stream می‌شود ولی ذخیره نمی‌شود | `agent/engine.py` |
+| متن پیش از tool-call | delta گام‌های میانی stream می‌شود ولی ذخیره نمی‌شود؛ چک‌پوینت `generating` هم آن را دارد و در پایان با متن نهایی جایگزین می‌شود | `agent/engine.py`, `chat/turns.py` |
+| turn پس‌زمینه: registry/Stop درون‌حافظه | `stop` فقط روی process صاحب task اثر دارد (استقرار فعلی: یک process)؛ turn رهاشده تا پایان توکن مصرف می‌کند (سهمیه اعمال می‌شود) | `chat/turns.py`, `chat/service.py` |
+| چت گروهی بدون replay | اگر WebSocket قطع شود یا کسی وسط تولید وصل شود، متن جزئی را نمی‌بیند (فقط پیام نهایی) و بعد از restart پاسخ ذخیره نمی‌شود | `chat/service._generate_group_ai_reply` |
 | حافظه‌ی turn | فقط `content` تاریخچه (۳۰ پیام) بازپخش می‌شود؛ نتایج ابزار و artifact قبلی نه | `engine._build_messages` |
 | صفحه‌ی بدون heading | سرفصل‌ها استخراج نمی‌شوند (ابزار outline حذف شد؛ `get_document_info` فقط تعداد صفحه/توکن می‌دهد) | parser |
 | DOCX تک‌صفحه‌ای | شماره‌ی صفحه‌ی واقعی DOCX وجود ندارد؛ کل سند «صفحه ۱» است | `parser._parse_docx_pages` |

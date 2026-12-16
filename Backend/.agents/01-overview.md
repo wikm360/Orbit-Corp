@@ -32,7 +32,8 @@
 | `postgres` | pgvector/pgvector:0.8.7-pg16 | دیتابیس اصلی |
 | `redis` | redis:7.4 | صف + pub/sub |
 | `mssql` | SQL Server 2022 | دیتابیس راهکاران (volume خارجی `rahkaran_mssql_data`) |
-| `rahkaran-refresh` | `python sql/rahkaran/refresh.py` | job یک‌باره: ریستور آخرین `.bak` و اعمال لایه‌ی `ai` |
+| `rahkaran-smb-sync` | `python -m workers.rahkaran_backup_sync` | دریافت دوره‌ای FULL/DIFF از SMB، ثبت تاریخچه در Postgres و اجرای refresh |
+| `rahkaran-refresh` | `python sql/rahkaran/refresh.py` | job دستی (profile `manual`): ریستور بکاپ محلی و اعمال لایه‌ی `ai` |
 | `frontend` | Next.js | (فقط پروداکشن در compose) |
 | `caddy` | Caddy | تنها سرویس با پورت منتشرشده در پروداکشن |
 
@@ -50,7 +51,7 @@
  backend ──► SQL Server `ai`.*   (فقط SELECT، فقط از ابزار ask_accounting_db و export)
 
  worker  ◄── Redis (RQ) ;  worker ──► Embedding API, LLM Vision (OCR), Postgres, دیسک (data/uploads)
- rahkaran-refresh ──► SQL Server (RESTORE از data/rahkaran-backups, apply.py)
+ rahkaran-smb-sync ──► SMB share ──► data/rahkaran-backups ──► SQL Server (refresh.py, apply.py)
 ```
 
 ## ساختار پوشه‌ها (سطح بالا)

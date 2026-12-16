@@ -1,7 +1,7 @@
 # جریان: یک turn از agent (موتور و tool-calling)
 
 فایل‌ها: `features/agent/{engine,schemas,scope}.py`, `features/agent/tools/*`, `providers/llm_provider.py`.
-فراخواننده‌ها: `chat/service.py` (چت شخصی و گروهی). ابزارها: [../reference/agent-tools.md](../reference/agent-tools.md).
+فراخواننده‌ها: `chat/service.py` (چت شخصی: task مستقل `_run_personal_turn` که با Stop کاربر **لغو می‌شود** — موتور باید `asyncio.CancelledError` را عبور بدهد؛ و چت گروهی). ابزارها: [../reference/agent-tools.md](../reference/agent-tools.md).
 
 ## ورودی/خروجی
 `AgentEngine.run_agent_loop(db, conversation, context, callback) -> AgentTurnResult{content, citations, artifacts}`
@@ -20,7 +20,7 @@
 2. اگر گفتگو سند دارد: فهرست **متادیتا** (نام، `document_id`، status؛ حداکثر ۵۰) با راهنمایی صریح که متن استخراج‌شده از طریق `read_entire_document` در دسترس است.
 3. اگر `project_group`: توضیح گروه‌بودن + پیشوند `@bot` + اینکه پیام انسان‌ها با نام فرستنده شروع می‌شود.
 4. اگر `RAHKARAN_DB_ENABLED` **و** کاربر `can_use_accounting` دارد **و** چت گروهی نیست: بند طولانی درباره‌ی `ask_accounting_db` (یک‌بار صدا بزن؛ پرسش خودبسنده‌ی فارسی؛ UI خودش SQL/جدول را نشان می‌دهد پس کوتاه جواب بده؛ اعداد را عیناً نقل کن؛ واحد ریال/تومان؛ تعداد ردیف را از «total rows» ابزار بگو؛ نتیجه‌ی صفر ردیف ≠ نبودن داده).
-5. تاریخچه: **۳۰ پیام آخر** (`_load_history`)؛ نقش `assistant` برای پاسخ‌های AI، `user` برای بقیه. در گروه، پیام کاربر با `"<نام یا ایمیل>: "` شروع می‌شود (نام‌ها با یک query).
+5. تاریخچه: **۳۰ پیام آخر** (`_load_history`؛ پیام‌های `status="generating"` حذف می‌شوند)؛ نقش `assistant` برای پاسخ‌های AI، `user` برای بقیه. در گروه، پیام کاربر با `"<نام یا ایمیل>: "` شروع می‌شود (نام‌ها با یک query).
 ⚠️ فقط `content` پیام‌ها بازپخش می‌شود؛ `sources`/`artifacts` و نتایج ابزارهای turnهای قبلی نه. پس مدل در turn بعد جدول SQL قبلی را «نمی‌بیند» جز آنچه در متن پاسخ قبلی‌اش آمده.
 
 ## حلقه (`MAX_STEPS = 10`)
