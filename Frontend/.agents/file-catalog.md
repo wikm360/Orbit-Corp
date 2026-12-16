@@ -1,0 +1,218 @@
+# فهرست کامل فایل‌های سورس
+
+این فهرست برای پیدا کردن سریع فایل است و به‌صورت مکانیکی از src/ تهیه شده؛ توضیح مسئولیت هر دامنه در routes-and-features.md و معماری در architecture.md است. فایل‌های جدید یا حذف‌شده باید همراه با تغییر کد در مستندات و این فهرست منعکس شوند. مسیرهای route از روی page.tsxها تعریف می‌شوند؛ صفحه‌ها معمولاً Screen را از features فراخوانی می‌کنند.
+
+تعداد فایل‌های سورس فعلی: 215
+
+- src/app/(auth)/login/page.tsx
+- src/app/(main)/admin/page.tsx
+- src/app/(main)/budget-dashboard/page.tsx
+- src/app/(main)/chat/page.tsx
+- src/app/(main)/daily-payments/page.tsx
+- src/app/(main)/documents/page.tsx
+- src/app/(main)/layout.tsx
+- src/app/(main)/memories/page.tsx
+- src/app/(main)/profile/page.tsx
+- src/app/(main)/user-management/page.tsx
+- src/app/(main)/volume-reports/[id]/page.tsx
+- src/app/(main)/volume-reports/[id]/presentation/page.tsx
+- src/app/(main)/volume-reports/analytics/page.tsx
+- src/app/(main)/volume-reports/insights/audit/page.tsx
+- src/app/(main)/volume-reports/insights/costs/page.tsx
+- src/app/(main)/volume-reports/insights/evm-risk/page.tsx
+- src/app/(main)/volume-reports/insights/fleet/page.tsx
+- src/app/(main)/volume-reports/insights/forecasting/page.tsx
+- src/app/(main)/volume-reports/insights/layout.tsx
+- src/app/(main)/volume-reports/insights/page.tsx
+- src/app/(main)/volume-reports/insights/portfolio/page.tsx
+- src/app/(main)/volume-reports/insights/revenue/page.tsx
+- src/app/(main)/volume-reports/new/page.tsx
+- src/app/(main)/volume-reports/page.tsx
+- src/app/(main)/workspace/page.tsx
+- src/app/globals.css
+- src/app/layout.tsx
+- src/app/page.tsx
+- src/features/admin/api/adminApi.ts
+- src/features/admin/components/BackupAdminPanel.tsx
+- src/features/admin/components/BrandingPanel.tsx
+- src/features/admin/components/DocumentAdminTable.tsx
+- src/features/admin/components/QuotaAdminPanel.tsx
+- src/features/admin/components/TokenQuotaControls.tsx
+- src/features/admin/components/UserQuotaControls.tsx
+- src/features/admin/hooks/useAdmin.ts
+- src/features/admin/lib/quotaFormat.ts
+- src/features/admin/screens/AdminScreen.tsx
+- src/features/analytics-suite/api/analyticsSuiteApi.ts
+- src/features/analytics-suite/components/PhasePlaceholder.tsx
+- src/features/analytics-suite/components/SuiteShell.tsx
+- src/features/analytics-suite/lib/modules.ts
+- src/features/analytics-suite/types.ts
+- src/features/auth/api/authApi.ts
+- src/features/auth/hooks/useAuthStore.ts
+- src/features/auth/lib/errorMessages.ts
+- src/features/auth/screens/LoginScreen.tsx — یک کارت وسط صفحه برای ورود/ثبت‌نام (بدون پنل برند)؛ استایل در `features/auth/auth.css` (`auth-*`)
+- src/features/auth/types.ts
+- src/features/branding/BrandLogo.tsx
+- src/features/branding/BrandingProvider.tsx
+- src/features/budget-dashboard/api/budgetDashboardApi.ts
+- src/features/budget-dashboard/components/DashboardCharts.tsx
+- src/features/budget-dashboard/lib/defer.ts
+- src/features/budget-dashboard/lib/format.ts
+- src/features/budget-dashboard/screens/BudgetDashboardScreen.tsx
+- src/features/budget-dashboard/types.ts
+- src/features/chat/api/accountingApi.ts
+- src/features/chat/api/chatApi.ts
+- src/features/chat/components/AgentActivityBanner.tsx
+- src/features/chat/components/AssistantOrb.tsx
+- src/features/chat/components/ChatWindow.tsx
+- src/features/chat/components/MentionDropdown.tsx
+- src/features/chat/components/MessageBubble.tsx
+- src/features/chat/components/SourceCitation.tsx
+- src/features/chat/components/SqlResultCard.tsx
+- src/features/chat/components/TokenQuotaBanner.tsx
+- src/features/chat/hooks/useChat.ts
+- src/features/chat/hooks/useSendFlight.ts
+- src/features/chat/lib/agentStatus.ts
+- src/features/chat/lib/conversationDocuments.ts
+- src/features/chat/lib/eventStream.ts
+- src/features/chat/lib/exportAnswerDocx.ts
+- src/features/chat/lib/sqlResultFormat.ts
+- src/features/chat/screens/ChatScreen.tsx
+- src/features/chat/types.ts
+- src/features/daily-payments/api/dailyPaymentsApi.ts
+- src/features/daily-payments/components/JobPanel.tsx
+- src/features/daily-payments/components/ProjectCodesDialog.tsx
+- src/features/daily-payments/components/RowEditDialog.tsx
+- src/features/daily-payments/components/ui.tsx
+- src/features/daily-payments/hooks/useDailyPaymentsEnabled.ts
+- src/features/daily-payments/lib/defer.ts
+- src/features/daily-payments/lib/format.ts
+- src/features/daily-payments/screens/DailyPaymentsScreen.tsx
+- src/features/daily-payments/types.ts
+- src/features/documents/api/documentsApi.ts
+- src/features/documents/components/ArchiveImportCard.tsx
+- src/features/documents/components/BatchUploadSummary.tsx
+- src/features/documents/components/DocumentViewerModal.tsx
+- src/features/documents/components/FileDialogs.tsx
+- src/features/documents/components/FileManager.tsx
+- src/features/documents/components/FileTable.tsx
+- src/features/documents/components/StatusBadge.tsx
+- src/features/documents/hooks/useBatchUpload.ts
+- src/features/documents/hooks/useFileManager.ts
+- src/features/documents/lib/batchUpload.ts
+- src/features/documents/lib/fileManager.ts
+- src/features/documents/screens/DocumentsScreen.tsx
+- src/features/documents/types.ts
+- src/features/management-presentation/components/CompanyComparisonSlide.tsx
+- src/features/management-presentation/components/CompanyProfileSlide.tsx
+- src/features/management-presentation/components/CompanyShareGrid.tsx
+- src/features/management-presentation/components/HoldingRadialOverview.tsx
+- src/features/management-presentation/components/NarrativeSlideView.tsx
+- src/features/management-presentation/components/PresentationSlide.tsx
+- src/features/management-presentation/components/ScorecardTable.tsx
+- src/features/management-presentation/components/SummarySlideViews.tsx
+- src/features/management-presentation/lib/presentation.ts
+- src/features/management-presentation/lib/presentationExport.ts
+- src/features/management-presentation/lib/presentationGroups.ts
+- src/features/management-presentation/screens/PresentationScreen.tsx
+- src/features/memory/api/memoryApi.ts
+- src/features/memory/components/MemoryCard.tsx
+- src/features/memory/components/MemoryForm.tsx
+- src/features/memory/hooks/useProjectMemories.ts
+- src/features/memory/screens/MemoryScreen.tsx
+- src/features/memory/types.ts
+- src/features/profile/screens/ProfileScreen.tsx
+- src/features/user-management/screens/UserManagementScreen.tsx
+- src/app/(main)/technical-office/{layout,page}.tsx و contracts|contracts/[id]|statements|incomes/page.tsx — layout: Suspense + `technical-office.css` + قاب مشترک
+- src/features/technical-office/api/technicalOfficeApi.ts — API + `downloadListExport` (export با همان فیلترهای جدول)
+- src/features/technical-office/screens/{Contracts,Statements,Incomes,ContractDetail}Screen.tsx
+- src/features/technical-office/components/{StatementsTable,IncomesTable}.tsx — دفترهای کل (فیلتر ستونی، KPI کل-فیلتر، منوی ردیف، گزینش گروهی)؛ با `fixed`+`embedded` در تب‌های جزئیات قرارداد
+- src/features/technical-office/components/table/{ServerTable,ColumnFilters,ListToolbar}.tsx — جدول AntD سمت‌سرور، پنل‌های فیلتر سرستون (متنی/انتخابی/بازه)، نوار ابزار + چیپ فیلترهای فعال + ستون‌ها + ورود/خروجی
+- src/features/technical-office/components/form/{FormField,MoneyInput,JalaliDateInput,JalaliCalendar,RemoteSelect}.tsx
+- src/features/technical-office/components/dialogs/{ContractFormDialog,StatementFormDialog,IncomeFormDialog,ImportDialog,DeleteDialog,DialogFrame}.tsx — حذف ابتدا وابستگی‌ها را نشان می‌دهد؛ فرم درآمد رسید زنده کنار فرم دارد
+- src/features/technical-office/components/{kit,PageTitle}.tsx — KpiStrip، ApprovalStages، تگ‌ها، RowMenu، TwoLine
+- src/features/technical-office/hooks/{useListQuery,useRemoteList,useColumnVisibility,useListExport,useToast,useTechnicalOfficeEnabled}.ts
+- src/features/technical-office/lib/{format,jalali,defer}.ts · types.ts · technical-office.css
+- src/features/volume-reports/api/volumeReportApi.ts
+- src/features/volume-reports/components/ActivityPanel.tsx
+- src/features/volume-reports/components/AddReportFilesModal.tsx
+- src/features/volume-reports/components/AnalyticsPanel.tsx
+- src/features/volume-reports/components/AttentionList.tsx
+- src/features/volume-reports/components/CompanyProfileSlide.tsx
+- src/features/volume-reports/components/DrillDown.tsx
+- src/features/volume-reports/components/EvmPanel.tsx
+- src/features/volume-reports/components/HoldingRadialOverview.tsx
+- src/features/volume-reports/components/NarrativesPanel.tsx
+- src/features/volume-reports/components/PlanPanel.tsx
+- src/features/volume-reports/components/ProgressCard.tsx
+- src/features/volume-reports/components/ProjectFileSelector.tsx
+- src/features/volume-reports/components/ProjectPicker.tsx
+- src/features/volume-reports/components/QuestionCard.tsx
+- src/features/volume-reports/components/ReportsList.tsx
+- src/features/volume-reports/components/ResultsChart.tsx
+- src/features/volume-reports/components/ResultsView.tsx
+- src/features/volume-reports/components/ReviewPanel.tsx
+- src/features/volume-reports/components/SettingsPanel.tsx
+- src/features/volume-reports/components/SourcesPanel.tsx
+- src/features/volume-reports/components/SummarySlideViews.tsx
+- src/features/volume-reports/components/VolumeTableCard.tsx
+- src/features/volume-reports/components/common.tsx
+- src/features/volume-reports/hooks/useReportActivity.ts
+- src/features/volume-reports/hooks/useRunProgress.ts
+- src/features/volume-reports/hooks/useVolumeEnabled.ts
+- src/features/volume-reports/hooks/useWorkspaceProjects.ts
+- src/features/volume-reports/lib/chart.ts
+- src/features/volume-reports/lib/defer.ts
+- src/features/volume-reports/lib/format.ts
+- src/features/volume-reports/lib/jalali.ts
+- src/features/volume-reports/lib/polling.ts
+- src/features/volume-reports/lib/presentation.ts
+- src/features/volume-reports/lib/questions.ts
+- src/features/volume-reports/lib/review.ts
+- src/features/volume-reports/lib/status.ts
+- src/features/volume-reports/lib/wizard.ts
+- src/features/volume-reports/screens/InsightsDashboardScreen.tsx
+- src/features/volume-reports/screens/NewReportScreen.tsx
+- src/features/volume-reports/screens/PortfolioAnalyticsScreen.tsx
+- src/features/volume-reports/screens/ReportDetailScreen.tsx
+- src/features/volume-reports/screens/VolumeReportsScreen.tsx
+- src/features/volume-reports/types.ts
+- src/features/workspace/WorkspaceScreen.tsx
+- src/shared/components/DataTable.tsx
+- src/shared/components/EmptyState.tsx
+- src/shared/components/PageCard.tsx
+- src/shared/components/PageHeader.tsx
+- src/shared/components/Skeletons.tsx
+- src/shared/components/StatTile.tsx
+- src/shared/components/index.ts
+- src/shared/components/layout/AppSidebar.tsx — سایدبار اصلی (ریل آیکون بخش‌ها + کلید تم + پروفایل)؛ زیرسایدبار را فقط وقتی بخش فعال چیزی برای نمایش دارد رندر می‌کند.
+- src/shared/components/layout/sidebar/nav.ts — مدل ناوبری مشترک: بخش‌ها، زیرصفحه‌ها، قواعد دسترسی، `hasSubSidebar` (زیرسایدبار فقط برای چت یا بخشی با ≥۲ زیرصفحهٔ قابل‌دیدن).
+- src/shared/components/layout/sidebar/SubSidebar.tsx — زیرسایدبار: برای چت `ChatHistoryPanel`، برای بقیه فهرست زیرصفحه‌های بخش.
+- src/shared/components/layout/sidebar/ChatHistoryPanel.tsx — تاریخچهٔ گفتگوها (جست‌وجو، پروژه‌ها، نقطهٔ زندهٔ پاسخ‌گویی) با بارگذاری داده مختص خودش.
+- src/shared/components/layout/sidebar/icons.tsx — آیکون‌های مشترک سایدبارها.
+- src/shared/components/layout/OrbitBackground.tsx
+- src/shared/components/layout/OrbitTopBar.tsx
+- src/shared/components/layout/UserSwitcherHeader.tsx
+- src/shared/components/ui/Badge.tsx
+- src/shared/components/ui/Button.tsx
+- src/shared/components/ui/Input.tsx
+- src/shared/components/ui/Markdown.tsx
+- src/shared/components/ui/Modal.tsx
+- src/shared/components/ui/MultiSelect.tsx
+- src/shared/components/ui/OrbitIcon.tsx
+- src/shared/components/ui/Select.tsx
+- src/shared/components/ui/Spinner.tsx
+- src/shared/lib/apiClient.ts
+- src/shared/lib/branding.ts
+- src/shared/lib/errorMessages.ts
+- src/shared/lib/utils.ts
+- src/shared/lib/uuid.ts
+- src/shared/lib/workspaceApi.ts
+- src/shared/theme/OrbitThemeProvider.tsx
+- src/shared/theme/echarts.ts
+- src/shared/theme/tokens.ts
+- src/shared/types/index.ts
+
+- `src/shared/components/layout/ThemeToggle.tsx` — کلید تم (تاریک/روشن) در ریل آیکون سایدبار.
+- `src/shared/theme/useThemeMode.ts` — حالت مؤثر تم (`"dark" | "light"`) برای AntD/ECharts/کد وابسته به پالت.
+- `src/features/chat/hooks/useCalmGrid.ts` — در چتِ دارای پیام، گرید پس‌زمینه را کم‌رنگ و غیرتعاملی می‌کند (`html[data-grid-calm]`).

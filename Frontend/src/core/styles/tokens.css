@@ -1,0 +1,178 @@
+:root {
+  color-scheme: dark;
+
+  /* Surfaces are neutral graphite and opaque; emerald/violet are reserved for
+     actions, active states and links — never for the surfaces themselves. */
+  --bg-base: #0f0f10;
+  --bg-frame: #131415;
+  --bg-panel: #1a1b1d;
+  --bg-panel-solid: #1a1b1d;
+  --bg-panel-2: #222427;
+  --bg-input: #17181a;
+  --bg-row-hover: rgba(255, 255, 255, 0.05);
+
+  --accent: #2eacaa;
+  --accent-hover: #4cc3c1;
+  --accent-press: #248a88;
+  --accent-soft: rgba(46, 172, 170, 0.14);
+  --accent-border: rgba(46, 172, 170, 0.35);
+  --accent-glow: rgba(46, 172, 170, 0.4);
+
+  --violet: #8b7cf6;
+  --violet-soft: rgba(139, 124, 246, 0.16);
+  --violet-text: #9a94ff;
+  --violet-glow: rgba(110, 80, 200, 0.35);
+
+  --status-invoice-bg: rgba(46, 172, 170, 0.14);
+  --status-invoice-text: #5ad0ce;
+  --status-payment-bg: rgba(139, 124, 246, 0.14);
+  --status-payment-text: #9a94ff;
+  --danger: #ff5c5c;
+
+  --text-primary: #f4f5f4;
+  --text-secondary: #b0b5b2;
+  --text-muted: #8a918d;
+  --text-on-accent: #fff;
+  --text-on-white: #16332b;
+  --cursor-ink: rgba(255, 255, 255, 0.88);
+  --grid-dot: rgba(255, 255, 255, 0.07);
+
+  --border-subtle: rgba(255, 255, 255, 0.06);
+  --border-soft: rgba(255, 255, 255, 0.1);
+  --border-strong: rgba(255, 255, 255, 0.2);
+  --border-frame: rgba(255, 255, 255, 0.1);
+  --divider: rgba(255, 255, 255, 0.07);
+
+  --r-frame: 16px;
+  --r-panel: 14px;
+  --r-card: 12px;
+  --r-md: 10px;
+  --r-sm: 8px;
+  --r-pill: 999px;
+
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+  --sp-10: 40px;
+
+  /* Flat by default: separation comes from a hairline border, not elevation. */
+  --shadow-panel: none;
+  --shadow-pop: 0 10px 28px -10px rgba(0, 0, 0, 0.7), 0 0 0 1px var(--border-soft);
+  --shadow-glow: 0 0 0 1px var(--accent-border);
+  --blur-glass: none;
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --dur-instant: 90ms;
+  --dur-fast: 160ms;
+  --dur-base: 240ms;
+  --dur-slow: 420ms;
+  --dur-count: 900ms;
+  --dur-glow: 18s;
+  --dur-glow-secondary: 22s;
+
+  /* Temporary compatibility aliases for existing feature classes. */
+  --ocean-depth-1: var(--bg-base);
+  --ocean-depth-2: var(--bg-frame);
+  --ocean-depth-3: var(--bg-panel-solid);
+  --ocean-body-bg: var(--bg-base);
+  --ocean-surface: var(--bg-panel);
+  --ocean-surface-strong: var(--bg-panel-solid);
+  --ocean-surface-hover: var(--bg-row-hover);
+  --ocean-surface-input: var(--bg-input);
+  --ocean-solid: var(--bg-panel-solid);
+  --ocean-sheen: rgba(255, 255, 255, 0.03);
+  --ocean-border: var(--border-subtle);
+  --ocean-border-soft: var(--border-subtle);
+  --ocean-border-strong: var(--accent-border);
+  --ocean-glow: transparent;
+  --ocean-glow-strong: var(--accent-glow);
+  --ocean-ray: transparent;
+  --ocean-text: var(--text-primary);
+  --ocean-text-secondary: var(--text-secondary);
+  --ocean-text-muted: var(--text-muted);
+  --ocean-text-faint: var(--text-muted);
+  --ocean-accent: var(--accent);
+  --ocean-accent-deep: var(--accent-press);
+  --ocean-accent-text: var(--accent-hover);
+  --ocean-cyan: var(--accent);
+  --ocean-teal: var(--accent);
+  --ocean-teal-text: var(--accent-hover);
+  --ocean-gold: var(--violet);
+  --ocean-gold-text: var(--violet-text);
+  --ocean-violet: var(--violet);
+  --ocean-danger-surface: rgba(255, 92, 92, 0.14);
+  --ocean-danger-text: var(--danger);
+  --ocean-warn-surface: var(--violet-soft);
+  --ocean-warn-text: var(--violet-text);
+  --ocean-ok-surface: var(--status-invoice-bg);
+  --ocean-ok-text: var(--status-invoice-text);
+  --ocean-radius-panel: var(--r-panel);
+  --ocean-radius-card: var(--r-card);
+  --ocean-radius-control: var(--r-md);
+  --ocean-radius-sm: var(--r-sm);
+  --ocean-blur: 0px;
+  --ocean-shadow: var(--shadow-pop);
+  --ocean-shadow-soft: none;
+  --ocean-ring: var(--accent);
+  --ocean-scrollbar: rgba(255, 255, 255, 0.12);
+}
+
+
+/* Light ("paper") appearance — same system as the dark one: neutral opaque surfaces, hairline borders, no
+   elevation. Emerald/violet stay reserved for actions; they are darkened so text on them reaches AA contrast.
+   next-themes puts the `light` class on <html>; aliases above resolve against these values (same element). */
+html.light {
+  color-scheme: light;
+
+  --bg-base: #f4f4f1;
+  --bg-frame: #eeeeea;
+  --bg-panel: #ffffff;
+  --bg-panel-solid: #ffffff;
+  --bg-panel-2: #ebebe6;
+  --bg-input: #f7f7f4;
+  --bg-row-hover: rgba(20, 24, 22, 0.045);
+
+  --accent: #14807e;
+  --accent-hover: #0f6b69;
+  --accent-press: #0b5755;
+  --accent-soft: rgba(20, 128, 126, 0.1);
+  --accent-border: rgba(20, 128, 126, 0.38);
+  --accent-glow: rgba(20, 128, 126, 0.2);
+
+  --violet: #6556dd;
+  --violet-soft: rgba(101, 86, 221, 0.1);
+  --violet-text: #5547c9;
+  --violet-glow: rgba(101, 86, 221, 0.16);
+
+  --status-invoice-bg: rgba(20, 128, 126, 0.1);
+  --status-invoice-text: #0e6866;
+  --status-payment-bg: rgba(101, 86, 221, 0.1);
+  --status-payment-text: #5547c9;
+  --danger: #cf3535;
+
+  --text-primary: #17181a;
+  --text-secondary: #474c49;
+  --text-muted: #666c68;
+  --text-on-accent: #fff;
+  --text-on-white: #fff;
+  --cursor-ink: rgba(23, 24, 26, 0.8);
+  --grid-dot: rgba(23, 24, 26, 0.13);
+
+  --border-subtle: rgba(20, 24, 22, 0.09);
+  --border-soft: rgba(20, 24, 22, 0.12);
+  --border-strong: rgba(20, 24, 22, 0.24);
+  --border-frame: rgba(20, 24, 22, 0.12);
+  --divider: rgba(20, 24, 22, 0.08);
+
+  --shadow-pop: 0 10px 28px -10px rgba(20, 24, 22, 0.28), 0 0 0 1px var(--border-soft);
+
+  --ocean-sheen: rgba(20, 24, 22, 0.02);
+  --ocean-danger-surface: rgba(207, 53, 53, 0.09);
+  --ocean-scrollbar: rgba(20, 24, 22, 0.2);
+}

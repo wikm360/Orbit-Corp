@@ -24,6 +24,7 @@ from . import export as export_module
 from .calculation import compute_income_amounts
 from .extraction import parse_contracts_csv, parse_incomes_csv, parse_statements_csv
 from .models import ContractStatus, IncomeWorkflow, StatementSection, StatementType, ToContract, ToIncomeRegistration, ToStatement
+from .querying import jalali_bound, jalali_key, split_values
 
 # (rate field, amount field) pairs that derive from gross; VAT is treated the same way.
 _RATE_AMOUNT_PAIRS = [
@@ -161,37 +162,141 @@ async def _resolve_project_id(db: AsyncSession, project_id: uuid.UUID | None) ->
 
 
 # ------------------------------------------------------------------- contracts
-async def list_contracts(
-    db: AsyncSession,
+# Sortable columns of the contract list (whitelisted; `display_name` mirrors the model property).
+_CONTRACT_ORDER_FIELDS = {
+    "created_at": ToContract.created_at,
+    "display_name": func.coalesce(ToContract.name, ToContract.project_name),
+    "project_name": ToContract.project_name,
+    "contract_no": ToContract.contract_no,
+    "contractor_company": ToContract.contractor_company,
+    "province": ToContract.province,
+    "discipline": ToContract.discipline,
+    "employer": ToContract.employer,
+    "supervisor": ToContract.supervisor,
+    "amount": ToContract.amount,
+    "status": ToContract.status,
+    "contract_date": jalali_key(ToContract.contract_date),
+    "duration_months": ToContract.duration_months,
+}
+
+
+def _order_clause(fields: dict, order_by: str | None, order: str | None, default: str, tie_breaker) -> tuple:
+    """Whitelisted ORDER BY with NULLs last in both directions and a stable tie-breaker."""
+    column = fields.get(order_by or default)
+    if column is None:
+        raise BadRequestError(f"invalid order_by: {order_by}")
+    direction = order or "desc"
+    if direction not in ("asc", "desc"):
+        raise BadRequestError(f"invalid order: {order}")
+    return ((column.desc() if direction == "desc" else column.asc()).nulls_last(), tie_breaker)
+
+
+def _contract_conditions(
     *,
     q: str | None = None,
     project_id: uuid.UUID | None = None,
     province: str | None = None,
     employer: str | None = None,
     contractor_company: str | None = None,
+    discipline: str | None = None,
+    executive_field: str | None = None,
+    supervisor: str | None = None,
     status: str | None = None,
-    limit: int = 50,
-    offset: int = 0,
-) -> dict:
-    query = select(ToContract).order_by(ToContract.created_at.desc())
+    amount_min: Decimal | None = None,
+    amount_max: Decimal | None = None,
+    date_from: str | None = None,
+    date_to: str | None = None,
+) -> list:
+    conditions = []
     if q:
         pattern = f"%{q}%"
-        query = query.where(
-            (ToContract.contract_no.ilike(pattern))
-            | (ToContract.project_name.ilike(pattern))
-            | (ToContract.name.ilike(pattern))
+        conditions.append(
+            ToContract.contract_no.ilike(pattern)
+            | ToContract.project_name.ilike(pattern)
+            | ToContract.name.ilike(pattern)
+            | ToContract.contractor_company.ilike(pattern)
         )
     if project_id is not None:
-        query = query.where(ToContract.project_id == project_id)
-    if province:
-        query = query.where(ToContract.province == province)
-    if employer:
-        query = query.where(ToContract.employer.ilike(f"%{employer}%"))
-    if contractor_company:
-        query = query.where(ToContract.contractor_company.ilike(f"%{contractor_company}%"))
-    if status:
-        query = query.where(ToContract.status == _parse_enum(ContractStatus, status, "status"))
-    return await _page(db, query, limit, offset, lambda row: _contract_row(row[0]))
+        conditions.append(ToContract.project_id == project_id)
+    for column, value in (
+        (ToContract.province, province),
+        (ToContract.employer, employer),
+        (ToContract.contractor_company, contractor_company),
+        (ToContract.discipline, discipline),
+        (ToContract.executive_field, executive_field),
+        (ToContract.supervisor, supervisor),
+    ):
+        if value:
+            conditions.append(column.ilike(f"%{value}%"))
+    statuses = split_values(status)
+    if statuses:
+        conditions.append(ToContract.status.in_([_parse_enum(ContractStatus, item, "status") for item in statuses]))
+    if amount_min is not None:
+        conditions.append(ToContract.amount >= amount_min)
+    if amount_max is not None:
+        conditions.append(ToContract.amount <= amount_max)
+    lower, upper = jalali_bound(date_from, "date_from"), jalali_bound(date_to, "date_to")
+    if lower:
+        conditions.append(jalali_key(ToContract.contract_date) >= lower)
+    if upper:
+        conditions.append(jalali_key(ToContract.contract_date) <= upper)
+    return conditions
+
+
+async def _contracts_summary(db: AsyncSession, conditions: list) -> dict:
+    """Counts by status and the amount sum over the ENTIRE filtered contract set."""
+    rows = (
+        await db.execute(
+            select(ToContract.status, func.count(), func.coalesce(func.sum(ToContract.amount), Decimal("0")))
+            .where(*conditions)
+            .group_by(ToContract.status)
+        )
+    ).all()
+    summary = {"total_count": 0, "active_count": 0, "closed_count": 0, "cancelled_count": 0, "amount_total": Decimal("0")}
+    for status, count, amount in rows:
+        summary["total_count"] += count
+        summary["amount_total"] += amount
+        summary[f"{status.value}_count"] = count
+    return summary
+
+
+async def list_contracts(
+    db: AsyncSession,
+    *,
+    order_by: str | None = None,
+    order: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+    with_summary: bool = True,
+    **filters,
+) -> dict:
+    conditions = _contract_conditions(**filters)
+    query = (
+        select(ToContract)
+        .where(*conditions)
+        .order_by(*_order_clause(_CONTRACT_ORDER_FIELDS, order_by, order, "created_at", ToContract.id))
+    )
+    page = await _page(db, query, limit, offset, lambda row: _contract_row(row[0]))
+    if with_summary:
+        page["summary"] = await _contracts_summary(db, conditions)
+    return page
+
+
+async def contract_facets(db: AsyncSession) -> dict:
+    """Distinct values for the filter dropdowns (free-text filters need to know what exists)."""
+
+    async def distinct(column) -> list[str]:
+        rows = await db.execute(select(column).where(column.is_not(None), column != "").distinct().order_by(column))
+        return [value for (value,) in rows.all()]
+
+    return {
+        "provinces": await distinct(ToContract.province),
+        "employers": await distinct(ToContract.employer),
+        "contractor_companies": await distinct(ToContract.contractor_company),
+        "disciplines": await distinct(ToContract.discipline),
+        "executive_fields": await distinct(ToContract.executive_field),
+        "supervisors": await distinct(ToContract.supervisor),
+    }
 
 
 async def _page(db: AsyncSession, query, limit: int, offset: int, serializer) -> dict:
@@ -274,35 +379,71 @@ _STATEMENT_ORDER_FIELDS = {
     "created_at": ToStatement.created_at,
     "statement_no": ToStatement.statement_no,
     "amount": ToStatement.amount,
+    "type": ToStatement.type,
+    "is_final": ToStatement.is_final,
+    "period_from": jalali_key(ToStatement.period_from),
+    "period_to": jalali_key(ToStatement.period_to),
+    "project_name": func.coalesce(ToContract.project_name, ToContract.name),
+    "contract_no": ToContract.contract_no,
+    "contractor_company": ToContract.contractor_company,
 }
 
 
 def _statement_order(order_by: str | None, order: str | None) -> tuple:
-    """Order clause for statement lists; default = newest first, `id` breaks ties."""
-    column = _STATEMENT_ORDER_FIELDS.get(order_by or "created_at")
-    if column is None:
-        raise BadRequestError(f"invalid order_by: {order_by}")
-    direction = order or "desc"
-    if direction not in ("asc", "desc"):
-        raise BadRequestError(f"invalid order: {order}")
-    return (column.desc() if direction == "desc" else column.asc(), ToStatement.id)
+    """Order clause for statement lists (callers join ToContract); default = newest first."""
+    return _order_clause(_STATEMENT_ORDER_FIELDS, order_by, order, "created_at", ToStatement.id)
+
+
+# Approval chain: پیمانکار → مشاور → کارفرما. `pending_*` selects the statements waiting on that stage.
+_APPROVAL_FILTERS = {
+    "pending": lambda: ~(ToStatement.contractor_approved & ToStatement.consultant_approved & ToStatement.employer_approved),
+    "pending_contractor": lambda: ~ToStatement.contractor_approved,
+    "pending_consultant": lambda: ToStatement.contractor_approved & ~ToStatement.consultant_approved,
+    "pending_employer": lambda: ToStatement.consultant_approved & ~ToStatement.employer_approved,
+    "approved": lambda: ToStatement.contractor_approved & ToStatement.consultant_approved & ToStatement.employer_approved,
+}
 
 
 def _statement_conditions(
-    *, contract_id: uuid.UUID | None, type: str | None, is_final: bool | None, q: str | None,
-    section: str | None = None, statement_no: str | None = None, period: str | None = None,
-    amount: str | None = None, contractor_approved: bool | None = None,
-    consultant_approved: bool | None = None, employer_approved: bool | None = None,
-    project: str | None = None, contract_no: str | None = None, company: str | None = None,
+    *,
+    contract_id: uuid.UUID | None = None,
+    type: str | None = None,
+    section: str | None = None,
+    is_final: bool | None = None,
+    q: str | None = None,
+    statement_no: str | None = None,
+    period: str | None = None,
+    amount: str | None = None,
+    contractor_approved: bool | None = None,
+    consultant_approved: bool | None = None,
+    employer_approved: bool | None = None,
+    project: str | None = None,
+    contract_no: str | None = None,
+    company: str | None = None,
+    project_name: str | None = None,
+    contractor_company: str | None = None,
+    approval: str | None = None,
+    amount_min: Decimal | None = None,
+    amount_max: Decimal | None = None,
+    period_from: str | None = None,
+    period_to: str | None = None,
 ) -> list:
-    """Shared conditions used by lists, grouped view, summaries, and file exports."""
+    """Shared conditions used by lists, grouped view, summaries, and file exports.
+
+    Accepts the union of both filter dialects: substring/flag params (`period`, `amount`,
+    explicit approvals, `project`, `company`) and the ranged/bucketed params (`period_from/..`,
+    `amount_min/..`, `approval` buckets, `project_name`, `contractor_company`) so the grouped
+    endpoint, the column-filter model and the exports stay on one code path.
+    """
     conditions = []
     if contract_id is not None:
         conditions.append(ToStatement.contract_id == contract_id)
-    if type:
-        conditions.append(ToStatement.type == _parse_enum(StatementType, type, "type"))
-    if section:
-        conditions.append(ToStatement.section == _parse_enum(StatementSection, section, "section"))
+    types = split_values(type)
+    if types:
+        conditions.append(ToStatement.type.in_([_parse_enum(StatementType, item, "type") for item in types]))
+    sections = split_values(section)
+    if sections:
+        conditions.append(ToStatement.section.in_([_parse_enum(StatementSection, item, "section") for item in sections]))
     if is_final is not None:
         conditions.append(ToStatement.is_final == is_final)
     if statement_no:
@@ -326,6 +467,24 @@ def _statement_conditions(
         conditions.append(ToContract.contract_no.ilike(f"%{contract_no}%"))
     if company:
         conditions.append(ToContract.contractor_company.ilike(f"%{company}%"))
+    if project_name:
+        conditions.append(ToContract.project_name.ilike(f"%{project_name}%") | ToContract.name.ilike(f"%{project_name}%"))
+    if contractor_company:
+        conditions.append(ToContract.contractor_company.ilike(f"%{contractor_company}%"))
+    if approval:
+        build = _APPROVAL_FILTERS.get(approval)
+        if build is None:
+            raise BadRequestError(f"invalid approval: {approval}")
+        conditions.append(build())
+    if amount_min is not None:
+        conditions.append(ToStatement.amount >= amount_min)
+    if amount_max is not None:
+        conditions.append(ToStatement.amount <= amount_max)
+    lower, upper = jalali_bound(period_from, "period_from"), jalali_bound(period_to, "period_to")
+    if lower:
+        conditions.append(jalali_key(ToStatement.period_to) >= lower)
+    if upper:
+        conditions.append(jalali_key(ToStatement.period_to) <= upper)
     if q:
         pattern = f"%{q}%"
         conditions.append(
@@ -394,44 +553,34 @@ async def _statements_summary(db: AsyncSession, conditions: list) -> dict:
 async def list_statements(
     db: AsyncSession,
     *,
-    contract_id: uuid.UUID | None = None,
-    type: str | None = None,
-    is_final: bool | None = None,
-    q: str | None = None,
-    section: str | None = None,
-    statement_no: str | None = None,
-    period: str | None = None,
-    amount: str | None = None,
-    contractor_approved: bool | None = None,
-    consultant_approved: bool | None = None,
-    employer_approved: bool | None = None,
-    project: str | None = None,
-    contract_no: str | None = None,
-    company: str | None = None,
-    statement_count: int | None = None,
-    statements_amount: str | None = None,
     order_by: str | None = None,
     order: str | None = None,
     limit: int = 50,
     offset: int = 0,
+    with_summary: bool = True,
+    statement_count: int | None = None,
+    statements_amount: str | None = None,
+    **filters,
 ) -> dict:
-    """Global statement list with parent info (the standalone frontend page)."""
+    """Global statement list with parent info (the standalone frontend page) and whole-set totals."""
+    conditions = _statement_conditions(**filters)
     query = (
         select(ToStatement, ToContract)
         .join(ToContract, ToContract.id == ToStatement.contract_id)
-        .where(*_statement_conditions(contract_id=contract_id, type=type, is_final=is_final, q=q,
-            section=section, statement_no=statement_no, period=period, amount=amount,
-            contractor_approved=contractor_approved, consultant_approved=consultant_approved,
-            employer_approved=employer_approved, project=project, contract_no=contract_no, company=company))
+        .where(*conditions)
         .order_by(*_statement_order(order_by, order))
     )
+    matching = None
     if statement_count is not None or statements_amount:
-        conditions = _statement_conditions(contract_id=contract_id, type=type, is_final=is_final, q=q,
-            section=section, statement_no=statement_no, period=period, amount=amount,
-            contractor_approved=contractor_approved, consultant_approved=consultant_approved,
-            employer_approved=employer_approved, project=project, contract_no=contract_no, company=company)
-        query = query.where(ToStatement.contract_id.in_(_matching_contracts_query(conditions, statement_count, statements_amount)))
-    return await _page(db, query, limit, offset, lambda row: _statement_row(row[0], row[1]))
+        matching = _matching_contracts_query(conditions, statement_count, statements_amount)
+        query = query.where(ToStatement.contract_id.in_(matching))
+    page = await _page(db, query, limit, offset, lambda row: _statement_row(row[0], row[1]))
+    if with_summary:
+        summary_conditions = [*conditions]
+        if matching is not None:
+            summary_conditions.append(ToStatement.contract_id.in_(matching))
+        page["summary"] = await _statements_summary(db, summary_conditions)
+    return page
 
 
 async def list_contract_statements(
@@ -739,34 +888,144 @@ async def list_statement_incomes(db: AsyncSession, statement_id: uuid.UUID) -> l
     return [_income_row(i, statement, contract) for i in rows]
 
 
-async def list_incomes(
-    db: AsyncSession,
+# Sortable columns of the income list (whitelisted).
+_INCOME_ORDER_FIELDS = {
+    "created_at": ToIncomeRegistration.created_at,
+    "letter_no": ToIncomeRegistration.letter_no,
+    "letter_date": jalali_key(ToIncomeRegistration.letter_date),
+    "gross_amount": ToIncomeRegistration.gross_amount,
+    "net_paid_amount": ToIncomeRegistration.net_paid_amount,
+    "vat_amount": ToIncomeRegistration.vat_amount,
+    "net_receivable_amount": ToIncomeRegistration.net_receivable_amount,
+    "workflow_status": ToIncomeRegistration.workflow_status,
+    "statement_type": ToStatement.type,
+    "project_name": func.coalesce(ToContract.project_name, ToContract.name),
+    "contract_no": ToContract.contract_no,
+    "contractor_company": ToContract.contractor_company,
+}
+
+
+def _income_conditions(
     *,
     statement_id: uuid.UUID | None = None,
     contract_id: uuid.UUID | None = None,
     workflow_status: str | None = None,
     q: str | None = None,
+    letter_no: str | None = None,
+    contract_no: str | None = None,
+    project_name: str | None = None,
+    contractor_company: str | None = None,
+    statement_type: str | None = None,
+    gross_min: Decimal | None = None,
+    gross_max: Decimal | None = None,
+    net_receivable_min: Decimal | None = None,
+    net_receivable_max: Decimal | None = None,
+    date_from: str | None = None,
+    date_to: str | None = None,
+) -> list:
+    """WHERE conditions of the income lists; callers join ToStatement and ToContract."""
+    conditions = []
+    if statement_id is not None:
+        conditions.append(ToIncomeRegistration.statement_id == statement_id)
+    if contract_id is not None:
+        conditions.append(ToStatement.contract_id == contract_id)
+    workflows = split_values(workflow_status)
+    if workflows:
+        conditions.append(
+            ToIncomeRegistration.workflow_status.in_([_parse_enum(IncomeWorkflow, item, "workflow_status") for item in workflows])
+        )
+    if q:
+        pattern = f"%{q}%"
+        conditions.append(
+            ToIncomeRegistration.letter_no.ilike(pattern)
+            | ToStatement.statement_no.ilike(pattern)
+            | ToContract.contract_no.ilike(pattern)
+            | ToContract.project_name.ilike(pattern)
+            | ToContract.name.ilike(pattern)
+            | ToContract.contractor_company.ilike(pattern)
+        )
+    if letter_no:
+        conditions.append(ToIncomeRegistration.letter_no.ilike(f"%{letter_no}%"))
+    if contract_no:
+        conditions.append(ToContract.contract_no.ilike(f"%{contract_no}%"))
+    if project_name:
+        conditions.append(ToContract.project_name.ilike(f"%{project_name}%") | ToContract.name.ilike(f"%{project_name}%"))
+    if contractor_company:
+        conditions.append(ToContract.contractor_company.ilike(f"%{contractor_company}%"))
+    types = split_values(statement_type)
+    if types:
+        conditions.append(ToStatement.type.in_([_parse_enum(StatementType, item, "statement_type") for item in types]))
+    if gross_min is not None:
+        conditions.append(ToIncomeRegistration.gross_amount >= gross_min)
+    if gross_max is not None:
+        conditions.append(ToIncomeRegistration.gross_amount <= gross_max)
+    if net_receivable_min is not None:
+        conditions.append(ToIncomeRegistration.net_receivable_amount >= net_receivable_min)
+    if net_receivable_max is not None:
+        conditions.append(ToIncomeRegistration.net_receivable_amount <= net_receivable_max)
+    lower, upper = jalali_bound(date_from, "date_from"), jalali_bound(date_to, "date_to")
+    if lower:
+        conditions.append(jalali_key(ToIncomeRegistration.letter_date) >= lower)
+    if upper:
+        conditions.append(jalali_key(ToIncomeRegistration.letter_date) <= upper)
+    return conditions
+
+
+async def _incomes_summary(db: AsyncSession, conditions: list) -> dict:
+    """Counts and sums over the ENTIRE filtered income set (same shape as the per-contract summary)."""
+    rows = (
+        await db.execute(
+            select(
+                ToIncomeRegistration.workflow_status,
+                func.count(),
+                func.coalesce(func.sum(ToIncomeRegistration.gross_amount), Decimal("0")),
+                func.coalesce(func.sum(ToIncomeRegistration.net_receivable_amount), Decimal("0")),
+            )
+            .select_from(ToIncomeRegistration)
+            .join(ToStatement, ToStatement.id == ToIncomeRegistration.statement_id)
+            .join(ToContract, ToContract.id == ToStatement.contract_id)
+            .where(*conditions)
+            .group_by(ToIncomeRegistration.workflow_status)
+        )
+    ).all()
+    summary = {
+        "total_count": 0, "draft_count": 0, "final_count": 0,
+        "gross_total": Decimal("0"), "net_receivable_total": Decimal("0"), "final_net_receivable_total": Decimal("0"),
+    }
+    for workflow, count, gross, receivable in rows:
+        summary["total_count"] += count
+        summary["gross_total"] += gross
+        summary["net_receivable_total"] += receivable
+        if workflow == IncomeWorkflow.FINAL:
+            summary["final_count"] = count
+            summary["final_net_receivable_total"] = receivable
+        else:
+            summary["draft_count"] = count
+    return summary
+
+
+async def list_incomes(
+    db: AsyncSession,
+    *,
+    order_by: str | None = None,
+    order: str | None = None,
     limit: int = 50,
     offset: int = 0,
+    with_summary: bool = True,
+    **filters,
 ) -> dict:
+    conditions = _income_conditions(**filters)
     query = (
         select(ToIncomeRegistration, ToStatement, ToContract)
         .join(ToStatement, ToStatement.id == ToIncomeRegistration.statement_id)
         .join(ToContract, ToContract.id == ToStatement.contract_id)
-        .order_by(ToIncomeRegistration.created_at.desc())
+        .where(*conditions)
+        .order_by(*_order_clause(_INCOME_ORDER_FIELDS, order_by, order, "created_at", ToIncomeRegistration.id))
     )
-    if statement_id is not None:
-        query = query.where(ToIncomeRegistration.statement_id == statement_id)
-    if contract_id is not None:
-        query = query.where(ToStatement.contract_id == contract_id)
-    if workflow_status:
-        query = query.where(
-            ToIncomeRegistration.workflow_status == _parse_enum(IncomeWorkflow, workflow_status, "workflow_status")
-        )
-    if q:
-        query = query.where(ToIncomeRegistration.letter_no.ilike(f"%{q}%"))
-
-    return await _page(db, query, limit, offset, lambda row: _income_row(row[0], row[1], row[2]))
+    page = await _page(db, query, limit, offset, lambda row: _income_row(row[0], row[1], row[2]))
+    if with_summary:
+        page["summary"] = await _incomes_summary(db, conditions)
+    return page
 
 
 def _income_amounts(gross: Decimal, rates: dict, explicit: dict) -> dict:
@@ -929,6 +1188,28 @@ async def set_workflow_status(db: AsyncSession, income_id: uuid.UUID, status: In
     return _income_row(income, statement, await db.get(ToContract, statement.contract_id))
 
 
+async def bulk_set_workflow(db: AsyncSession, income_ids: list[uuid.UUID], status: IncomeWorkflow) -> dict:
+    """Finalize / un-finalize many income letters at once; unknown ids are reported, not fatal."""
+    ids = list(dict.fromkeys(income_ids))
+    rows = (
+        await db.execute(
+            select(ToIncomeRegistration, ToStatement)
+            .join(ToStatement, ToStatement.id == ToIncomeRegistration.statement_id)
+            .where(ToIncomeRegistration.id.in_(ids))
+        )
+    ).all()
+    found = {income.id for income, _ in rows}
+    sequences: set[tuple[uuid.UUID, StatementType, StatementSection]] = set()
+    for income, statement in rows:
+        income.workflow_status = status
+        sequences.add((statement.contract_id, statement.type, statement.section))
+    await db.flush()
+    for contract_id, statement_type, section in sequences:
+        await _refresh_cumulative_snapshots(db, contract_id, statement_type, section)
+    await db.commit()
+    return {"updated": len(found), "missing": [item for item in ids if item not in found]}
+
+
 async def contract_income_summary(db: AsyncSession, contract_id: uuid.UUID) -> dict:
     contract = await db.get(ToContract, contract_id)
     if contract is None:
@@ -972,7 +1253,7 @@ async def _iter_all(db: AsyncSession, list_fn, filters: dict) -> list:
     items: list = []
     offset = 0
     while True:
-        page = await list_fn(db, limit=_PAGE_SIZE, offset=offset, **filters)
+        page = await list_fn(db, limit=_PAGE_SIZE, offset=offset, with_summary=False, **filters)
         items.extend(page["items"])
         if len(page["items"]) < _PAGE_SIZE or offset + _PAGE_SIZE >= page["total"]:
             return items
@@ -1058,7 +1339,7 @@ async def incomes_export_rows(db: AsyncSession, **filters) -> list[list]:
 
 async def income_letter_triples(db: AsyncSession, *, limit: int = 100, **filters) -> list[tuple]:
     """(income, statement, contract) of the filtered incomes, oldest first, bounded — for the merged PDF."""
-    page = await list_incomes(db, limit=min(limit, 100), offset=0, **filters)
+    page = await list_incomes(db, limit=min(limit, 100), offset=0, with_summary=False, **filters)
     triples: list[tuple] = []
     for item in page["items"]:
         income = await db.get(ToIncomeRegistration, item["id"])

@@ -27,6 +27,7 @@ function accessOptions(user: User): MultiSelectOption[] {
     { value: "technical_office", label: "دفتر فنی", description: "قراردادها، صورت‌وضعیت‌ها و ثبت درآمد" },
     { value: "daily_payments", label: "پرداختی‌های روزانه", description: "صفحه‌ی پرداختی‌های روزانه؛ مستقل از دسترسی مالی" },
   ];
+  if (user.accounting_access) options.push({ value: "budget_management", label: "مدیریت بودجه", description: "بارگذاری و تأیید نسخه‌های بودجه‌ی داشبورد" });
   if (user.role === "user") options.push({ value: "workspace", label: "مدیریت فضای کاری", description: "ساخت تیم/پروژه و مدیریت اعضا" });
   options.push({ value: "user_management", label: "مدیریت کاربران", description: "ساخت و ویرایش کاربران عادی" });
   return options;
@@ -37,6 +38,7 @@ function accessValues(user: User): string[] {
   if (user.accounting_access) values.push("accounting");
   if (user.technical_office_access) values.push("technical_office");
   if (user.daily_payments_access) values.push("daily_payments");
+  if (user.budget_management_access) values.push("budget_management");
   if (user.role === "user" && user.workspace_access) values.push("workspace");
   if (user.user_management_access) values.push("user_management");
   return values;
@@ -44,7 +46,7 @@ function accessValues(user: User): string[] {
 
 export function AdminScreen() {
   const currentUser = useAuthStore((state) => state.user);
-  const { users, teams, memberships, isLoading, isMutating, error, refresh, createTeam, assignUserToTeam, removeUserFromTeam, setUserRole, setAccountingAccess, setUserManagementAccess, setWorkspaceAccess, setTokenLimit, extendTokenLimit, resetTokenUsage, setTechnicalOfficeAccess, setDailyPaymentsAccess} = useAdmin();
+  const { users, teams, memberships, isLoading, isMutating, error, refresh, createTeam, assignUserToTeam, removeUserFromTeam, setUserRole, setAccountingAccess, setUserManagementAccess, setWorkspaceAccess, setTokenLimit, extendTokenLimit, resetTokenUsage, setTechnicalOfficeAccess, setDailyPaymentsAccess, setBudgetManagementAccess} = useAdmin();
   const [newTeamName, setNewTeamName] = useState("");
   const [selectedUser, setSelectedUser] = useState<Record<string, string>>({});
   const [selectedRole, setSelectedRole] = useState<Record<string, "leader" | "member">>({});
@@ -56,9 +58,10 @@ export function AdminScreen() {
     accounting: setAccountingAccess,
     technical_office: setTechnicalOfficeAccess,
     daily_payments: setDailyPaymentsAccess,
+    budget_management: setBudgetManagementAccess,
     workspace: setWorkspaceAccess,
     user_management: setUserManagementAccess,
-  }), [setAccountingAccess, setTechnicalOfficeAccess, setDailyPaymentsAccess, setWorkspaceAccess, setUserManagementAccess]);
+  }), [setAccountingAccess, setTechnicalOfficeAccess, setDailyPaymentsAccess, setBudgetManagementAccess, setWorkspaceAccess, setUserManagementAccess]);
 
   async function handleCreateTeam(event: FormEvent) {
     event.preventDefault();
@@ -108,6 +111,7 @@ export function AdminScreen() {
       <p className="mb-1 text-xs text-gray-500">مدیریت فضای کاری: ساخت تیم و پروژه، افزودن/حذف اعضای تیم و پروژه و تعیین دسترسی اعضا در صفحه‌ی «فضای کاری». این دسترسی محتوای پروژه‌ها (اسناد، چت، حافظه) را باز نمی‌کند و دارنده نمی‌تواند خودش را عضو کند. مدیران همیشه دارند؛ فقط مدیر ارشد می‌دهد یا می‌گیرد.</p>
       <p className="mb-1 text-xs text-gray-500">دفتر فنی: قراردادها، صورت‌وضعیت‌ها و ثبت درآمد (منوی «دفتر فنی»). فقط مدیر ارشد به هر کاربری می‌دهد یا می‌گیرد؛ مدیر ارشد همیشه دارد.</p>
       <p className="mb-1 text-xs text-gray-500">پرداختی‌های روزانه: صفحه‌ی «پرداختی‌های روزانه» (تبدیل فایل اکسل به سند حسابداری). کاملاً مستقل از دسترسی مالی است — داشتن دسترسی مالی این صفحه را باز نمی‌کند. مصرف مدل هوش مصنوعی این بخش هم به‌نام سازنده ثبت و از سقف او کم می‌شود. فقط مدیر ارشد می‌دهد یا می‌گیرد.</p>
+      <p className="mb-1 text-xs text-gray-500">مدیریت بودجه: بارگذاری، بررسی و تأیید نسخه‌های بودجه‌ی داشبورد؛ دارنده باید دسترسی مالی هم داشته باشد. فقط مدیر ارشد این مجوز را واگذار می‌کند.</p>
       <p className="mb-4 text-xs text-gray-500">دسترسی مالی: استفاده از ابزار پرس‌وجوی پایگاه داده‌ی حسابداری راهکاران در چت و داشبورد بودجه. شامل «پرداختی‌های روزانه» نمی‌شود. فقط مدیر ارشد می‌تواند آن را به هر کاربری (با هر نقش) بدهد یا بگیرد؛ مدیر ارشد همیشه دسترسی دارد.</p>
       <div className="space-y-3">{users.map((user) => {
         const options = accessOptions(user);
@@ -117,6 +121,7 @@ export function AdminScreen() {
             {user.accounting_access ? <Badge tone="green">دسترسی مالی</Badge> : <Badge tone="gray">بدون دسترسی مالی</Badge>}
             {user.technical_office_access && <Badge tone="green">دفتر فنی</Badge>}
             {user.daily_payments_access && <Badge tone="green">پرداختی‌های روزانه</Badge>}
+            {user.budget_management_access && <Badge tone="green">مدیریت بودجه</Badge>}
             {user.user_management_access && <Badge tone="green">مدیریت کاربران</Badge>}
             {user.role === "user" && user.workspace_access && <Badge tone="green">مدیریت فضای کاری</Badge>}
           </span>

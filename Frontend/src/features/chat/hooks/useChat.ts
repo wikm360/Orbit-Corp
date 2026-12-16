@@ -5,15 +5,16 @@ import { generateUUID } from "@/shared/lib/uuid";
 import { useAuthStore } from "@/features/auth/hooks/useAuthStore";
 import { Document } from "@/features/documents/types";
 
-import { chatApi, streamChat } from "../api/chatApi";
+import { attachToTurn, chatApi, streamChat, type ChatStreamHandlers } from "../api/chatApi";
 import {
   completeAgentSteps,
   failAgentSteps,
+  hydrateAgentSteps,
   normalizeAgentStatus,
   recordAgentStep,
 } from "../lib/agentStatus";
 import { ConversationDocumentTracker } from "../lib/conversationDocuments";
-import { AgentActivity, AgentStatus, AgentStep, ChatMessage, Conversation, GroupEvent } from "../types";
+import { AgentActivity, AgentStatus, AgentStep, ChatMessage, Conversation, GroupEvent, MessageStatus } from "../types";
 
 function addMessage(current: ChatMessage[], message: ChatMessage): ChatMessage[] {
   const pendingId = message.sender_type === "assistant" && message.reply_to_message_id ? `pending-${message.reply_to_message_id}` : null;
@@ -94,6 +95,134 @@ export function useChat() {
     return sessionRef.current;
   }, []);
 
+  /**
+   * Event handlers shared by a turn this tab started (`streamChat`) and a turn it re-attached to (`attachToTurn`).
+   * `pendingId` is the id of the in-progress assistant message in `messages`; `replyId` keys its agent activity.
+   */
+  const buildStreamHandlers = useCallback((
+    replyId: string,
+    pendingId: string,
+    active: () => boolean,
+    targetIdRef: { current: string | null },
+  ): ChatStreamHandlers => ({
+    onStart: (id) => {
+      if (!active()) return;
+      targetIdRef.current = id;
+      setConversationId(id);
+      activeConversationIdRef.current = id;
+    },
+    onSnapshot: (snapshot) => {
+      if (!active()) return;
+      const steps = hydrateAgentSteps(snapshot.steps) ?? [];
+      const running = [...steps].reverse().find((step) => step.state === "running");
+      setActivities((current) => ({
+        ...current,
+        [replyId]: { status: running ? { status: running.status, tool: running.tool, args: running.args } : null, steps },
+      }));
+      setMessages((current) => current.map((item) => item.id === pendingId ? { ...item, content: snapshot.content, artifacts: snapshot.artifacts } : item));
+    },
+    onStatus: (status) => {
+      if (!active()) return;
+      setActivities((current) => {
+        const prev = current[replyId];
+        const nextSteps = recordAgentStep(prev?.steps ?? [], status);
+        return { ...current, [replyId]: { status, steps: nextSteps } };
+      });
+    },
+    onArtifact: (artifact) => {
+      if (!active()) return;
+      setMessages((current) => current.map((item) => {
+        if (item.id !== pendingId) return item;
+        const known = item.artifacts ?? [];
+        const id = (artifact as { query_id?: string }).query_id;
+        const idx = id ? known.findIndex((a) => (a as { query_id?: string }).query_id === id) : -1;
+        if (idx === -1) return { ...item, artifacts: [...known, artifact] };
+        // Same query_id re-streamed (present_accounting_result flipped role to "final"): update in place.
+        const next = known.slice();
+        next[idx] = artifact;
+        return { ...item, artifacts: next };
+      }));
+    },
+    onDelta: (delta) => {
+      if (!active()) return;
+      setActivities((current) => {
+        const prev = current[replyId];
+        if (!prev) return current;
+        const genStatus: AgentStatus = { status: "generating" };
+        return { ...current, [replyId]: { status: genStatus, steps: recordAgentStep(prev.steps, genStatus) } };
+      });
+      setMessages((current) => current.map((item) => item.id === pendingId ? { ...item, content: item.content + delta } : item));
+    },
+    onDone: (sources, messageId, artifacts, unverifiedNumbers, status) => {
+      if (!active()) return;
+      let finalSteps: AgentStep[] = [];
+      setActivities((current) => {
+        const prev = current[replyId];
+        finalSteps = completeAgentSteps(prev?.steps ?? []);
+        const next = { ...current };
+        delete next[replyId];
+        return next;
+      });
+      setMessages((current) => current.map((item) =>
+        item.id === pendingId ? { ...item, id: messageId, sources, artifacts, steps: finalSteps, unverified_numbers: unverifiedNumbers, status: (status as MessageStatus | undefined) ?? "completed" } : item
+      ));
+      const targetId = targetIdRef.current;
+      if (targetId) void chatApi.getConversation(targetId).then((detail) => { if (active()) setConversation(detail); }).catch(() => {});
+      window.dispatchEvent(new Event("orbit:conversations-changed"));
+    },
+    onError: (message) => {
+      if (!active()) return;
+      setError(message);
+      setActivities((current) => {
+        const prev = current[replyId];
+        if (!prev) return current;
+        return { ...current, [replyId]: { status: prev.status, steps: failAgentSteps(prev.steps) } };
+      });
+    },
+  }), []);
+
+  /**
+   * The server is still writing this reply (we left the page, reloaded, or opened the chat from another tab).
+   * Show it as the pending message and follow it live; if the connection drops, retry before giving up and re-syncing.
+   */
+  const attachToRunningReply = useCallback(async (id: string, reply: ChatMessage, session: number) => {
+    const controller = new AbortController();
+    streamControllerRef.current = controller;
+    const active = () => mountedRef.current && session === sessionRef.current && !controller.signal.aborted;
+    const pendingId = `pending-${reply.id}`;
+    const steps = reply.steps ?? [];
+    setMessages((current) => current.map((item) => item.id === reply.id ? { ...item, id: pendingId } : item));
+    setActivities({ [reply.id]: { status: null, steps } });
+    const targetIdRef = { current: id as string | null };
+    let settled = false;
+    let dropped = false;
+    const base = buildStreamHandlers(reply.id, pendingId, active, targetIdRef);
+    const handlers: ChatStreamHandlers = {
+      ...base,
+      onDone: (...args) => { settled = true; base.onDone?.(...args); },
+      onIdle: () => { settled = true; },
+      onError: () => { dropped = true; }, // a dropped connection is retried below, not shown as an error
+    };
+    for (let attempt = 0; attempt < 4 && active() && !settled; attempt += 1) {
+      dropped = false;
+      await attachToTurn(id, reply.id, handlers, controller.signal);
+      if (!settled && active()) await new Promise((resolve) => setTimeout(resolve, 1500));
+    }
+    if (!active()) return;
+    if (streamControllerRef.current === controller) streamControllerRef.current = null;
+    if (!settled || dropped) {
+      // Could not follow it live: fall back to whatever the server has saved.
+      try {
+        const detail = await chatApi.getConversation(id);
+        if (active()) { setConversation(detail); setMessages(detail.messages); }
+      } catch { /* keep what is shown */ }
+    }
+    if (active()) {
+      setActivities({});
+      setMessages((current) => current.some((item) => item.id === pendingId) ? settlePending(current) : current);
+    }
+  }, [buildStreamHandlers]);
+
   const loadConversation = useCallback(async (id: string) => {
     const session = reset();
     setIsLoadingConversation(true);
@@ -107,6 +236,8 @@ export function useChat() {
       setConversationId(detail.id);
       activeConversationIdRef.current = detail.id;
       setMessages(detail.messages);
+      const running = detail.type === "personal" ? detail.messages.findLast((message) => message.sender_type === "assistant" && message.status === "generating") : undefined;
+      if (running) void attachToRunningReply(detail.id, running, session);
       setConversationDocuments(documentsRef.current.merge(documents ?? []));
       setDocumentsSyncPending(documents === null);
       setIsDocumentStatusLoading(documents === null);
@@ -116,7 +247,7 @@ export function useChat() {
     } finally {
       if (mountedRef.current && session === sessionRef.current) setIsLoadingConversation(false);
     }
-  }, [reset]);
+  }, [attachToRunningReply, reset]);
 
   const startNewConversation = useCallback(() => { reset(); }, [reset]);
 
@@ -316,81 +447,8 @@ export function useChat() {
       const initialStatus: AgentStatus = { status: "preparing" };
       const initialSteps = recordAgentStep([], initialStatus);
       setActivities({ [replyId]: { status: initialStatus, steps: initialSteps } });
-      await streamChat(text, targetId, {
-        onStart: (id) => {
-          if (!active()) return;
-          targetId = id;
-          setConversationId(id);
-          activeConversationIdRef.current = id;
-        },
-        onStatus: (status) => {
-          if (!active()) return;
-          setActivities((current) => {
-            const prev = current[replyId];
-            const nextSteps = recordAgentStep(prev?.steps ?? [], status);
-            return {
-              ...current,
-              [replyId]: { status, steps: nextSteps },
-            };
-          });
-        },
-        onArtifact: (artifact) => {
-          if (!active()) return;
-          setMessages((current) => current.map((item) => {
-            if (item.id !== assistantMessage.id) return item;
-            const known = item.artifacts ?? [];
-            const id = (artifact as { query_id?: string }).query_id;
-            const idx = id ? known.findIndex((a) => (a as { query_id?: string }).query_id === id) : -1;
-            if (idx === -1) return { ...item, artifacts: [...known, artifact] };
-            // Same query_id re-streamed (present_accounting_result flipped role to "final"): update in place.
-            const next = known.slice();
-            next[idx] = artifact;
-            return { ...item, artifacts: next };
-          }));
-        },
-        onDelta: (delta) => {
-          if (!active()) return;
-          setActivities((current) => {
-            const prev = current[replyId];
-            if (!prev) return current;
-            const genStatus: AgentStatus = { status: "generating" };
-            const nextSteps = recordAgentStep(prev.steps, genStatus);
-            return {
-              ...current,
-              [replyId]: { status: genStatus, steps: nextSteps },
-            };
-          });
-          setMessages((current) => current.map((item) => item.id === assistantMessage.id ? { ...item, content: item.content + delta } : item));
-        },
-        onDone: (sources, messageId, artifacts, unverifiedNumbers) => {
-          if (!active()) return;
-          let finalSteps: AgentStep[] = [];
-          setActivities((current) => {
-            const prev = current[replyId];
-            finalSteps = completeAgentSteps(prev?.steps ?? []);
-            const next = { ...current };
-            delete next[replyId];
-            return next;
-          });
-          setMessages((current) => current.map((item) =>
-            item.id === assistantMessage.id ? { ...item, id: messageId, sources, artifacts, steps: finalSteps, unverified_numbers: unverifiedNumbers } : item
-          ));
-          if (targetId) void chatApi.getConversation(targetId).then((detail) => { if (active()) setConversation(detail); }).catch(() => {});
-          window.dispatchEvent(new Event("orbit:conversations-changed"));
-        },
-        onError: (message) => {
-          if (!active()) return;
-          setError(message);
-          setActivities((current) => {
-            const prev = current[replyId];
-            if (!prev) return current;
-            return {
-              ...current,
-              [replyId]: { status: prev.status, steps: failAgentSteps(prev.steps) },
-            };
-          });
-        },
-      }, controller.signal);
+      const targetIdRef = { current: targetId };
+      await streamChat(text, targetId, buildStreamHandlers(replyId, assistantMessage.id, active, targetIdRef), controller.signal);
     } catch (err) {
       if (active()) setError(friendlyErrorMessage(err, "ارسال پیام ناموفق بود."));
     } finally {
@@ -402,13 +460,19 @@ export function useChat() {
         setMessages(settlePending);
       }
     }
-  }, [conversation, conversationId, isLoadingConversation, isDocumentStatusLoading]);
+  }, [buildStreamHandlers, conversation, conversationId, isLoadingConversation, isDocumentStatusLoading]);
 
   const stopResponse = useCallback(() => {
-    streamControllerRef.current?.abort();
-    setActivities({});
-    setMessages(settlePending);
-  }, []);
+    const detach = () => {
+      streamControllerRef.current?.abort();
+      setActivities({});
+      setMessages(settlePending);
+    };
+    const id = activeConversationIdRef.current;
+    if (!id || conversationType === "project_group") { detach(); return; }
+    // The server owns the turn now: ask it to stop and keep the stream open, it delivers the saved partial answer as `done`.
+    chatApi.stopTurn(id).then((result) => { if (!result.stopped) detach(); }).catch(detach);
+  }, [conversationType]);
 
   const linkProject = useCallback(async (projectId: string | null) => {
     if (!conversationId) return;

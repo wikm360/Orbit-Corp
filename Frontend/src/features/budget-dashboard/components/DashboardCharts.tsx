@@ -1,5 +1,9 @@
 "use client";
 
+import { useOceanEchartsTheme } from "@/shared/theme/useOceanEchartsTheme";
+import { getChartSeriesColors } from "@/shared/theme/tokens";
+
+
 /** ECharts wrappers (lazy-loaded, like volume-reports ResultsChart) for the dashboard pies and bars. */
 
 import { useEffect, useRef, useState } from "react";
@@ -12,6 +16,7 @@ export interface PieItem {
 export function PieChart({ items, height = 220 }: { items: PieItem[]; height?: number }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
+  const { mode, themeName, themeDefinition } = useOceanEchartsTheme();
 
   useEffect(() => {
     let disposed = false;
@@ -28,7 +33,8 @@ export function PieChart({ items, height = 220 }: { items: PieItem[]; height?: n
         core.use([charts.PieChart, components.TooltipComponent, components.LegendComponent, renderers.CanvasRenderer]);
         const host = hostRef.current;
         if (!host) return;
-        chart = core.init(host, undefined, { renderer: "canvas" });
+        core.registerTheme(themeName, themeDefinition);
+        chart = core.init(host, themeName, { renderer: "canvas" });
         chart.setOption({
           tooltip: { trigger: "item", valueFormatter: (value: number) => `${Math.round(value / 1e9).toLocaleString("fa-IR")} میلیارد ریال` },
           legend: { bottom: 0, textStyle: { fontSize: 11 } },
@@ -38,11 +44,7 @@ export function PieChart({ items, height = 220 }: { items: PieItem[]; height?: n
               radius: ["0%", "62%"],
               center: ["50%", "44%"],
               label: { formatter: "{b}\n{d}%", fontSize: 11 },
-              data: items.map((item, index) => ({
-                name: item.title,
-                value: item.value,
-                itemStyle: { color: ["#0f766e", "#14b8a6", "#5eead4", "#99f6e4"][index % 4] },
-              })),
+              data: items.map((item) => ({ name: item.title, value: item.value })),
             },
           ],
         });
@@ -54,9 +56,9 @@ export function PieChart({ items, height = 220 }: { items: PieItem[]; height?: n
       disposed = true;
       chart?.dispose();
     };
-  }, [items]);
+  }, [items, mode, themeName, themeDefinition]);
 
-  if (failed) return <div className="grid h-[220px] place-items-center text-xs text-slate-400">نمودار در دسترس نیست</div>;
+  if (failed) return <div className="grid h-[220px] place-items-center text-xs text-slate-400">نمودار در دسترس نیست</div>
   return <div ref={hostRef} style={{ height }} className="w-full" dir="rtl" />;
 }
 
@@ -76,6 +78,7 @@ export function GroupedBarChart({
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
+  const { mode, themeName, themeDefinition } = useOceanEchartsTheme();
 
   useEffect(() => {
     let disposed = false;
@@ -92,7 +95,8 @@ export function GroupedBarChart({
         core.use([charts.BarChart, components.GridComponent, components.TooltipComponent, components.LegendComponent, renderers.CanvasRenderer]);
         const host = hostRef.current;
         if (!host) return;
-        chart = core.init(host, undefined, { renderer: "canvas" });
+        core.registerTheme(themeName, themeDefinition);
+        chart = core.init(host, themeName, { renderer: "canvas" });
         chart.setOption({
           tooltip: {
             trigger: "axis",
@@ -113,7 +117,7 @@ export function GroupedBarChart({
             name: item.title,
             type: "bar",
             barMaxWidth: 18,
-            itemStyle: { color: index === 0 ? "#0f766e" : "#a8a29e" },
+            itemStyle: { color: getChartSeriesColors(mode)[index === 0 ? 0 : 1] },
             data: item.values,
           })),
         });
@@ -125,7 +129,7 @@ export function GroupedBarChart({
       disposed = true;
       chart?.dispose();
     };
-  }, [categories, series]);
+  }, [categories, series, mode, themeName, themeDefinition]);
 
   if (failed) return <div className="grid h-[320px] place-items-center text-xs text-slate-400">نمودار در دسترس نیست</div>;
   return <div ref={hostRef} style={{ height }} className="w-full" dir="rtl" />;

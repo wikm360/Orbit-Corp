@@ -1,19 +1,20 @@
 import asyncio
-import json
 import logging
 import uuid
 from collections.abc import AsyncIterator
+from datetime import datetime, timezone
 
-from sqlalchemy import or_, select, tuple_
+from sqlalchemy import func, or_, select, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.database import async_session_factory
 from app.core.dependencies import UserContext
-from app.core.exceptions import BadRequestError, ForbiddenError
+from app.core.exceptions import BadRequestError, ConflictError, ForbiddenError
 from app.features.agent.engine import AgentEngine, AgentTurnResult
 from app.features.chat.financial import has_financial_artifacts, messages_for_reader
-from app.features.chat.models import Conversation, ConversationType, Message, SenderType
+from app.features.chat import turns
+from app.features.chat.models import Conversation, ConversationType, Message, MessageStatus, SenderType
 from app.features.chat.schemas import ConversationCreate, MessageRead
 from app.features.chat.ws import manager as ws_manager
 from app.features.projects.service import get_project
@@ -130,7 +131,11 @@ async def list_user_conversations(db: AsyncSession, context: UserContext) -> lis
     result = await db.execute(
         select(Conversation).where(or_(*conditions)).order_by(Conversation.created_at.desc())
     )
-    return list(result.scalars().all())
+    conversations = list(result.scalars().all())
+    active = await turns.conversations_with_active_turn(db, [conversation.id for conversation in conversations])
+    for conversation in conversations:
+        conversation.has_active_turn = conversation.id in active  # transient flag read by ConversationRead
+    return conversations
 
 
 async def list_messages_after(
@@ -199,122 +204,216 @@ async def get_or_create_personal_conversation(
     return conversation
 
 
-_SSE_HEARTBEAT_SECONDS = 10
+_STOPPED_NOTE = "⏹ پاسخ به درخواست شما متوقف شد."
 
 
-def _sse_event(event: str, data: dict) -> str:
-    return f"event: {event}\ndata: {json.dumps(data)}\n\n"
+def _stopped_turn_result(partial_text: str, artifacts: list[dict]) -> AgentTurnResult:
+    """What the user keeps when they press Stop: the partial answer plus a note, and any tool evidence already produced."""
+    note = _STOPPED_NOTE if not partial_text else "\n\n" + _STOPPED_NOTE
+    return AgentTurnResult(content=partial_text + note, citations=[], artifacts=artifacts)
 
 
-async def stream_chat_response(
-    context: UserContext,
-    conversation_id: uuid.UUID | None,
-    user_message: str,
-) -> AsyncIterator[str]:
-    """Runs the agent loop, streams the LLM's answer as SSE, then persists
-    the user + assistant messages once the stream completes.
+async def begin_personal_turn(
+    context: UserContext, conversation_id: uuid.UUID | None, user_message: str
+) -> turns.ActiveTurn:
+    """Saves the user message and an empty `generating` assistant reply, then runs the turn as a detached task.
 
-    Owns its DB session: FastAPI (< 0.118) closes request-scoped `yield`
-    dependencies before a StreamingResponse body starts iterating, so a
-    session injected into the endpoint would already be closed here.
+    The HTTP response only follows the turn (`turns.follow`): closing the page, reloading or navigating away no longer
+    loses the answer, and the conversation can be re-attached (`attach_personal_turn`) while it is still running.
+    Owns its DB session: FastAPI (< 0.118) closes request-scoped `yield` dependencies before a StreamingResponse body
+    starts, and the turn outlives the request anyway.
     """
     async with async_session_factory() as db:
-        async for event in _stream_chat_events(db, context, conversation_id, user_message):
-            yield event
+        conversation = await get_or_create_personal_conversation(db, context, conversation_id, user_message)
+        await turns.fail_stale_turns(db, conversation.id)
+        if turns.get_active_turn(conversation.id) is not None or await turns.has_fresh_generating_reply(db, conversation.id):
+            raise ConflictError("The assistant is still answering in this conversation")
 
-
-async def _stream_chat_events(
-    db: AsyncSession,
-    context: UserContext,
-    conversation_id: uuid.UUID | None,
-    user_message: str,
-) -> AsyncIterator[str]:
-    conversation = await get_or_create_personal_conversation(db, context, conversation_id, user_message)
-
-    await _auto_title_on_first_message(db, conversation, user_message)
-    db.add(
-        Message(
-            conversation_id=conversation.id,
-            sender_type=SenderType.USER,
-            sender_id=context.id,
-            content=user_message,
+        await _auto_title_on_first_message(db, conversation, user_message)
+        db.add(
+            Message(
+                conversation_id=conversation.id,
+                sender_type=SenderType.USER,
+                sender_id=context.id,
+                content=user_message,
+            )
         )
-    )
-    await db.commit()
+        # Two commits on purpose: both rows would otherwise share one `now()` and the reply could sort before the question.
+        await db.commit()
+        reply = Message(
+            conversation_id=conversation.id,
+            sender_type=SenderType.ASSISTANT,
+            content="",
+            status=MessageStatus.GENERATING.value,
+            steps=[],
+            updated_at=datetime.now(timezone.utc),
+        )
+        db.add(reply)
+        await db.commit()
+        await db.refresh(reply)
+        conversation_uuid, reply_uuid, title = conversation.id, reply.id, conversation.title
 
-    yield _sse_event("start", {"conversation_id": str(conversation.id), "title": conversation.title})
+    turn = turns.ActiveTurn(conversation_id=conversation_uuid, message_id=reply_uuid, user_id=context.id)
+    turns.register(turn)
+    turn.publish("start", {"conversation_id": str(conversation_uuid), "title": title, "message_id": str(reply_uuid)})
+    turn.task = turns.spawn(_run_personal_turn(turn, context))
+    return turn
 
-    # The engine runs as a background task (same pattern this used for tool
-    # status before): only that task ever touches `db`, this loop just
-    # drains the queue it fills and re-yields each event as an SSE frame,
-    # so tokens keep streaming to the client in near-real-time.
-    event_queue: asyncio.Queue[tuple[str, dict]] = asyncio.Queue()
 
-    partial_text: list[str] = []
-    seen_artifacts: list[dict] = []
-
-    async def on_agent_event(event: str, data: dict) -> None:
-        # Wire-compatible with the client's existing SSE event names.
-        sse_event = "status" if event == "agent_activity" else event
-        if event == "delta":
-            partial_text.append(data["content"])
-        elif event == "artifact":
-            seen_artifacts.append(data["artifact"])
-        await event_queue.put((sse_event, data))
-
-    async def run_engine() -> AgentTurnResult:
-        return await _agent_engine.run_agent_loop(db, conversation, context, on_agent_event)
-
-    engine_task = asyncio.create_task(run_engine())
-    loop = asyncio.get_running_loop()
-    last_sent = loop.time()
-    while not engine_task.done():
-        try:
-            event, data = await asyncio.wait_for(event_queue.get(), timeout=0.08)
-            yield _sse_event(event, data)
-            last_sent = loop.time()
-        except asyncio.TimeoutError:
-            # Heartbeat: tools like ask_accounting_db can be silent for minutes; idle
-            # connections get cut by proxies (Next rewrite, Caddy, browsers). SSE comment
-            # lines are ignored by the client parser.
-            if loop.time() - last_sent >= _SSE_HEARTBEAT_SECONDS:
-                yield ": ping\n\n"
-                last_sent = loop.time()
-
-    while not event_queue.empty():
-        event, data = event_queue.get_nowait()
-        yield _sse_event(event, data)
-
+async def _run_personal_turn(turn: turns.ActiveTurn, context: UserContext) -> None:
+    """The turn itself: runs the agent, publishes its events, and always ends with the reply saved and a `done` event."""
+    checkpoint = asyncio.create_task(turns.checkpoint_loop(turn))
+    status = MessageStatus.COMPLETED
+    cancelled_externally = False
+    result: AgentTurnResult
     try:
-        result = await engine_task
-    except Exception:
-        # Typically the LLM gateway dropped the stream. Keep what we have instead of aborting the HTTP response mid-body.
-        logger.exception("Agent turn failed in conversation %s", conversation.id)
-        result = _failed_turn_result("".join(partial_text), seen_artifacts)
-        yield _sse_event("delta", {"content": result.content[len("".join(partial_text)) :]})
+        try:
+            async with async_session_factory() as db:
+                conversation = await db.get(Conversation, turn.conversation_id)
 
-    assistant_message = Message(
-        conversation_id=conversation.id,
-        sender_type=SenderType.ASSISTANT,
-        content=result.content,
-        sources=[s.model_dump() for s in result.citations],
-        artifacts=result.artifacts,
-        contains_financial=has_financial_artifacts(result.artifacts),
-        unverified_numbers=result.unverified_numbers or None,  # persisted so the guard warning survives reloads
-    )
-    db.add(assistant_message)
-    await db.commit()
+                async def on_agent_event(event: str, data: dict) -> None:
+                    turn.record(event, data)
+                    # Wire-compatible with the client's existing SSE event names.
+                    turn.publish("status" if event == "agent_activity" else event, data)
 
-    yield _sse_event(
-        "done",
-        {
-            "sources": [s.model_dump() for s in result.citations],
-            "artifacts": result.artifacts,
-            "message_id": str(assistant_message.id),
-            # Soft number-guard signal (phase 3): numbers in the answer that no tool output contains.
-            "unverified_numbers": result.unverified_numbers,
-        },
-    )
+                turn.engine_running = True
+                result = await _agent_engine.run_agent_loop(db, conversation, context, on_agent_event)
+        except asyncio.CancelledError:
+            if turn.stop_requested:
+                status = MessageStatus.STOPPED
+                partial = turn.text()
+                result = _stopped_turn_result(partial, turn.artifacts)
+                turn.publish("delta", {"content": result.content[len(partial) :]})
+            else:  # the server is shutting down
+                cancelled_externally = True
+                status = MessageStatus.FAILED
+                partial = turn.text()
+                result = AgentTurnResult(
+                    content=(partial + "\n\n" if partial else "") + turns.INTERRUPTED_NOTE, citations=[], artifacts=turn.artifacts
+                )
+        except Exception:
+            # Typically the LLM gateway dropped the stream. Keep what we have.
+            logger.exception("Agent turn failed in conversation %s", turn.conversation_id)
+            status = MessageStatus.FAILED
+            partial = turn.text()
+            result = _failed_turn_result(partial, turn.artifacts)
+            turn.publish("delta", {"content": result.content[len(partial) :]})
+        finally:
+            turn.engine_running = False
+
+        checkpoint.cancel()
+        turn.close_steps("failed" if status == MessageStatus.FAILED else "completed")
+        try:
+            async with async_session_factory() as db:
+                await db.execute(
+                    update(Message)
+                    .where(Message.id == turn.message_id)
+                    .values(
+                        content=result.content,
+                        sources=[s.model_dump() for s in result.citations],
+                        artifacts=result.artifacts,
+                        contains_financial=has_financial_artifacts(result.artifacts),
+                        unverified_numbers=result.unverified_numbers or None,  # persisted so the guard warning survives reloads
+                        steps=[dict(step) for step in turn.steps],
+                        status=status.value,
+                        updated_at=func.now(),
+                    )
+                )
+                await db.commit()
+        except Exception:
+            logger.exception("Saving the reply of turn %s failed", turn.message_id)
+
+        turn.publish(
+            "done",
+            {
+                "sources": [s.model_dump() for s in result.citations],
+                "artifacts": result.artifacts,
+                "message_id": str(turn.message_id),
+                # Soft number-guard signal (phase 3): numbers in the answer that no tool output contains.
+                "unverified_numbers": result.unverified_numbers,
+                "status": status.value,
+            },
+        )
+    finally:
+        checkpoint.cancel()
+        turn.finish()
+        turns.unregister(turn)
+    if cancelled_externally:
+        raise asyncio.CancelledError
+
+
+async def stop_personal_turn(conversation_id: uuid.UUID) -> bool:
+    """Stops a running turn owned by this process; the partial answer is kept. False if nothing could be stopped here."""
+    turn = turns.get_active_turn(conversation_id)
+    if turn is None or turn.finished or turn.task is None:
+        return False
+    turn.stop_requested = True
+    if turn.engine_running:
+        turn.task.cancel()
+    return True
+
+
+async def attach_personal_turn(conversation_id: uuid.UUID, message_id: uuid.UUID | None) -> AsyncIterator[str]:
+    """Re-attaches a client to a running turn: a snapshot of the reply so far, then the live events until `done`."""
+    turn = turns.get_active_turn(conversation_id)
+    if turn is not None:
+        async for frame in turns.follow(turn, snapshot=True):
+            yield frame
+        return
+    async for frame in _follow_reply_row(conversation_id, message_id):
+        yield frame
+
+
+async def _follow_reply_row(conversation_id: uuid.UUID, message_id: uuid.UUID | None) -> AsyncIterator[str]:
+    """Fallback when the turn is not running in this process: read the reply row (checkpointed by whoever runs it)."""
+    last_marker: tuple[int, int] | None = None
+    last_ping = asyncio.get_running_loop().time()
+    while True:
+        async with async_session_factory() as db:
+            await turns.fail_stale_turns(db, conversation_id)
+            if message_id is not None:
+                reply = await db.get(Message, message_id)
+                if reply is not None and reply.conversation_id != conversation_id:
+                    reply = None
+            else:
+                reply = await db.scalar(
+                    select(Message)
+                    .where(Message.conversation_id == conversation_id, Message.sender_type == SenderType.ASSISTANT)
+                    .order_by(Message.created_at.desc(), Message.id.desc())
+                    .limit(1)
+                )
+        if reply is None:
+            yield turns.sse_frame("idle", {})
+            return
+        marker = (len(reply.content), len(reply.steps or []))
+        if marker != last_marker or reply.status != MessageStatus.GENERATING.value:
+            last_marker = marker
+            yield turns.sse_frame(
+                "snapshot",
+                {
+                    "message_id": str(reply.id),
+                    "content": reply.content,
+                    "artifacts": reply.artifacts,
+                    "steps": reply.steps or [],
+                    "status": reply.status,
+                },
+            )
+        if reply.status != MessageStatus.GENERATING.value:
+            yield turns.sse_frame(
+                "done",
+                {
+                    "sources": reply.sources,
+                    "artifacts": reply.artifacts,
+                    "message_id": str(reply.id),
+                    "unverified_numbers": reply.unverified_numbers or [],
+                    "status": reply.status,
+                },
+            )
+            return
+        await asyncio.sleep(1.0)
+        if asyncio.get_running_loop().time() - last_ping >= turns.SSE_HEARTBEAT_SECONDS:
+            yield ": ping\n\n"
+            last_ping = asyncio.get_running_loop().time()
 
 
 # ---------------------------------------------------------------------------

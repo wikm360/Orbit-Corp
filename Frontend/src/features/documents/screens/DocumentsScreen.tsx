@@ -6,6 +6,7 @@ import { useAuthStore } from "@/features/auth/hooks/useAuthStore";
 import { friendlyErrorMessage } from "@/shared/lib/errorMessages";
 import { hasProjectPermission, loadWorkspace, WorkspaceOverview } from "@/shared/lib/workspaceApi";
 import { FileManager } from "../components/FileManager";
+import { ListSkeleton } from "@/shared/components/Skeletons";
 
 export function DocumentsScreen() {
   const user = useAuthStore((state) => state.user);
@@ -49,7 +50,7 @@ export function DocumentsScreen() {
           {workspaceError}
         </p>
       )}
-      {!workspace && !workspaceError && <p className="text-sm text-gray-500">در حال دریافت پروژه‌ها...</p>}
+      {!workspace && !workspaceError && <ListSkeleton rows={3} />}
       {workspace && workspace.projects.length === 0 && (
         <p className="rounded-xl bg-white p-4 text-sm text-gray-500">
           پروژه‌ای در دسترس شما نیست. از بخش فضای کاری پروژه بسازید یا درخواست عضویت کنید.

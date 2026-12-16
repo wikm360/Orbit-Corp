@@ -266,6 +266,11 @@ async def set_daily_payments_access(user_id: uuid.UUID, payload: AccountingAcces
     return await service.set_daily_payments_access(db, user_id, enabled=payload.enabled, granted_by=context.id)
 
 
+@router.put("/users/{user_id}/budget-management-access", response_model=UserRead, dependencies=[Depends(require_super_admin)])
+async def set_budget_management_access(user_id: uuid.UUID, payload: AccountingAccessUpdate, context: UserContext = Depends(get_current_user_context), db: AsyncSession = Depends(get_db)):
+    return await service.set_budget_management_access(db, user_id, enabled=payload.enabled, granted_by=context.id)
+
+
 @router.put(
     "/users/{user_id}/user-management-access",
     response_model=UserRead,

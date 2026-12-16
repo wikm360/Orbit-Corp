@@ -37,6 +37,8 @@ class UserRead(BaseModel):
     # Effective access to /daily-payments (super admins always; others only when granted).
     daily_payments_access: bool = Field(default=False, validation_alias="has_daily_payments_access")
     daily_payments_access_granted_at: datetime | None = None
+    budget_management_access: bool = Field(default=False, validation_alias="has_budget_management_access")
+    budget_management_access_granted_at: datetime | None = None
     # Effective access to /user-management (super admins always; others only when granted).
     user_management_access: bool = Field(default=False, validation_alias="has_user_management_access")
     # Effective access to team/project administration (the workspace page): admins always; others only when granted.

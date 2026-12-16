@@ -5,12 +5,15 @@ monkeypatching `execute_query` with fixture rows, and the access rule is covered
 HTTP 403 for a user without the accounting grant.
 """
 
+import io
 import uuid
 
+import openpyxl
 import pytest
 
 from app.core.security import create_access_token
 from app.features.auth.models import User, UserRole
+from app.features.budget_dashboard.parser import ParsedBudget, _find_approval_date, _find_budget_fiscal_year
 from app.features.db_connector.executor import QueryResult
 
 
@@ -146,3 +149,105 @@ async def test_fiscal_years_endpoint(client, db_session, monkeypatch):
     years = resp.json()
     assert years[0]["fiscal_year"] == 1404
     assert years[0]["closing_state"].startswith("جاری")
+
+
+def _extraction_workbook(approval_sentence: str, forecast_header: str, prior_budget_header: str = "بودجه مصوب سال مالی منتهی به 1405/06/31") -> openpyxl.Workbook:
+    wb = openpyxl.Workbook()
+    wb.remove(wb.active)
+    for name in ("7", "8", "9", "15", "16", "17", "18-19", "20", "25", "26", "27"):
+        wb.create_sheet(name)
+    cover = wb.create_sheet("1")
+    cover["A19"] = approval_sentence
+    pnl = wb["7"]
+    pnl["C5"] = forecast_header
+    pnl["E5"] = prior_budget_header  # prior-year budget header, must lose to the newest forecast
+    return wb
+
+
+def test_parser_extracts_approval_date_and_fiscal_year():
+    wb = _extraction_workbook(
+        "این بودجه طبق استانداردهای حسابداری تهیه و در تاريخ ۱۴۰۵/۶/۳۱ به تصویب هيات مديره شرکت رسيده است .",
+        "پیش بینی سال مالی منتهی به 1406/06/31",
+    )
+    assert _find_approval_date(wb) == "1405/06/31"
+    # The newest Shahrivar-ending header is the forecast; the prior-year budget (1405/06/31 → 1404) loses.
+    assert _find_budget_fiscal_year(wb) == 1405
+
+
+def test_parser_returns_none_without_markers():
+    wb = _extraction_workbook("بدون جمله تصویب", "سرصفحه بدون تاریخ", prior_budget_header="")
+    assert _find_approval_date(wb) is None
+    assert _find_budget_fiscal_year(wb) is None
+
+
+def _fake_parsed(approval_date: str | None, fiscal_year: int | None) -> ParsedBudget:
+    return ParsedBudget(
+        annual_metrics={"revenue_operating": 50_500_000.0},
+        lines=[{"category_key": "materials", "title": "مواد و مصالح", "annual_amount": 1_000.0, "source_sheet": "16", "source_row": 32}],
+        validation={"unit": "million_rial", "checks": {}},
+        approval_date=approval_date,
+        budget_fiscal_year=fiscal_year,
+    )
+
+
+@pytest.mark.asyncio
+async def test_budget_import_rejects_wrong_fiscal_year(client, db_session, monkeypatch):
+    monkeypatch.setattr(
+        "app.features.budget_dashboard.service.parse_budget_workbook",
+        lambda data: _fake_parsed("1405/06/31", 1405),
+    )
+    super_admin = User(id=uuid.uuid4(), email=f"{uuid.uuid4()}@example.com", hashed_password="pw", role=UserRole.SUPER_ADMIN)
+    db_session.add(super_admin)
+    await db_session.commit()
+    headers = {"Authorization": f"Bearer {create_access_token(user_id=super_admin.id, role=super_admin.role.value)}"}
+
+    resp = await client.post(
+        "/api/v1/budget-dashboard/budgets/import?fiscal_year=1404",
+        headers=headers,
+        files={"file": ("budget.xlsx", b"whatever", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+    )
+    assert resp.status_code == 400
+    assert "1405" in resp.json()["detail"] and "1404" in resp.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_budget_import_uses_workbook_approval_date_and_delete(client, db_session, monkeypatch):
+    monkeypatch.setattr(
+        "app.features.budget_dashboard.service.parse_budget_workbook",
+        lambda data: _fake_parsed("1405/06/31", 1405),
+    )
+    super_admin = User(id=uuid.uuid4(), email=f"{uuid.uuid4()}@example.com", hashed_password="pw", role=UserRole.SUPER_ADMIN)
+    db_session.add(super_admin)
+    await db_session.commit()
+    headers = {"Authorization": f"Bearer {create_access_token(user_id=super_admin.id, role=super_admin.role.value)}"}
+
+    resp = await client.post(
+        "/api/v1/budget-dashboard/budgets/import?fiscal_year=1405",
+        headers=headers,
+        files={"file": ("Budget_CompanyName_1405_1406.xlsx", b"whatever", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+    )
+    assert resp.status_code == 201
+    created = resp.json()
+    # تاریخ تصویب از خود فایل خوانده شد، نه از ورودی کاربر
+    assert created["approval_date"] == "1405/06/31"
+    assert created["status"] == "draft"
+
+    # workbook without the approval sentence → explicit error (the param stays as a fallback)
+    monkeypatch.setattr(
+        "app.features.budget_dashboard.service.parse_budget_workbook",
+        lambda data: _fake_parsed(None, 1405),
+    )
+    missing = await client.post(
+        "/api/v1/budget-dashboard/budgets/import?fiscal_year=1405",
+        headers=headers,
+        files={"file": ("no-date.xlsx", b"whatever", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+    )
+    assert missing.status_code == 400
+    assert "تاریخ تصویب" in missing.json()["detail"]
+
+    deleted = await client.delete(f"/api/v1/budget-dashboard/budgets/{created['id']}", headers=headers)
+    assert deleted.status_code == 204
+    listed = await client.get("/api/v1/budget-dashboard/budgets?fiscal_year=1405", headers=headers)
+    assert listed.status_code == 200 and listed.json() == []
+    again = await client.delete(f"/api/v1/budget-dashboard/budgets/{created['id']}", headers=headers)
+    assert again.status_code == 404

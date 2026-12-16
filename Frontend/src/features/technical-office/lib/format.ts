@@ -4,6 +4,10 @@ const FA_DIGITS = "۰۱۲۳۴۵۶۷۸۹";
 
 export const toFa = (value: string): string => value.replace(/\d/g, (d) => FA_DIGITS.charAt(Number(d)));
 
+/** Persian / Arabic-Indic digits → ASCII (inputs accept both; the API only understands ASCII). */
+export const fromFa = (value: string): string =>
+  value.replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0)).replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660));
+
 /** Rial amount with thousand separators and Persian digits; `null`/garbage → «—». */
 export function formatRial(value: string | number | null | undefined): string {
   if (value === null || value === undefined || value === "") return "—";
@@ -18,6 +22,23 @@ export function formatNumber(value: string | number | null | undefined): string 
   const amount = typeof value === "number" ? value : Number(value);
   if (Number.isNaN(amount)) return "—";
   return toFa(amount.toLocaleString("en-US", { maximumFractionDigits: 2 }));
+}
+
+/**
+ * Short money for KPI tiles and hints: «۱۲٫۵ میلیارد ریال». `full` carries the exact figure for tooltips.
+ * Tables keep the exact number (`formatNumber`) so columns stay comparable.
+ */
+export function formatCompactRial(value: string | number | null | undefined): { short: string; full: string } {
+  const full = formatRial(value);
+  if (value === null || value === undefined || value === "") return { short: "—", full };
+  const amount = typeof value === "number" ? value : Number(value);
+  if (Number.isNaN(amount)) return { short: "—", full };
+  const abs = Math.abs(amount);
+  const unit = abs >= 1e12 ? ["همت", 1e12] : abs >= 1e9 ? ["میلیارد", 1e9] : abs >= 1e6 ? ["میلیون", 1e6] : null;
+  if (!unit) return { short: full, full };
+  const scaled = amount / (unit[1] as number);
+  const text = scaled.toLocaleString("en-US", { maximumFractionDigits: scaled >= 100 ? 0 : 1 }).replace(".", "٫");
+  return { short: `${toFa(text)} ${unit[0]} ریال`, full };
 }
 
 /** ISO timestamp → shamsi `YYYY/MM/DD` (dates are stored shamsi in this module; timestamps are Gregorian). */
@@ -42,7 +63,13 @@ export const STATEMENT_TYPE_LABEL: Record<string, string> = {
 
 export const WORKFLOW_LABEL: Record<string, string> = {
   draft: "پیش‌نویس",
-  final: "تأیید نهایی ✓",
+  final: "تأیید نهایی",
+};
+
+export const APPROVAL_STAGE_LABEL: Record<string, string> = {
+  contractor: "پیمانکار",
+  consultant: "مشاور",
+  employer: "کارفرما",
 };
 
 /** Front-end preview of the income math (the server always recomputes authoritatively). */

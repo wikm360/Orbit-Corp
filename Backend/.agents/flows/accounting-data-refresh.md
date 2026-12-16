@@ -4,8 +4,8 @@
 
 ## اجزا
 ```
-data/rahkaran-backups/ (FULL_*.bak, DIFF_*.bak)         ← شرکت می‌ریزد (gitignore)
-        │  rahkaran-refresh (sql/rahkaran/refresh.py)
+SMB share (FULL/DIFF) → workers/rahkaran_backup_sync.py → data/rahkaran-backups/ (gitignore)
+        │  sql/rahkaran/refresh.py (همچنین قابل اجرای دستی)
         ▼
 SQL Server (mssql) : MehvarGostar  (READ_ONLY)  ←  schema `ai` (84 view) + کاربر rahkaran_ai_reader
         │  python sql/rahkaran/hints/build_hints.py  (خواندن catalogها + examples + notes)
@@ -43,11 +43,11 @@ Postgres.schema_hints (embedding + متن)  ← مصرف: db_connector/hints.ret
 - `DBCC TRACEON (4138, -1)` (غیرفعال‌سازی row-goal) را سراسری روشن می‌کند؛ با restart SQL Server از بین می‌رود، به همین دلیل executor هم hint را در هر query می‌گذارد.
 - **باید بعد از هر ریستور جدید دوباره اجرا شود** (view ها و `ai.calendar_data` با ریستور از بین می‌روند) — `refresh.py` این را خودکار انجام می‌دهد.
 
-## refresh خودکار (`sql/rahkaran/refresh.py` ← سرویس `rahkaran-refresh`)
-job یک‌باره؛ روی هر `docker compose up` اجرا می‌شود و idempotent است.
+## restore (`sql/rahkaran/refresh.py`)
+job idempotent است که توسط `rahkaran-smb-sync` بعد از انتقال فایل تازه اجرا می‌شود؛ برای عملیات دستی، سرویس `rahkaran-refresh` روی Compose profile به نام `manual` است.
 1. `scan()` در `RAHKARAN_BACKUP_LOCAL_DIR` (`/backups`) به‌دنبال `*_FULL_YYYYMMDD_HHMMSS.bak` / `*_DIFF_…` (هر زیرپوشه). نبود FULL = «nothing to do».
 2. `choose()`: جدیدترین FULL؛ و جدیدترین DIFF **متعلق به همان FULL** (مقایسه‌ی `DifferentialBaseLSN` DIFF با `CheckpointLSN` FULL با `RESTORE HEADERONLY`). فایل‌های `.trn` نادیده.
-3. جدول نشانگر `master.dbo.rahkaran_restore_state` (id=1, signature=`name:size` فایل‌ها). اگر signature برابر و DB ONLINE است و `--force` نیست → «already up to date».
+3. جدول نشانگر `master.dbo.rahkaran_restore_state` (id=1؛ signature شامل نام/اندازه و metadata بکاپ مثل `BackupSetGUID` و LSN/date). اگر signature برابر و DB ONLINE است و `--force` نیست → «already up to date».
 4. `--dry-run` فقط گزارش می‌دهد.
 5. بازیابی در دیتابیس جانبی `<DB>_new` با `MOVE` فایل‌های logical به `/var/opt/mssql/data/<DB>_<stamp>_<i>.mdf|ldf` (FULL با NORECOVERY سپس DIFF با RECOVERY).
 6. `apply.py` روی `<DB>_new` (subprocess، env `RAHKARAN_DB=<DB>_new`) + smoke test: `COUNT(*) FROM ai.view_catalog` و `TOP 1 FROM ai.data_freshness`.
@@ -55,7 +55,7 @@ job یک‌باره؛ روی هر `docker compose up` اجرا می‌شود و 
 8. swap (تنها لحظه‌ی قطعی چند ثانیه‌ای): DB فعلی (اگر READ_ONLY → ابتدا READ_WRITE) SINGLE_USER و rename به `<DB>_old`؛ `<DB>_new` → `<DB>`; MULTI_USER؛ در صورت `RAHKARAN_SET_READ_ONLY=1` (پیش‌فرض) READ_ONLY؛ حذف `_old`. شکست swap → rollback به نام قبلی.
 9. به‌روزرسانی signature؛ پیام `done - the new data is live`.
 نیاز: فضای دیسک برای دو نسخه هم‌زمان؛ FULL و DIFF از یک زنجیره‌ی backup. روی SQL Server Express محدودیت ۱۰GB هر DB (DB فعلی ~۵GB). آزمایش‌شده با FULL 2026-10-02 + DIFF 2026-10-05 (~۱۰ثانیه روی SSD).
-در compose: سرویس با تصویر backend ساخته می‌شود (entrypoint `python sql/rahkaran/refresh.py`)؛ env: `RAHKARAN_SA_PASSWORD`, `RAHKARAN_AI_PASSWORD`(=`RAHKARAN_DB_PASSWORD`), `RAHKARAN_HOST=mssql`, `RAHKARAN_PORT=1433`, `RAHKARAN_DB`. پوشه‌ی بک‌آپ `${RAHKARAN_BACKUP_DIR:-./data/rahkaran-backups}` در هر دو کانتینر `mssql` و refresh به‌صورت read-only روی `/backups` mount است؛ فایل‌ها باید برای همه خواندنی باشند (`chmod -R a+rX`).
+در compose: سرویس `rahkaran-smb-sync` با تصویر backend اجرا می‌شود و به Postgres (تاریخچه)، SQL Server و SMB متصل است. پوشه‌ی `${RAHKARAN_BACKUP_DIR:-./data/rahkaran-backups}` برای sync read/write و برای `mssql`/refresh فقط‌خواندنی mount است. پارامترها و مجوز uid 10001: [flows/rahkaran-backup-sync.md](rahkaran-backup-sync.md).
 
 ## ریز هزینه‌ی ماشین‌آلات و سطح ۶ (از اکتبر ۲۰۲۶ اضافه شد)
 زنجیره‌ی تفصیلی هزینه (زبان حسابدار): معین (`111780` تعمیر ماشین سنگین، `111781` وسایط سبک، `111755` سوخت) ← سطح ۴ پروژه (`contract_*`) ← سطح ۵ دستگاه (`equipment_*`) ← سطح ۶ نوع مصرف (`expense_item_name`: قطعات، فیلتر، لاستیک، هزینه تعمیر، باطری، سوخت). افزوده‌ها:
@@ -82,7 +82,7 @@ job یک‌باره؛ روی هر `docker compose up` اجرا می‌شود و 
 ## چرخه‌ی کامل پس از تغییر دانش
 | تغییر | دستورها |
 |---|---|
-| backup جدید شرکت | فایل‌ها را در `data/rahkaran-backups/` بریزید → `dc up -d` (یا `run --rm rahkaran-refresh`) |
+| backup جدید شرکت | poller SMB آن را در بازه‌ی env دریافت و refresh می‌کند؛ دستی: فایل‌ها را در `data/rahkaran-backups/` بریزید → `dc run --rm rahkaran-refresh` |
 | view/ستون جدید یا ویرایش `*.sql` | `apply.py [prefix…] descr` → `build_hints.py` → ingest |
 | ویرایش `notes.py`/`questions.py`/`descriptions.py` | `build_hints.py` → ingest |
 | ویرایش فایل Excel حسابدار | `gen_taxonomy.py` → `apply.py 15 20 30 40 descr` → `build_hints.py` → ingest |

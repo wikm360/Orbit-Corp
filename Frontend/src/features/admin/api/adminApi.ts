@@ -14,6 +14,7 @@ export const adminApi = {
   setAccountingAccess: workspaceApi.setAccountingAccess,
   setTechnicalOfficeAccess: workspaceApi.setTechnicalOfficeAccess,
   setDailyPaymentsAccess: workspaceApi.setDailyPaymentsAccess,
+  setBudgetManagementAccess: workspaceApi.setBudgetManagementAccess,
   setWorkspaceAccess: workspaceApi.setWorkspaceAccess,
   setUserManagementAccess: workspaceApi.setUserManagementAccess,
   setTokenLimit: workspaceApi.setTokenLimit,

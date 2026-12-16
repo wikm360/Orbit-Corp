@@ -68,8 +68,10 @@
 ## Chat
 | endpoint | کار |
 |---|---|
-| `POST /chat` `{message, conversation_id?}` | چت شخصی، پاسخ SSE ([../flows/chat-personal-sse.md](../flows/chat-personal-sse.md)) |
-| `POST /chat/conversations` · `GET /chat/conversations` | ساخت / لیست |
+| `POST /chat` `{message, conversation_id?}` | چت شخصی: turn را در پس‌زمینه شروع می‌کند و پاسخ SSE آن را دنبال می‌کند؛ 409 اگر هنوز پاسخ می‌دهد ([../flows/chat-personal-sse.md](../flows/chat-personal-sse.md)) |
+| `GET /chat/conversations/{id}/stream?message_id=<uuid>` | اتصال دوباره به پاسخ در حال تولید: `snapshot` سپس رویدادهای زنده تا `done` (فقط مالک) |
+| `POST /chat/conversations/{id}/stop` | توقف پاسخ در حال تولید، متن جزئی حفظ می‌شود → `{stopped: bool}` (فقط مالک) |
+| `POST /chat/conversations` · `GET /chat/conversations` | ساخت / لیست (هر مورد `has_active_turn`) |
 | `GET /chat/conversations/{id}` | `ConversationDetail` (با `messages`) |
 | `PATCH /chat/conversations/{id}` `{linked_project_id (الزامی, nullable), title?}` | |
 | `GET /chat/conversations/{id}/messages?after=<uuid>` | catch-up |
@@ -78,11 +80,11 @@
 | `GET /chat/conversations/{id}/documents/{doc}/file` و `/download` و `/preview` | دسترسی گفتگو (فایل/دانلود/پیش‌نمایش) |
 | `POST /chat/conversations/{id}/documents` · `/documents/batch` | آپلود سند گفتگو |
 | `WS /chat/conversations/{id}/ws?token=<access>` | رویدادهای زنده |
-`MessageRead{id,sender_type,sender_id,content,sources:[SourceCitation],artifacts:[dict],reply_to_message_id,created_at}`.
+`MessageRead{id,sender_type,sender_id,content,sources:[SourceCitation],artifacts:[dict],contains_financial,unverified_numbers?,reply_to_message_id,created_at,status,steps?}` — `status` ∈ `generating|completed|failed|stopped`؛ پیام `generating` متن جزئی را دارد. `ConversationRead{…,has_active_turn}`.
 `SourceCitation{document_id,document_filename,chunk_index,snippet,score,page?}`.
 
-### رویدادهای SSE (`POST /chat`)
-`start{conversation_id,title}` · `status{status,tool?,args?}` · `delta{content}` · `artifact{artifact}` · `done{sources,artifacts,message_id}`.
+### رویدادهای SSE (`POST /chat` و `GET …/stream`)
+`start{conversation_id,title,message_id}` · `snapshot{message_id,content,artifacts,steps,status}` (فقط `GET …/stream`) · `status{status,tool?,args?}` · `delta{content}` · `artifact{artifact}` · `done{sources,artifacts,message_id,unverified_numbers,status}` · `idle{}` (`GET …/stream` وقتی چیزی در حال اجرا نیست).
 
 ### رویدادهای WebSocket
 `message{message}` · `assistant_start{reply_to_message_id}` · `assistant_status{reply_to_message_id,status,tool?,args?}` · `assistant_delta{reply_to_message_id,delta}` · `conversation_updated{conversation_id,title}` · `document_status{document_id,status,filename}`.
@@ -112,14 +114,24 @@
 | `POST /hints/ingest` · `GET /freshness` | admin |
 `DbQueryStats{total_queries,successful_queries,rejected_queries,error_queries,positive_feedback,negative_feedback,avg_duration_ms}`؛ `IngestResponse{total,unchanged,embedded,stored_without_embedding,deleted}`.
 
+## Rahkaran backup sync (`/admin/rahkaran-backups`)
+| endpoint | دسترسی |
+|---|---|
+| `GET /sync-status` | admin؛ آخرین بررسی و آخرین restore موفق (`backup_timestamp` = timestamp محلی درج‌شده در نام فایل) |
+| `GET /sync-runs?limit=&offset=` | admin؛ تاریخچه‌ی صفحه‌بندی‌شده‌ی کشف/انتقال/restore بکاپ‌ها |
+
 ## Budget Dashboard (`/budget-dashboard`) ← [flows/budget-dashboard.md](../flows/budget-dashboard.md)
 | endpoint | دسترسی |
 |---|---|
-| `GET /budget-dashboard?fiscal_year=&to_month=1..12` | دسترسی مالی (`can_use_accounting`)؛ کل داشبورد (KPI/پای/نسبت/مانده) ماه‌های مالی ۱..to_month، مقایسه با سال مالی −۱ |
+| `GET /budget-dashboard?fiscal_year=&from_month=1..12&to_month=1..12` | دسترسی مالی؛ عملکرد بازه با بودجه‌ی تعدیل‌شده بر مبنای تحقق درآمد عملیاتی |
 | `GET /budget-dashboard/fiscal-years` | دسترسی مالی؛ سال‌های مالی + `is_current` (پیش‌فرض سلکتور) |
+| `GET /budget-dashboard/budgets?fiscal_year=` | دسترسی مالی + `budget_management_access`؛ فهرست نسخه‌ها |
+| `POST /budget-dashboard/budgets/import?fiscal_year=&approval_date=` | multipart xlsx، draft + کنترل جمع‌ها؛ مجوز مدیریت بودجه. سال مالی فایل از هدر «منتهی به …/06/xx» شیت 7/15 استخراج و با `fiscal_year` مقایسه می‌شود (ناهم‌خوان → 400). تاریخ تصویب از جمله‌ی «… به تصویب هیئت مدیره …» شیت جلد/1 خوانده می‌شود؛ `approval_date` فقط fallback فایل‌های بدون این جمله است. |
+| `POST /budget-dashboard/budgets/{id}/approve` | تأیید baseline یا ثبت نسخه‌ی اصلاحی؛ مجوز مدیریت بودجه |
+| `DELETE /budget-dashboard/budgets/{id}` | حذف نسخه در هر وضعیتی (به‌همراه ردیف‌ها؛ حذف baseline یعنی داشبورد موقتاً بدون بودجه‌ی مبنا)؛ مجوز مدیریت بودجه |
 
 ## Admin (`require_admin`)
-`GET /admin/users` · `POST /admin/users` · `PATCH /admin/users/{id}/role` `{role}` (super_admin) · `POST /admin/impersonate/{user_id}` (super_admin؛ ورود بدون پسورد به حساب هر کاربر با ثبت impersonator در JWT) · `POST /admin/stop-impersonation` (بازگشت به حساب مدیریت اصلی و صدور توکن‌های مجدد super_admin) · `PUT /admin/users/{id}/accounting-access` `{enabled}` (super_admin؛ super_admin هدف → 400؛ پاسخ `UserRead` با `accounting_access` مؤثر) · `PUT /admin/users/{id}/technical-office-access` `{enabled}` (super_admin) · `PUT /admin/users/{id}/daily-payments-access` `{enabled}` (super_admin؛ فلگ مستقل پرداختی‌های روزانه، ← 03-access-control) · `POST /admin/users` فیلد اختیاری `accounting_access` (فقط super_admin) · `PUT /admin/users/{id}/workspace-access` `{enabled}` (super_admin؛ هدف admin/super_admin → 400؛ دسترسی مدیریت تیم/پروژه، ← 03-access-control) · `GET /teams/directory/users` (admin یا دارنده‌ی workspace_access) · `PUT /admin/users/{id}/user-management-access` `{enabled}` (super_admin؛ هدف super_admin → 400) · `GET /admin/documents?limit=&offset=&q=` (صفحه‌بندی سمت سرور + جست‌وجوی نام فایل؛ پاسخ `{items,total}`).
+`GET /admin/users` · `POST /admin/users` · `PATCH /admin/users/{id}/role` `{role}` (super_admin) · `POST /admin/impersonate/{user_id}` (super_admin؛ ورود بدون پسورد به حساب هر کاربر با ثبت impersonator در JWT) · `POST /admin/stop-impersonation` (بازگشت به حساب مدیریت اصلی و صدور توکن‌های مجدد super_admin) · `PUT /admin/users/{id}/accounting-access` `{enabled}` (super_admin) · `PUT /admin/users/{id}/budget-management-access` `{enabled}` (super_admin؛ هدف super_admin → 400؛ نیازمند accounting access) · `PUT /admin/users/{id}/technical-office-access` `{enabled}` (super_admin) · `PUT /admin/users/{id}/daily-payments-access` `{enabled}` (super_admin) · `POST /admin/users` فیلد اختیاری `accounting_access` (فقط super_admin) · `PUT /admin/users/{id}/workspace-access` `{enabled}` (super_admin) · `GET /teams/directory/users` (admin یا دارنده‌ی workspace_access) · `PUT /admin/users/{id}/user-management-access` `{enabled}` (super_admin) · `GET /admin/documents?limit=&offset=&q=` (صفحه‌بندی سمت سرور + جست‌وجوی نام فایل؛ پاسخ `{items,total}`).
 
 **مدیریت کاربران (دسترسی واگذارشده، `/user-management`)** — dependency: `require_user_management_access` (super_admin یا فلگ؛ ادمین بدون فلگ 403): `GET /user-management/users` (هر کاربر + `manageable` برای فراخواننده) · `POST /user-management/users` `{email,password(8..72),full_name}` (نقش همیشه `user`؛ ایمیل تکراری 409) · `PATCH /user-management/users/{id}` `{email?,full_name?}` · `POST /user-management/users/{id}/reset-password` `{password}` (204؛ refresh tokenهای هدف باطل می‌شوند) · `DELETE /user-management/users/{id}` (204؛ حذف خود 400).
 داشبورد بازرس دیداری و متنی: `/db-admin/ocr-inspector` و `/admin/ocr-inspector` شامل:
@@ -175,14 +187,16 @@
 
 | مسیر | شرح |
 |---|---|
-| `GET /contracts?project_id=&province=&employer=&contractor_company=&status=&q=` | لیست قراردادها (`q` روی contract_no/project_name/name با ilike) |
+| `GET /contracts?q=&province=&employer=&contractor_company=&discipline=&executive_field=&supervisor=&status=a,b&amount_min=&amount_max=&date_from=&date_to=&order_by=&order=` | لیست قراردادها؛ فیلترهای متنی «شامل»، `q` روی شماره/پروژه/عنوان/پیمانکار، `order_by` whitelist (`created_at` دیفالت، `display_name`، `contract_no`، `contractor_company`، `province`، `employer`، `amount`، `status`، `contract_date`، `duration_months`…)؛ پاسخ `summary` (تعداد به تفکیک وضعیت + جمع مبلغ **کل فیلتر**) هم دارد. جزئیات: flows/technical-office.md |
+| `GET /contracts/facets` | مقدارهای موجود استان/کارفرما/پیمانکار/رشته/زمینه/نظارت برای dropdown فیلتر |
 | `POST /contracts` · `GET/PATCH/DELETE /contracts/{id}` | CRUD؛ GET جزئیات شامل `statement_count` و جمع ناخالص/خالص قطعی‌ها؛ تکراری `(contract_no, contractor_company)` 409؛ حذف cascade |
 | `GET /contracts/{id}/income-summary` | جمع‌های تجمعی درآمد (ناخالص، بستانکاری، تعداد؛ تفکیک draft/final) |
-| `GET /statements?contract_id=&type=&is_final=&q=&order_by=&order=` | لیست سراسری صورت‌وضعیت‌ها + اطلاعات والد (برای صفحه‌ی مستقل فرانت). `order_by` whitelist دارد: `created_at` (دیفالت) \| `statement_no` \| `amount` و `order` = `asc\|desc` (دیفالت `desc` = از آخرین به اولین)؛ مقدار نامعتبر → 400 |
+| `GET /statements?contract_id=&type=a,b&is_final=&q=&statement_no=&contract_no=&project_name=&contractor_company=&approval=&amount_min=&amount_max=&period_from=&period_to=&order_by=&order=` | لیست سراسری صورت‌وضعیت‌ها + اطلاعات والد؛ `approval` = `pending`/`pending_contractor`/`pending_consultant`/`pending_employer`/`approved`؛ `order_by` whitelist (`created_at` دیفالت، `statement_no`، `amount`، `type`، `is_final`، `period_from`، `period_to`، `project_name`، `contract_no`، `contractor_company`) و `order` = `asc`/`desc`؛ نامعتبر → 400؛ پاسخ `summary` روی کل فیلتر |
 | `GET /statements/grouped?contract_id=&type=&is_final=&q=&order_by=&order=&limit=&offset=` | نمای گروهی صفحه‌ی صورت‌وضعیت‌ها: ردیف‌ها قراردادهای دارای حداقل یک صورت‌وضعیتِ منطبق‌اند (صفحه‌بندی روی قرارداد، `total` = تعداد قرارداد) و هر ردیف `contract` + `statement_count` + `statements_amount` + `statements` (فقط منطبق‌ها، با ترتیب انتخابی) دارد. فیلد `summary` جمع/تعدادِ **کلِ مجموعه‌ی فیلترشده** (مستقل از limit/offset) است: تفکیک قطعی/غیرقطعی + `by_type` (هر سه نوع همیشه حاضرند) |
 | `GET /contracts/{id}/statements?type=&is_final=&q=&order_by=&order=` · `POST /contracts/{id}/statements` | لیست/ساخت ذیل قرارداد؛ لیست دیفالتش از آخرین به اولین است؛ تکراری `(contract_id, type, statement_no)` 409؛ تایید بدون تاریخ → تاریخ همان لحظه |
 | `PATCH/DELETE /statements/{id}` | ویرایش/حذف صورت‌وضعیت |
-| `GET /incomes?statement_id=&contract_id=&workflow_status=&q=` | لیست سراسری ثبت درآمد + اطلاعات والد |
+| `GET /incomes?statement_id=&contract_id=&workflow_status=a,b&q=&letter_no=&contract_no=&project_name=&contractor_company=&statement_type=&gross_min=&gross_max=&net_receivable_min=&net_receivable_max=&date_from=&date_to=&order_by=&order=` | لیست سراسری ثبت درآمد + اطلاعات والد؛ `q` روی نامه/صورت‌وضعیت/قرارداد/پروژه/پیمانکار؛ `order_by` whitelist (`created_at`، `letter_no`، `letter_date`، `gross_amount`، `net_paid_amount`، `vat_amount`، `net_receivable_amount`، `workflow_status`، `statement_type`، `project_name`…)؛ پاسخ `summary` روی کل فیلتر |
+| `POST /incomes/bulk-workflow` `{income_ids, action: finalize\|unfinalize}` | تأیید نهایی/بازگشت گروهی (حداکثر ۲۰۰)؛ `{updated, missing}` |
 | `GET /statements/{id}/incomes` · `POST /statements/{id}/incomes` | لیست/ساخت نامه؛ مبلغ کسرها محاسبه/override می‌شوند؛ `cumulative_gross_before` اسنپ‌شات ساخت |
 | `PATCH/DELETE /incomes/{id}` | ویرایش (کسرهای overrideنشده با تغییر gross/نرخ بازمحاسبه) / حذف |
 | `POST /incomes/{id}/finalize` · `POST /incomes/{id}/unfinalize` | تأیید نهایی ✓ / بازگرداندن به پیش‌نویس |

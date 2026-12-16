@@ -107,7 +107,6 @@ export function BentoSummaryView({
   items,
   holdingMap,
   previousHoldingMap,
-  previousReportLabel,
 }: BentoSummaryViewProps) {
   const plan = useMemo(() => planSymmetricBentoGrid(items, holdingMap), [holdingMap, items]);
 

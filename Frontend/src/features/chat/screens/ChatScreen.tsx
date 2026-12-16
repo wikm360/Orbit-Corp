@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
+import { Menu } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuthStore } from "@/features/auth/hooks/useAuthStore";
 import { friendlyErrorMessage } from "@/shared/lib/errorMessages";
@@ -8,7 +9,6 @@ import { loadWorkspace, workspaceApi } from "@/shared/lib/workspaceApi";
 import { Button } from "@/shared/components/ui/Button";
 import { Input } from "@/shared/components/ui/Input";
 import { Modal } from "@/shared/components/ui/Modal";
-import { OrbitIcon } from "@/shared/components/ui/OrbitIcon";
 import { Select } from "@/shared/components/ui/Select";
 import { Project } from "@/shared/types";
 import { Document } from "@/features/documents/types";
@@ -27,7 +27,9 @@ export function ChatScreen() {
   const searchParams = useSearchParams();
   const lastRouteAction = useRef<string | null>(null);
   const navigationVersion = useRef(0);
+  const pendingUploadConversationId = useRef<string | null>(null);
   const [composerKey, setComposerKey] = useState("initial");
+  const composerKeyTimer = useRef<number | null>(null);
   const selectedConversationId = searchParams.get("conversation");
   const newConversationKey = searchParams.get("new");
   const [projects, setProjects] = useState<Project[]>([]);
@@ -51,9 +53,22 @@ export function ChatScreen() {
   useEffect(() => {
     const routeAction = selectedConversationId ? `conversation:${selectedConversationId}` : newConversationKey ? `new:${newConversationKey}` : "empty";
     if (lastRouteAction.current !== routeAction) {
+      // Creating a personal conversation for a file upload updates the URL as
+      // part of that upload. Keep its active request and composer report alive.
+      if (
+        selectedConversationId &&
+        (pendingUploadConversationId.current === selectedConversationId ||
+          (isUploadingDocument && conversationId === selectedConversationId))
+      ) {
+        pendingUploadConversationId.current = null;
+        lastRouteAction.current = routeAction;
+        return;
+      }
+      pendingUploadConversationId.current = null;
       navigationVersion.current += 1;
       lastRouteAction.current = routeAction;
-      setComposerKey(routeAction);
+      if (composerKeyTimer.current !== null) window.clearTimeout(composerKeyTimer.current);
+      composerKeyTimer.current = window.setTimeout(() => setComposerKey(routeAction), 0);
       setGroupModalOpen(false);
       setTitleModalOpen(false);
       setActionError(null);
@@ -65,7 +80,7 @@ export function ChatScreen() {
       lastRouteAction.current = `conversation:${conversationId}`;
       router.replace(`/chat?conversation=${conversationId}`, { scroll: false });
     }
-  }, [conversationId, loadConversation, newConversationKey, selectedConversationId, startNewConversation, router]);
+  }, [conversationId, isUploadingDocument, loadConversation, newConversationKey, selectedConversationId, startNewConversation, router]);
 
   useEffect(() => {
     if (!user) return;
@@ -77,6 +92,22 @@ export function ChatScreen() {
     }).catch((err) => { if (!cancelled) setActionError(friendlyErrorMessage(err, "دریافت پروژه‌ها ناموفق بود.")); });
     return () => { cancelled = true; };
   }, [user]);
+
+  useEffect(() => {
+    const openGroup = () => { setModalError(null); setGroupModalOpen(true); };
+    const editConversation = () => {
+      if (!conversation || isStreaming || linkingProject || isUploadingDocument) return;
+      setTitleDraft(conversation.title);
+      setModalError(null);
+      setTitleModalOpen(true);
+    };
+    window.addEventListener("orbit:create-group", openGroup);
+    window.addEventListener("orbit:rename-conversation", editConversation);
+    return () => {
+      window.removeEventListener("orbit:create-group", openGroup);
+      window.removeEventListener("orbit:rename-conversation", editConversation);
+    };
+  }, [conversation, isStreaming, linkingProject, isUploadingDocument]);
 
   const [projectDocs, setProjectDocs] = useState<Document[]>([]);
 
@@ -140,6 +171,7 @@ export function ChatScreen() {
         const created = await chatApi.createPersonal(newLinkedProjectId || null, uploadFilename(firstFile));
         checkActive();
         targetId = created.id;
+        pendingUploadConversationId.current = created.id;
         await loadConversation(created.id);
         checkActive();
         window.dispatchEvent(new Event("orbit:conversations-changed"));
@@ -176,52 +208,19 @@ export function ChatScreen() {
   const group = conversation?.type === "project_group";
   const projectName = projects.find((project) => project.id === activeProjectId)?.name;
 
-  return <main className="chat-surface flex h-full min-h-0 flex-col overflow-hidden">
-    <header className="shrink-0 border-b border-slate-200/70 bg-white/80 px-4 py-4 backdrop-blur-xl sm:px-8">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex min-w-0 items-center gap-3">
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl border border-slate-200 bg-white text-brand-700"><OrbitIcon name={group ? "people" : "spark"} /></span>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <h1 className="max-w-[min(55vw,380px)] truncate text-sm font-bold text-slate-800">{conversation?.title || "دستیار هوشمند"}</h1>
-              {conversation && <button type="button" disabled={isStreaming || linkingProject || isUploadingDocument} aria-label="ویرایش عنوان گفتگو" title="ویرایش عنوان گفتگو" onClick={() => { setTitleDraft(conversation.title); setModalError(null); setTitleModalOpen(true); }} className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-brand-700 disabled:opacity-40"><OrbitIcon name="edit" className="h-3.5 w-3.5" /></button>}
-            </div>
-            <p className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-500">
-              <span className={`h-1.5 w-1.5 rounded-full ${group && connectionState !== "connected" ? "bg-amber-500" : "bg-teal-500"}`} />
-              {group ? `${projectName || "گفتگوی پروژه"} · ${connectionState === "connected" ? "متصل" : connectionState === "reconnecting" ? "در حال اتصال مجدد…" : "در حال اتصال…"}` : "همراه شما در دانش سازمان"}
-            </p>
-          </div>
-        </div>
-        <button type="button" onClick={() => { setModalError(null); setGroupModalOpen(true); }} disabled={isLoadingConversation || isStreaming || isUploadingDocument} className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 transition hover:border-teal-300 hover:text-teal-700 disabled:opacity-40"><OrbitIcon name="people" className="h-4 w-4" />گفتگوی گروهی جدید</button>
-      </div>
-    </header>
-    <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200/50 px-4 py-2.5 text-xs sm:px-8">
-      <OrbitIcon name="folder" className="h-4 w-4 text-slate-400" />
-      {group ? <span className="text-slate-500">دانش پروژه: <span className="font-medium text-slate-700">{projectName || "پروژهٔ این گفتگو"}</span></span> : <>
-        <label htmlFor="linked-project" className="text-slate-500">محدودهٔ دانش</label>
-        <Select
-          id="linked-project"
-          size="sm"
-          disabled={isLoadingConversation || isStreaming || linkingProject || isUploadingDocument || Boolean(conversationId && !conversation)}
-          value={conversationId ? conversation?.linked_project_id ?? "" : newLinkedProjectId}
-          onValueChange={(nextValue) => conversationId ? void changeLinkedProject(nextValue || null) : setNewLinkedProjectId(nextValue)}
-          options={[{ value: "", label: "دانش عمومی و اسناد شخصی" }, ...projects.map((project) => ({ value: project.id, label: project.name, description: project.description }))]}
-          className="max-w-[65vw]"
-        />
-      </>}
-      <span className="mr-auto hidden text-[11px] text-slate-400 sm:block">پاسخ‌های مستند، تصمیم‌های روشن‌تر</span>
-    </div>
+  return <main className="chat-surface relative flex h-full min-h-0 flex-col overflow-hidden">
+    <h1 className="chat-accessibility-anchor">{conversation?.title || "دانش سازمان"}</h1>
+    {group && <p className="chat-accessibility-anchor" role="status">{projectName || "گفتگوی پروژه"} · {connectionState === "connected" ? "متصل" : connectionState === "reconnecting" ? "در حال اتصال مجدد…" : "در حال اتصال…"}</p>}
+    <button type="button" className="chat-nav-toggle" aria-label="باز کردن ناوبری" onClick={() => window.dispatchEvent(new Event("orbit:open-sidebar"))}><Menu className="h-4 w-4" /></button>
     <TokenQuotaBanner />
     {actionError && <p role="alert" className="mx-4 mt-3 rounded-xl bg-red-50 p-3 text-xs text-red-700">{actionError}</p>}
-    <div className="min-h-0 flex-1"><ChatWindow key={composerKey} messages={messages} isStreaming={isStreaming} isSending={isSending} isUploadingDocument={isUploadingDocument} isDocumentProcessing={hasProcessingDocuments} isDocumentStatusLoading={isDocumentStatusLoading} conversationDocuments={conversationDocuments} isLoadingConversation={isLoadingConversation || linkingProject} error={error} onSend={(text) => void sendMessage(text, newLinkedProjectId || null)} group={group} senderNames={senderNames} onUpload={handleUpload} availableDocuments={availableDocs} agentActivities={agentActivities} onStop={stopResponse} userName={user?.full_name?.split(" ")[0]} /></div>
-    <Modal isOpen={groupModalOpen} onClose={closeGroupModal} title="یک گفتگو برای تیم شما">
-      <p className="mb-5 text-sm leading-7 text-slate-500">دربارهٔ پروژه گفتگو کنید و با منشن کردن دستیار، از دانش و اسناد پروژه کمک بگیرید.</p>
+    <div className="min-h-0 flex-1"><ChatWindow key={composerKey} messages={messages} isStreaming={isStreaming} isSending={isSending} isUploadingDocument={isUploadingDocument} isDocumentProcessing={hasProcessingDocuments} isDocumentStatusLoading={isDocumentStatusLoading} conversationDocuments={conversationDocuments} isLoadingConversation={isLoadingConversation || linkingProject} error={error} onSend={(text) => void sendMessage(text, newLinkedProjectId || null)} group={group} senderNames={senderNames} onUpload={handleUpload} availableDocuments={availableDocs} agentActivities={agentActivities} onStop={stopResponse} activeProjectName={projectName} projectOptions={[{ value: "", label: "بدون پروژه" }, ...projects.map((project) => ({ value: project.id, label: project.name }))]} selectedProjectId={conversationId ? conversation?.linked_project_id ?? "" : newLinkedProjectId} onProjectChange={(projectId) => conversationId ? void changeLinkedProject(projectId || null) : setNewLinkedProjectId(projectId)} /></div>
+    <Modal isOpen={groupModalOpen} onClose={closeGroupModal} title="گفتگوی گروهی">
       <form onSubmit={(event) => { event.preventDefault(); void createGroup(); }} className="space-y-4">
         <div><label htmlFor="group-project" className="mb-2 block text-sm font-medium text-slate-700">پروژه</label><Select id="group-project" required disabled={creatingGroup || projects.length === 0} value={groupProjectId} onValueChange={setGroupProjectId} options={projects.map((project) => ({ value: project.id, label: project.name, description: project.description }))} placeholder="پروژه‌ای در دسترس نیست" /></div>
         <Input label="عنوان گفتگو (اختیاری)" value={groupTitle} disabled={creatingGroup} onChange={(event) => setGroupTitle(event.target.value)} placeholder="مثلاً برنامه‌ریزی اسپرینت جدید" />
-        <p className="text-xs leading-6 text-slate-500">اگر عنوان خالی باشد، نام پیش‌فرض گفتگو انتخاب می‌شود.</p>
         {modalError && <p role="alert" className="text-xs leading-6 text-red-600">{modalError}</p>}
-        <div className="flex justify-end gap-2 pt-2"><Button type="button" variant="ghost" disabled={creatingGroup} onClick={closeGroupModal}>انصراف</Button><Button type="submit" disabled={!groupProjectId} isLoading={creatingGroup}>ساخت گفتگو<OrbitIcon name="arrow" className="h-4 w-4" /></Button></div>
+        <div className="flex justify-end gap-2 pt-2"><Button type="button" variant="ghost" disabled={creatingGroup} onClick={closeGroupModal}>بستن</Button><Button type="submit" disabled={!groupProjectId} isLoading={creatingGroup}>ساخت گفتگو</Button></div>
       </form>
     </Modal>
     <Modal isOpen={titleModalOpen} onClose={closeTitleModal} title="ویرایش عنوان گفتگو">

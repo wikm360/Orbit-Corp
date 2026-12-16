@@ -1,0 +1,22 @@
+/* Sign-in / sign-up: one flat card on the page background (tokens only, both themes). */
+.orbit-app-root:has(.auth-page) { display: block; }
+.auth-page { position: relative; z-index: 1; display: grid; place-items: center; width: 100%; min-height: 100dvh; padding: 24px 16px; }
+.auth-card { width: 100%; max-width: 380px; padding: 28px 28px 24px; border: 1px solid var(--border-subtle); border-radius: var(--r-panel); background: var(--bg-panel); }
+.auth-brand { display: flex; align-items: center; gap: 14px; margin-bottom: 26px; color: var(--text-primary); }
+.auth-brand__logo-frame { display: grid; width: 88px; height: 88px; flex: 0 0 88px; place-items: center; overflow: hidden; border: 1px solid var(--border-soft); border-radius: 18px; background: #fff; }
+.auth-brand__logo { width: 100%; height: 100%; }
+.auth-brand__logo-frame img { padding: 4px; }
+.auth-brand__name { min-width: 0; color: var(--text-primary); font-size: 1.125rem; font-weight: 700; line-height: 1.55; overflow-wrap: anywhere; }
+.auth-title { margin: 0 0 18px; color: var(--text-primary); font-size: 1.25rem; font-weight: 650; }
+.auth-form { display: flex; flex-direction: column; gap: 14px; }
+.auth-error { margin: 0; padding: 9px 12px; border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent); border-radius: var(--r-md); background: color-mix(in srgb, var(--danger) 8%, transparent); color: var(--danger); font-size: 0.8rem; line-height: 1.7; }
+.auth-switch { margin: 18px 0 0; color: var(--text-muted); font-size: 0.82rem; text-align: center; }
+.auth-switch button { border: 0; background: none; padding: 0; color: var(--accent-hover); font: inherit; font-weight: 600; cursor: pointer; }
+.auth-switch button:hover { text-decoration: underline; }
+.auth-eye { display: grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent; color: var(--text-muted); cursor: pointer; }
+.auth-eye:hover { background: var(--bg-row-hover); color: var(--text-primary); }
+@media (max-width: 420px) {
+  .auth-card { padding: 22px 18px 20px; }
+  .auth-brand__logo-frame { width: 72px; height: 72px; flex-basis: 72px; }
+  .auth-brand__name { font-size: 1rem; }
+}

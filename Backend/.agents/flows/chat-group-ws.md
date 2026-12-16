@@ -28,6 +28,7 @@
 - در گروه هر پیام کاربر برای مدل با نام فرستنده پیشوند می‌شود و scope RAG همیشه `conversation.project_id` است.
 - ⚠️ ابزار مالی در گروه نیز فعال است و نتیجه برای **همه‌ی اعضا** پخش می‌شود (← known-issues).
 - task پس‌زمینه ارجاع نگه‌داشته نشده (`create_task` بدون ذخیره)؛ در بازنشانی process از بین می‌رود و پیام assistant ذخیره نمی‌شود.
+- برخلاف چت شخصی ([chat-personal-sse.md](chat-personal-sse.md))، پاسخ گروه ردیف `generating`/چک‌پوینت/اتصال دوباره ندارد: متن جزئی فقط روی WebSocket می‌آید و کلاینتی که وسط تولید وصل شود یا قطع/وصل شود فقط پیام نهایی را می‌گیرد.
 
 ## WebSocket
 `WS /api/v1/chat/conversations/{id}/ws?token=<access_token>`

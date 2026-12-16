@@ -17,8 +17,12 @@ from . import service
 from .export import CONTRACT_COLUMNS, INCOME_COLUMNS, STATEMENT_COLUMNS
 from .letter import build_letter_context, render_income_letter, render_income_letters_pdf
 from .models import IncomeWorkflow
+from .querying import ContractFilters, IncomeFilters, StatementFilters
 from .schemas import (
+    BulkWorkflowRequest,
+    BulkWorkflowResult,
     ContractCreate,
+    ContractFacets,
     ContractDetail,
     ContractPage,
     ContractRead,
@@ -55,20 +59,18 @@ def _file_response(payload: bytes, filename: str, media_type: str) -> Response:
 # ------------------------------------------------------------------- contracts
 @router.get("/contracts", response_model=ContractPage)
 async def list_contracts(
+    filters: ContractFilters = Depends(),
     db: AsyncSession = Depends(get_db),
-    q: str | None = None,
-    project_id: uuid.UUID | None = None,
-    province: str | None = None,
-    employer: str | None = None,
-    contractor_company: str | None = None,
-    status: str | None = None,
     limit: int = Query(50, ge=1, le=500),
     offset: int = Query(0, ge=0),
 ):
-    return await service.list_contracts(
-        db, q=q, project_id=project_id, province=province, employer=employer,
-        contractor_company=contractor_company, status=status, limit=limit, offset=offset,
-    )
+    return await service.list_contracts(db, limit=limit, offset=offset, **filters.as_kwargs())
+
+
+@router.get("/contracts/facets", response_model=ContractFacets)
+async def contract_facets(db: AsyncSession = Depends(get_db)):
+    """Distinct provinces/employers/companies/… for the filter dropdowns."""
+    return await service.contract_facets(db)
 
 
 @router.post("/contracts", response_model=ContractRead, status_code=201)
@@ -83,16 +85,10 @@ async def create_contract(
 @router.get("/contracts/export")
 async def export_contracts(
     format: str = Query("csv", pattern="^(csv|xlsx)$"),
+    filters: ContractFilters = Depends(),
     db: AsyncSession = Depends(get_db),
-    q: str | None = None,
-    project_id: uuid.UUID | None = None,
-    province: str | None = None,
-    employer: str | None = None,
-    contractor_company: str | None = None,
-    status: str | None = None,
 ):
-    filters = dict(q=q, project_id=project_id, province=province, employer=employer, contractor_company=contractor_company, status=status)
-    rows = await service.contracts_export_rows(db, **filters)
+    rows = await service.contracts_export_rows(db, **filters.as_kwargs())
     payload = await asyncio.to_thread(service.export_file, format, "قراردادها", CONTRACT_COLUMNS, rows)
     return _file_response(payload, f"contracts.{format}", "text/csv" if format == "csv" else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
@@ -121,34 +117,12 @@ async def contract_income_summary(contract_id: uuid.UUID, db: AsyncSession = Dep
 # ------------------------------------------------------------------ statements
 @router.get("/statements", response_model=StatementPage)
 async def list_statements(
+    filters: StatementFilters = Depends(),
     db: AsyncSession = Depends(get_db),
-    contract_id: uuid.UUID | None = None,
-    type: str | None = None,
-    is_final: bool | None = None,
-    q: str | None = None,
-    section: str | None = None,
-    statement_no: str | None = None,
-    period: str | None = None,
-    amount: str | None = None,
-    contractor_approved: bool | None = None,
-    consultant_approved: bool | None = None,
-    employer_approved: bool | None = None,
-    project: str | None = None,
-    contract_no: str | None = None,
-    company: str | None = None,
-    statement_count: int | None = Query(None, ge=0),
-    statements_amount: str | None = None,
-    order_by: str | None = None,
-    order: str | None = None,
     limit: int = Query(50, ge=1, le=500),
     offset: int = Query(0, ge=0),
 ):
-    return await service.list_statements(
-        db, contract_id=contract_id, type=type, is_final=is_final, q=q, section=section, statement_no=statement_no, period=period, amount=amount,
-        contractor_approved=contractor_approved, consultant_approved=consultant_approved,
-        employer_approved=employer_approved, project=project, contract_no=contract_no, company=company,
-        statement_count=statement_count, statements_amount=statements_amount, order_by=order_by, order=order, limit=limit, offset=offset,
-    )
+    return await service.list_statements(db, limit=limit, offset=offset, **filters.as_kwargs())
 
 
 @router.get("/statements/grouped", response_model=StatementGroupPage)
@@ -188,30 +162,10 @@ async def list_statements_grouped(
 @router.get("/statements/export")
 async def export_statements(
     format: str = Query("csv", pattern="^(csv|xlsx)$"),
+    filters: StatementFilters = Depends(),
     db: AsyncSession = Depends(get_db),
-    contract_id: uuid.UUID | None = None,
-    type: str | None = None,
-    is_final: bool | None = None,
-    q: str | None = None,
-    section: str | None = None,
-    statement_no: str | None = None,
-    period: str | None = None,
-    amount: str | None = None,
-    contractor_approved: bool | None = None,
-    consultant_approved: bool | None = None,
-    employer_approved: bool | None = None,
-    project: str | None = None,
-    contract_no: str | None = None,
-    company: str | None = None,
-    statement_count: int | None = Query(None, ge=0),
-    statements_amount: str | None = None,
 ):
-    filters = dict(contract_id=contract_id, type=type, is_final=is_final, q=q,
-        section=section, statement_no=statement_no, period=period, amount=amount,
-        contractor_approved=contractor_approved, consultant_approved=consultant_approved,
-        employer_approved=employer_approved, project=project, contract_no=contract_no, company=company,
-        statement_count=statement_count, statements_amount=statements_amount)
-    rows = await service.statements_export_rows(db, **filters)
+    rows = await service.statements_export_rows(db, **filters.as_kwargs())
     payload = await asyncio.to_thread(service.export_file, format, "صورت‌وضعیت‌ها", STATEMENT_COLUMNS, rows)
     return _file_response(payload, f"statements.{format}", "text/csv" if format == "csv" else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
@@ -250,17 +204,19 @@ async def delete_statement(statement_id: uuid.UUID, db: AsyncSession = Depends(g
 # --------------------------------------------------------------------- incomes
 @router.get("/incomes", response_model=IncomePage)
 async def list_incomes(
+    filters: IncomeFilters = Depends(),
     db: AsyncSession = Depends(get_db),
-    statement_id: uuid.UUID | None = None,
-    contract_id: uuid.UUID | None = None,
-    workflow_status: str | None = None,
-    q: str | None = None,
     limit: int = Query(50, ge=1, le=500),
     offset: int = Query(0, ge=0),
 ):
-    return await service.list_incomes(
-        db, statement_id=statement_id, contract_id=contract_id, workflow_status=workflow_status, q=q, limit=limit, offset=offset
-    )
+    return await service.list_incomes(db, limit=limit, offset=offset, **filters.as_kwargs())
+
+
+@router.post("/incomes/bulk-workflow", response_model=BulkWorkflowResult)
+async def bulk_income_workflow(payload: BulkWorkflowRequest, db: AsyncSession = Depends(get_db)):
+    """Finalize or un-finalize many income letters in one call (the table's bulk action)."""
+    status = IncomeWorkflow.FINAL if payload.action == "finalize" else IncomeWorkflow.DRAFT
+    return await service.bulk_set_workflow(db, payload.income_ids, status)
 
 
 @router.post("/import/incomes", response_model=ImportReport)
@@ -277,19 +233,16 @@ async def import_incomes(
 @router.get("/incomes/export")
 async def export_incomes(
     format: str = Query("csv", pattern="^(csv|xlsx|pdf)$"),
+    filters: IncomeFilters = Depends(),
     db: AsyncSession = Depends(get_db),
-    statement_id: uuid.UUID | None = None,
-    contract_id: uuid.UUID | None = None,
-    workflow_status: str | None = None,
-    q: str | None = None,
 ):
-    filters = dict(statement_id=statement_id, contract_id=contract_id, workflow_status=workflow_status, q=q)
+    kwargs = filters.as_kwargs()
     if format == "pdf":
         # One merged PDF with the printable worksheet of every filtered letter (first 100).
-        triples = await service.income_letter_triples(db, limit=100, **filters)
+        triples = await service.income_letter_triples(db, limit=100, **kwargs)
         payload = await asyncio.to_thread(render_income_letters_pdf, triples)
         return _file_response(payload, "income-letters.pdf", "application/pdf")
-    rows = await service.incomes_export_rows(db, **filters)
+    rows = await service.incomes_export_rows(db, **kwargs)
     payload = await asyncio.to_thread(service.export_file, format, "ثبت درآمد", INCOME_COLUMNS, rows)
     return _file_response(payload, f"incomes.{format}", "text/csv" if format == "csv" else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 

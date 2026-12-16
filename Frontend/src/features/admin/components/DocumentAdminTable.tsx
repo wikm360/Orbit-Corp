@@ -39,7 +39,8 @@ export function DocumentAdminTable() {
   }, []);
 
   useEffect(() => {
-    void load({ offset, query });
+    const timer = window.setTimeout(() => { void load({ offset, query }); }, 0);
+    return () => window.clearTimeout(timer);
   }, [load, offset, query]);
 
   // Debounce the search box: only hit the server after typing pauses (and reset to the first page).

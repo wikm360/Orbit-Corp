@@ -10,3 +10,9 @@
 
 # vr data promotion bundles are output artifacts with confidential company data
 /vr_promotion_bundle_*/
+
+# Per-machine deployment backups (server vr_import dumps) stay out of git
+/Backend/backup/
+
+# ZCode editor workspace state
+/Frontend/.zcode/

@@ -47,6 +47,7 @@ export const workspaceApi = {
   setAccountingAccess: (userId: string, enabled: boolean) => apiRequest<User>(`/admin/users/${userId}/accounting-access`, { method: "PUT", body: { enabled } }),
   setTechnicalOfficeAccess: (userId: string, enabled: boolean) => apiRequest<User>(`/admin/users/${userId}/technical-office-access`, { method: "PUT", body: { enabled } }),
   setDailyPaymentsAccess: (userId: string, enabled: boolean) => apiRequest<User>(`/admin/users/${userId}/daily-payments-access`, { method: "PUT", body: { enabled } }),
+  setBudgetManagementAccess: (userId: string, enabled: boolean) => apiRequest<User>(`/admin/users/${userId}/budget-management-access`, { method: "PUT", body: { enabled } }),
   impersonateUser: (userId: string) => apiRequest<TokenResponse>(`/admin/impersonate/${userId}`, { method: "POST" }),
   stopImpersonation: () => apiRequest<TokenResponse>("/admin/stop-impersonation", { method: "POST" }),
 };

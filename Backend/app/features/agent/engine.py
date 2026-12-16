@@ -606,7 +606,7 @@ class AgentEngine:
 async def _load_history(db: AsyncSession, conversation_id: uuid.UUID, limit: int = 30) -> list[Message]:
     result = await db.execute(
         select(Message)
-        .where(Message.conversation_id == conversation_id)
+        .where(Message.conversation_id == conversation_id, Message.status != "generating")
         .order_by(Message.created_at.desc())
         .limit(limit)
     )

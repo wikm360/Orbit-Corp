@@ -1,5 +1,8 @@
 "use client";
 
+import { useOceanEchartsTheme } from "@/shared/theme/useOceanEchartsTheme";
+
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ApiError } from "@/shared/lib/apiClient";
@@ -23,6 +26,7 @@ function EvmTrend({ series }: { series: AnalyticsEvmSeries[] }) {
   const [selected, setSelected] = useState(0);
   const host = useRef<HTMLDivElement>(null);
   const active = series[Math.min(selected, Math.max(0, series.length - 1))];
+  const { mode, themeName, themeDefinition } = useOceanEchartsTheme();
   useEffect(() => {
     if (!host.current || !active?.points.length) return;
     let disposed = false;
@@ -36,9 +40,10 @@ function EvmTrend({ series }: { series: AnalyticsEvmSeries[] }) {
         ]);
         if (disposed) return;
         core.use([charts.LineChart, components.GridComponent, components.TooltipComponent, components.LegendComponent, renderers.CanvasRenderer]);
-        chart = core.init(element, undefined, { renderer: "canvas" });
+        core.registerTheme(themeName, themeDefinition);
+        chart = core.init(element, themeName, { renderer: "canvas" });
         chart.setOption({
-          color: ["#64748b", "#0f766e", "#d97706"],
+          color: ["#4D8DFF", "#2BB8B4", "#F2C230"],
           tooltip: { trigger: "axis" }, legend: { bottom: 0, textStyle: { fontFamily: "inherit" } },
           grid: { left: 52, right: 18, top: 18, bottom: 48 },
           xAxis: { type: "category", data: active.points.map((point) => formatJalaliDate(point.period_end)), axisLabel: { fontFamily: "inherit" } },
@@ -52,7 +57,7 @@ function EvmTrend({ series }: { series: AnalyticsEvmSeries[] }) {
       } catch { /* the exact figures remain available in the table below */ }
     })();
     return () => { disposed = true; observer.disconnect(); chart?.dispose(); };
-  }, [active]);
+  }, [active, mode, themeName, themeDefinition]);
 
   if (!series.length) return <EmptyState title="سری EVM برای این پروژه در دسترس نیست" hint="با ثبت گزارش‌های هفتگی و تأیید معناشناسی EVM، روند اینجا نمایش داده می‌شود." />;
   return <Card title="روند هفتگی EVM" actions={<select aria-label="انتخاب پروژه برای روند EVM" value={selected} onChange={(event) => setSelected(Number(event.target.value))} className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs">

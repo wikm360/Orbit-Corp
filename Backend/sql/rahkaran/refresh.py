@@ -38,7 +38,14 @@ def log(msg):
 
 
 def connect(db="master"):
-    return pymssql.connect(HOST, user="sa", password=os.environ["RAHKARAN_SA_PASSWORD"], database=db, port=PORT,
+    password = os.environ.get("RAHKARAN_SA_PASSWORD")
+    password_file = os.environ.get("RAHKARAN_SA_PASSWORD_FILE")
+    if password_file:
+        with open(password_file, encoding="utf-8") as secret:
+            password = secret.read().rstrip("\r\n")
+    if not password:
+        raise RuntimeError("RAHKARAN_SA_PASSWORD or RAHKARAN_SA_PASSWORD_FILE is required")
+    return pymssql.connect(HOST, user="sa", password=password, database=db, port=PORT,
                            charset="UTF-8", login_timeout=30, timeout=0, autocommit=True)
 
 
@@ -93,8 +100,19 @@ def choose(cur):
     return full, None
 
 
-def signature(full, diff):
-    return "|".join(f"{os.path.basename(p)}:{os.path.getsize(p)}" for p in (full, diff) if p)
+def signature(cur, full, diff):
+    parts = []
+    for path in (full, diff):
+        if not path:
+            continue
+        header = headeronly(cur, path)
+        # BackupSetGUID and LSN/date metadata detect replaced files even if their names and sizes match.
+        metadata = ":".join(str(header.get(key) or "") for key in (
+            "BackupSetGUID", "BackupStartDate", "BackupFinishDate", "CheckpointLSN",
+            "DatabaseBackupLSN", "DifferentialBaseLSN",
+        ))
+        parts.append(f"{os.path.basename(path)}:{os.path.getsize(path)}:{metadata}")
+    return "|".join(parts)
 
 
 def run(cur, stmt):
@@ -113,8 +131,17 @@ def main():
     wait_for_server()
     master = connect()
     cur = master.cursor()
+    cur.execute("""DECLARE @result int;
+                   EXEC @result = sys.sp_getapplock @Resource = N'rahkaran_database_refresh',
+                       @LockMode = 'Exclusive', @LockOwner = 'Session', @LockTimeout = 0;
+                   SELECT @result""")
+    lock_result = cur.fetchone()[0]
+    if lock_result < 0:
+        log("another refresh is already running - nothing to do")
+        master.close()
+        return 0
     full, diff = choose(cur)
-    sig = signature(full, diff)
+    sig = signature(cur, full, diff)
     log(f"selected FULL={os.path.basename(full)}  DIFF={os.path.basename(diff) if diff else '(none)'}")
 
     cur.execute("""IF OBJECT_ID('dbo.rahkaran_restore_state') IS NULL

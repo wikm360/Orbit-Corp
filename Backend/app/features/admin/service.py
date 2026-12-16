@@ -74,6 +74,10 @@ async def set_accounting_access(
         user.accounting_access = enabled
         user.accounting_access_granted_by = granted_by if enabled else None
         user.accounting_access_granted_at = datetime.now(timezone.utc) if enabled else None
+        if not enabled:
+            user.budget_management_access = False
+            user.budget_management_access_granted_by = None
+            user.budget_management_access_granted_at = None
         await db.commit()
         await db.refresh(user)
         logger.info("Accounting access %s for user %s by %s", "granted" if enabled else "revoked", user.id, granted_by)
@@ -100,6 +104,23 @@ async def set_daily_payments_access(db: AsyncSession, user_id: uuid.UUID, *, ena
         await db.commit()
         await db.refresh(user)
         logger.info("Daily-payments access %s for user %s by %s", "granted" if enabled else "revoked", user.id, granted_by)
+    return user
+
+
+async def set_budget_management_access(db: AsyncSession, user_id: uuid.UUID, *, enabled: bool, granted_by: uuid.UUID) -> User:
+    user = await db.get(User, user_id)
+    if user is None:
+        raise NotFoundError("User not found")
+    if user.role == UserRole.SUPER_ADMIN:
+        raise BadRequestError("Super admins always have budget management access; it cannot be changed")
+    if enabled and not user.has_accounting_access:
+        raise BadRequestError("Budget managers must also have accounting access")
+    if user.budget_management_access != enabled:
+        user.budget_management_access = enabled
+        user.budget_management_access_granted_by = granted_by if enabled else None
+        user.budget_management_access_granted_at = datetime.now(timezone.utc) if enabled else None
+        await db.commit()
+        await db.refresh(user)
     return user
 
 

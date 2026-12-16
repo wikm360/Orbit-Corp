@@ -7,6 +7,7 @@
 |---|---|
 | `app/main.py` | ساخت app، middleware، روترها، `/health` |
 | `workers/ingestion_worker.py` | `rq.Worker` روی صف `ingestion`؛ `python -m workers.ingestion_worker` |
+| `workers/rahkaran_backup_sync.py` | poll دوره‌ای FULL/DIFF از SMB، کپی فایل کامل، اجرای refresh و ثبت تاریخچه در Postgres |
 
 ## `app/core/`
 | فایل | کلیدها |
@@ -17,7 +18,7 @@
 | `security.py` | `hash_password/verify_password` (bcrypt), `create_access_token/decode_access_token`, `generate_refresh_token`, `hash_token`, `refresh_token_expiry` |
 | `text_normalization.py` | `normalize`, `words`, `STOPWORDS` — نرمال‌سازی فارسی مشترک بین BM25 hint ها و جست‌وجوی واژگانی اسناد (یک تعریف) |
 | `exceptions.py` | `NotFoundError, ForbiddenError, UnauthorizedError(+WWW-Authenticate), ConflictError, BadRequestError` |
-| `model_registry.py` | import مدل‌ها (access_control, auth, chat, db_connector, documents, memory, projects) |
+| `model_registry.py` | import مدل‌ها (از جمله `rahkaran_backup_sync`) برای Alembic و `Base.metadata` |
 | `request_logging.py` | `RequestResponseLoggingMiddleware`, `configure_request_logger` |
 
 ## `app/providers/`
@@ -64,20 +65,23 @@
 ### chat
 | فایل | کار |
 |---|---|
-| `models.py` | Conversation, ConversationType, Message, SenderType |
+| `models.py` | Conversation, ConversationType, Message, MessageStatus, SenderType |
 | `schemas.py` | MessageRead, Conversation*, ChatRequest, GroupMessageCreate (re-export `SourceCitation`) |
 | `dependencies.py` | `require_conversation_access` |
 | `router.py` | `/chat/*` و WebSocket؛ `_authenticate_websocket` |
-| `service.py` | مدیریت گفتگو، SSE (`stream_chat_response`), گروه (`post_group_message`, `_generate_group_ai_reply`), `_agent_engine` سراسری، عنوان خودکار، `_failed_turn_result` |
+| `service.py` | مدیریت گفتگو، turn شخصی پس‌زمینه (`begin_personal_turn`, `_run_personal_turn`, `stop_personal_turn`, `attach_personal_turn`)، گروه (`post_group_message`, `_generate_group_ai_reply`), `_agent_engine` سراسری، عنوان خودکار، `_failed_turn_result` |
+| `turns.py` | `ActiveTurn` (registry درون‌حافظه، fan-out زنده، وضعیت تجمیعی)، `follow` (SSE)، `checkpoint_loop`، `fail_stale_turns`، `conversations_with_active_turn`، `shutdown` |
 | `ws.py` | `ConnectionManager` (Redis pub/sub) + `publish_event` |
 ### agent
 `engine.py` (`AgentEngine`, `SYSTEM_PROMPT`, `MAX_STEPS`=10) · `tools/folder_tools.py` (`BrowseFolderTool`, `project_tree_summary`) · `schemas.py` (`SourceCitation`, `AgentActivityEvent`, `ToolExecutionResult`, `AgentTurnResult`) · `scope.py` (`resolve_retrieval_scope`) · `tools/{base,registry,document_tools,project_tools,memory_tools,accounting_tools}.py`.
 ### budget_dashboard
 | فایل | کار |
 |---|---|
-| `schemas.py` | BudgetDashboardResponse، PnlMetrics، Ratios، Balances، ExpenseNature، SalesMixSlice، FiscalYearOption |
-| `service.py` | SQL های ثابت روی `ai.*` (`_pnls_sql`/`_natures_sql`/`_balances_sql`)، `_fiscal_month_to_jalali`، `_build_ratios`، `_map_natures` (کلید یکتا)، `build_dashboard`، `list_fiscal_years` |
-| `router.py` | `/budget-dashboard` و `/budget-dashboard/fiscal-years`؛ gate دسترسی مالی |
+| `schemas.py` | Dashboard/P&L، ماهیت‌ها، نسخه و خطوط بودجه |
+| `parser.py` | خواندن قطعی workbook بودجه، کنترل جمع‌ها و نگاشت ماهیت‌ها |
+| `models.py` | `BudgetVersion` و `BudgetLine` در PostgreSQL |
+| `service.py` | SQL های ثابت روی `ai.*`، ضریب تحقق درآمد عملیاتی، نسخه‌بندی و تأیید بودجه |
+| `router.py` | عملکرد/سال‌های مالی و مسیرهای list/import/approve با permissionهای مالی و مدیریت بودجه |
 
 ← جریان کامل و فرمول‌ها: [flows/budget-dashboard.md](../flows/budget-dashboard.md)
 ### db_connector

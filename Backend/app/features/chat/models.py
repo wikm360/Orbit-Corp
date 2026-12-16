@@ -2,7 +2,7 @@ import enum
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, String, Text, false, func
+from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, Index, String, Text, false, func, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -23,6 +23,18 @@ class ConversationType(str, enum.Enum):
 class SenderType(str, enum.Enum):
     USER = "user"
     ASSISTANT = "assistant"
+
+
+class MessageStatus(str, enum.Enum):
+    """Lifecycle of an assistant reply. Human messages and replies written before this column existed are COMPLETED."""
+
+    #: A personal-chat turn is running server-side; `content`/`artifacts`/`steps` are periodic checkpoints.
+    GENERATING = "generating"
+    COMPLETED = "completed"
+    #: The model/gateway died or the server restarted mid-turn; `content` keeps whatever was produced + an explanation.
+    FAILED = "failed"
+    #: The user pressed Stop; `content` keeps the partial answer.
+    STOPPED = "stopped"
 
 
 class Conversation(Base):
@@ -102,5 +114,17 @@ class Message(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+    # See MessageStatus. Plain string (not a PG enum) so a new state never needs an ALTER TYPE.
+    status: Mapped[str] = mapped_column(
+        String(16), nullable=False, default=MessageStatus.COMPLETED.value, server_default=MessageStatus.COMPLETED.value
+    )
+    # Raw agent steps of the turn ([{id, status, tool?, args?, state, timestamp(ms)}]); the client derives labels from them.
+    steps: Mapped[list[dict] | None] = mapped_column(JSONB, nullable=True)
+    # Last checkpoint/heartbeat of a GENERATING reply; a reply whose heartbeat is stale was orphaned (restart/crash).
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     conversation: Mapped["Conversation"] = relationship(back_populates="messages")
+
+    __table_args__ = (
+        Index("ix_messages_generating", "conversation_id", postgresql_where=text("status = 'generating'")),
+    )

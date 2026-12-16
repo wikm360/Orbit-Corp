@@ -24,6 +24,7 @@ export interface ExpenseNature {
   title: string;
   current: number;
   previous: number;
+  budget: number | null;
 }
 
 export interface SalesMixSlice {
@@ -31,6 +32,7 @@ export interface SalesMixSlice {
   title: string;
   current: number;
   previous: number;
+  budget: number | null;
 }
 
 export interface Balances {
@@ -64,6 +66,7 @@ export interface FiscalYearOption {
 
 export interface BudgetDashboardResponse {
   fiscal_year: number;
+  from_month: number;
   to_month: number;
   period_label: string;
   comparison_label: string;
@@ -79,5 +82,38 @@ export interface BudgetDashboardResponse {
   sales_mix: SalesMixSlice[];
   average_headcount_current: number | null;
   average_headcount_previous: number | null;
+  budget_factor: number | null;
+  budget_version: BudgetVersionSummary | null;
+  budget: PnlMetrics | null;
+  budget_ratios: Ratios | null;
   budget_note: string;
+}
+
+export interface BudgetVersionSummary {
+  id: string;
+  fiscal_year: number;
+  version_number: number;
+  status: "draft" | "approved" | "revised" | "superseded";
+  approval_date: string | null;
+  source_filename: string;
+  unit: string;
+  annual_operating_revenue: number;
+  uploaded_at: string;
+  approved_at: string | null;
+  validation: {
+    checks?: Record<string, number>;
+    source_rows?: Record<string, { sheet: string; row: number | null }>;
+  };
+}
+
+export interface BudgetLine {
+  category_key: string;
+  title: string;
+  annual_amount: number;
+  source_sheet: string;
+  source_row: number | null;
+}
+
+export interface BudgetVersion extends BudgetVersionSummary {
+  lines: BudgetLine[];
 }

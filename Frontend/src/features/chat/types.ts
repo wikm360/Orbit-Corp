@@ -73,7 +73,11 @@ export interface ChatMessage {
   reply_to_message_id: string | null;
   created_at: string;
   steps?: AgentStep[];
+  /** `generating` = the server is still writing this reply (content is the partial text so far). */
+  status?: MessageStatus;
 }
+
+export type MessageStatus = "generating" | "completed" | "failed" | "stopped";
 
 export interface Conversation {
   id: string;
@@ -83,6 +87,8 @@ export interface Conversation {
   created_by: string | null;
   title: string;
   created_at: string;
+  /** The assistant is still answering in this conversation (list endpoint). */
+  has_active_turn?: boolean;
 }
 
 export interface ConversationDetail extends Conversation {

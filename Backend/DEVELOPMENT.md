@@ -45,7 +45,7 @@ JWT_SECRET_KEY=dev-secret
 
 ### روش A — همه‌چیز در Docker
 ```bash
-docker compose up -d --build         # postgres, redis, migrate, backend, worker×3, mssql, rahkaran-refresh
+docker compose up -d --build         # postgres, redis, migrate, backend, worker×3, mssql, rahkaran-smb-sync
 docker compose ps
 docker compose logs -f backend worker
 ```
@@ -83,13 +83,14 @@ npm run dev                                                           # http://l
 
 ## ۵. دیتابیس راهکاران (اختیاری؛ فقط برای قابلیت مالی)
 
-۱. فایل‌های `FULL_*.bak` و `DIFF_*.bak` را در `data/rahkaran-backups/` بگذارید (`chmod -R a+rX data/rahkaran-backups`).
+۱. برای ورود دستی بکاپ‌ها، فایل‌های `FULL_*.bak` و `DIFF_*.bak` را در `data/rahkaran-backups/` بگذارید. برای دریافت از SMB، `RAHKARAN_SMB_SYNC_ENABLED=true`، نام کاربری/رمز و مسیرهای share را در `.env` تنظیم کنید.
 ۲. `.env`: `RAHKARAN_DB_ENABLED=true`، `RAHKARAN_DB_HOST=mssql` (روش A) یا `127.0.0.1` با `RAHKARAN_DB_PORT=14330` (روش B)، و رمزها.
 ۳. ریستور و اعمال لایهٔ `ai` (خودکار، idempotent):
 ```bash
 docker compose up -d mssql
 docker compose run --rm rahkaran-refresh          # --dry-run / --force هم دارد
 ```
+`rahkaran-refresh` یک job دستی است؛ sync خودکار توسط `rahkaran-smb-sync` انجام می‌شود. در سیستم توسعه برای sync باید به `200.20.20.156:445` دسترسی شبکه داشته باشید. وضعیت و تاریخچه برای ادمین از `/api/v1/admin/rahkaran-backups/sync-status` و `/api/v1/admin/rahkaran-backups/sync-runs` خوانده می‌شود.
 ۴. hint ها (فایل‌های `sql/rahkaran/hints/out/` داخل git هستند):
 در استارتاپ بک‌اند به صورت خودکار اینجست می‌شوند؛ اجرای دستی (اختیاری):
 ```bash

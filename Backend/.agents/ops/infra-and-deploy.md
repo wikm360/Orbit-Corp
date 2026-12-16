@@ -7,7 +7,7 @@
 ```bash
 cd Backend
 cp .env.example .env     # مقادیر الزامی: POSTGRES_PASSWORD, RAHKARAN_SA_PASSWORD, RAHKARAN_DB_PASSWORD (+ LLM/EMBEDDING)
-docker compose up -d     # postgres+redis → migrate → backend+worker(3) ; mssql ; rahkaran-refresh
+docker compose up -d     # postgres+redis → migrate → backend+workers ; mssql ; Rahkaran SMB sync
 ```
 - compose فایل `docker-compose.override.yml` را خودکار لود می‌کند: Redis روی `127.0.0.1:6379` و شبکه‌ی ثابت `10.77.0.0/24`.
 - سرویس‌های dev publish روی localhost: backend `127.0.0.1:8000`, mssql `127.0.0.1:14330`.
@@ -17,7 +17,7 @@ docker compose up -d     # postgres+redis → migrate → backend+worker(3) ; ms
 - Postgres image: `pgvector/pgvector:0.8.7-pg16-bookworm`؛ Redis `7.4.11-alpine`؛ SQL Server `2022-CU27-ubuntu-22.04` (همان image که volume داده قبلاً با آن ساخته شده).
 
 ## Dockerfile (backend/worker/refresh)
-`python:3.12.12-slim-bookworm`، `gcc` و `poppler-utils` (برای `pdftoppm`)، `pip install -r requirements.txt`، دانلود و bake کردن encoding tiktoken در `/opt/tiktoken` (`TIKTOKEN_CACHE_DIR`) تا با rootfs فقط‌خواندنی و بدون اینترنت کار کند، کاربر غیر root `app` (uid/gid 10001)، `/app/data/uploads` متعلق به آن. `CMD uvicorn app.main:app --host 0.0.0.0 --port 8000`. همان image برای سه نقش (backend, worker, rahkaran-refresh) با `command`/`entrypoint` متفاوت استفاده می‌شود.
+`python:3.12.12-slim-bookworm`، `gcc` و `poppler-utils` (برای `pdftoppm`)، `pip install -r requirements.txt`، دانلود و bake کردن encoding tiktoken در `/opt/tiktoken` (`TIKTOKEN_CACHE_DIR`) تا با rootfs فقط‌خواندنی و بدون اینترنت کار کند، کاربر غیر root `app` (uid/gid 10001)، `/app/data/uploads` متعلق به آن. `CMD uvicorn app.main:app --host 0.0.0.0 --port 8000`. همان image برای backend، workerها، `rahkaran-refresh` و `rahkaran-smb-sync` استفاده می‌شود.
 `.dockerignore` شامل `docs/`, `Assets/`, `.env*` (به‌جز example), `*.bak`, `data/uploads/*`, `.venv`، و `eval/` (فایل‌های ارزیابی، ~۲٫۹GB)، `.agents`، `AGENTS.md`، `CLAUDE.md` هم خارج از image هستند؛ ولی **`sql/` و `sql/rahkaran/hints/out/` را حذف نمی‌کند** (لازم برای hint ها و refresh).
 
 ## overlay پروداکشن (`docker-compose.prod.yml`)
@@ -30,17 +30,17 @@ COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml
 **شبکه‌ها**:
 | شبکه | نوع | اعضا |
 |---|---|---|
-| `data` | internal | postgres, redis, mssql, migrate, backend, worker, rahkaran-refresh |
+| `data` | internal | postgres, redis, mssql, migrate, backend, worker, rahkaran-refresh (manual), rahkaran-smb-sync |
 | `app` | internal | caddy, frontend, backend |
-| `egress` | عادی (اینترنت خروجی) | backend, worker (برای LLM/Embedding API) |
+| `egress` | عادی (خروجی شبکه) | backend, worker (LLM/Embedding API)، rahkaran-smb-sync (SMB به share داخلی) |
 | `edge` | عادی | caddy (تنها سرویس با پورت منتشرشده) |
 دیتابیس‌ها هرگز به `egress` وصل نیستند.
 
-**Secrets**: `postgres_password`, `redis_password`, `mssql_sa_password` به‌عنوان Docker secret (از env `.env`) در `/run/secrets`. Postgres از `POSTGRES_PASSWORD_FILE`، Redis با `--requirepass "$(cat …)"`، mssql با wrapper که `MSSQL_SA_PASSWORD` را از فایل می‌خواند. کانتینرهای اپ `POSTGRES_PASSWORD/REDIS_PASSWORD/RAHKARAN_SA_PASSWORD` را خالی می‌بینند. `REDIS_URL` با رمز: `redis://:${REDIS_PASSWORD}@redis:6379/0`.
+**Secrets**: `postgres_password`, `redis_password`, `mssql_sa_password` و credentialهای `rahkaran_smb_username/password` به‌عنوان Docker secret (از env `.env`) در `/run/secrets`. SMB secrets فقط به `rahkaran-smb-sync` mount می‌شوند؛ مقدار env آن‌ها در backend/worker خالی است.
 
 **سخت‌سازی کانتینرها**: `read_only: true` + `tmpfs /tmp`, `cap_drop: [ALL]` (به‌جز موارد لازم: postgres: CHOWN/DAC_OVERRIDE/FOWNER/SETGID/SETUID؛ mssql و caddy: NET_BIND_SERVICE چون باینری‌ها file-capability دارند)، `no-new-privileges`, user `10001:10001`، محدودیت `mem_limit`/`pids_limit` (backend/worker 2g/512؛ postgres 2g؛ redis 512m؛ mssql 10g)، log rotation `json-file 10m×5`. Redis `read_only` ندارد (تزریق secret محیطی به rootfs فقط‌خواندنی ممکن نیست).
 
-**سرویس‌های اپ**: `migrate`, `backend` (`expose 8000`، شبکه‌های app+data+egress)، `worker` (data+egress)، `rahkaran-refresh` (data؛ منتظر mssql healthy)، `frontend` (build از `../Frontend` با args `NEXT_PUBLIC_API_URL=/api/v1` و `NEXT_PUBLIC_AI_TRIGGER_TOKEN`)، `caddy`.
+**سرویس‌های اپ**: `migrate`, `backend` (`expose 8000`، شبکه‌های app+data+egress)، `worker` (data+egress)، `rahkaran-smb-sync` (data+egress برای SMB→200.20.20.156:445؛ تنها مصرف‌کننده‌ی secretهای SMB)، `rahkaran-refresh` (فقط profile دستی، data)، `frontend`، `caddy`. SQL Server همچنان فقط عضو شبکه‌ی داخلی `data` است.
 env مشترک اپ: `ENVIRONMENT=production`, `DEBUG=false`, `REQUEST_LOGGING_ENABLED=false`.
 
 ## Caddy (`infra/caddy/`)
@@ -66,10 +66,12 @@ git clone git@github.com:wikm360/Orbit-Corp.git /opt/orbit/Orbit-Corp && cd /opt
 cp .env.example .env && chmod 600 .env && nano .env
 # متغیر COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml را در .env فعال کنید
 # فایل‌هایی که در git نیستند و دستی ریخته می‌شوند: (جدول پایین)
-chmod -R a+rX data/rahkaran-backups
+mkdir -p data/rahkaran-backups && chmod -R a+rX data/rahkaran-backups
+sudo chown -R 10001:10001 data/rahkaran-backups
+# .env: RAHKARAN_SMB_SYNC_ENABLED=true و SMB username/password و فاصله‌های بررسی
 docker compose up -d --build
-docker compose logs rahkaran-refresh                    # باید: "done - the new data is live"
-docker compose ps                                       # همه healthy (migrate و rahkaran-refresh = exited عادی)
+docker compose logs rahkaran-smb-sync                  # اولین poll بلافاصله اجرا می‌شود
+docker compose ps                                       # rahkaran-smb-sync باید running باشد
 ```
 سپس با تونل/VPN وارد شوید و **همان لحظه ثبت‌نام کنید** (اولین کاربر super_admin می‌شود)، سپس در `.env` مقدار `ALLOW_PUBLIC_REGISTRATION=false` را بگذارید و `docker compose up -d backend` بزنید. hint ها نیز در استارتاپ بک‌اند به صورت خودکار ingest می‌شوند.
 

@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 
 from app.features.agent.schemas import SourceCitation  # noqa: F401 - re-exported for existing importers
 from app.features.chat.models import ConversationType, SenderType
@@ -21,6 +21,16 @@ class MessageRead(BaseModel):
     unverified_numbers: list[str] | None = None
     reply_to_message_id: uuid.UUID | None
     created_at: datetime
+    # generating | completed | failed | stopped. A generating reply carries the partial text produced so far.
+    status: str = "completed"
+    # Raw agent steps of the turn (see Message.steps); None for human messages and replies from before steps were stored.
+    steps: list[dict] | None = None
+
+    @field_validator("status", mode="before")
+    @classmethod
+    def _default_status(cls, value):
+        # A Message that was never flushed has no server default applied yet.
+        return value or "completed"
 
 
 class ConversationRead(BaseModel):
@@ -33,6 +43,8 @@ class ConversationRead(BaseModel):
     created_by: uuid.UUID | None
     title: str
     created_at: datetime
+    # True while the assistant is still answering in this conversation (set by the list endpoint only).
+    has_active_turn: bool = False
 
 
 class ConversationDetail(ConversationRead):

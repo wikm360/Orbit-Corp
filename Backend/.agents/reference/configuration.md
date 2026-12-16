@@ -117,9 +117,26 @@ OCR و SQL از همان `LLM_API_BASE_URL`/`LLM_API_KEY` استفاده می‌
 | `RAHKARAN_RESULT_TTL_HOURS` | 24 | مدت نگهداری ردیف‌های ذخیره‌شدهٔ نتیجه (db_query_results) برای inspect_accounting_result و صفحه‌بندی ردیف‌ها؛ منقضی‌ها هنگام insert حذف می‌شوند |
 هیچ اعتبارسنجی در startup وجود ندارد (فعال با رمز خالی تا اولین پرسش خطا نمی‌دهد).
 
-## فقط Docker/compose (توسط خود اپ خوانده نمی‌شود)
+## Docker/Compose و SMB
+موارد فهرست‌شده‌ی زیر در بخش Docker فقط برای Compose هستند و توسط app خوانده نمی‌شوند. تنظیمات SMB که در بخش بعد می‌آید توسط worker خوانده می‌شود.
 `POSTGRES_USER, POSTGRES_PASSWORD (الزامی), POSTGRES_DB` · `REDIS_PASSWORD` (prod الزامی) · `RAHKARAN_SA_PASSWORD` (الزامی، قوی) · `MSSQL_PID` (Express پیش‌فرض؛ Developer فقط توسعه) · `RAHKARAN_BACKUP_DIR` (پیش‌فرض `./data/rahkaran-backups`) · `DATABASE_BACKUP_HOST_DIR` (پیش‌فرض `./data/database-backups`، محل دائمی dump دیتابیس روی host) · `BACKUP_HOST_GID` (پیش‌فرض 1000، گروه میزبان برای خواندن فایل بکاپ) · `WORKER_REPLICAS` (3) · `BIND_IP` (127.0.0.1) · `PUBLIC_PORT` (443) · `SITE_ADDRESS` (localhost) · `CADDY_CONFIG` (`Caddyfile` یا `Caddyfile.http`).
 در prod compose: `RAHKARAN_SA_PASSWORD`, `POSTGRES_PASSWORD`, `REDIS_PASSWORD` برای کانتینرهای اپ **خالی** می‌شوند.
+
+### همگام‌سازی بکاپ راهکاران از SMB
+| env | پیش‌فرض | توضیح |
+|---|---|---|
+| `RAHKARAN_SMB_SYNC_ENABLED` | false | روشن‌کردن poller دوره‌ای؛ در production پس از تنظیم مسیر و اعتبارنامه true شود |
+| `RAHKARAN_SMB_SERVER` | `200.20.20.156` | میزبان SMB |
+| `RAHKARAN_SMB_SHARE` | `win-o7ir3mtsni3$mssqlserver2022` | نام share ویندوز (علامت `$` بخشی از نام است) |
+| `RAHKARAN_SMB_ROOT` | `MehvarGostar` | پوشه‌ی داخل share |
+| `RAHKARAN_SMB_FULL_DIR` / `RAHKARAN_SMB_DIFF_DIR` | `FULL` / `DIFF` | پوشه‌های جداگانه‌ی بکاپ؛ نسبت به root بالا |
+| `RAHKARAN_SMB_USERNAME` / `RAHKARAN_SMB_PASSWORD` | خالی | credential فقط برای سرویس sync؛ در production از Docker secrets تزریق می‌شوند |
+| `RAHKARAN_SMB_TIMEOUT_SECONDS` | 60 | timeout اتصال SMB |
+| `RAHKARAN_FULL_CHECK_INTERVAL_SECONDS` | 86400 | فاصله‌ی بررسی FULL، ثانیه؛ حداقل عملی 60 |
+| `RAHKARAN_DIFF_CHECK_INTERVAL_SECONDS` | 3600 | فاصله‌ی بررسی DIFF، ثانیه؛ حداقل عملی 60 |
+| `RAHKARAN_BACKUP_DIR` | `./data/rahkaran-backups` | پوشه‌ی میزبان؛ sync در آن می‌نویسد و SQL Server/refresh فقط می‌خوانند |
+
+سرویس از نام فایل شامل `_FULL_YYYYMMDD_HHMMSS.bak` و `_DIFF_YYYYMMDD_HHMMSS.bak` استفاده می‌کند. مسیر پوشه‌ها قابل تنظیم است؛ بازه‌ها باید متناسب با cadence تولید بکاپ در راهکاران باشند.
 `.env.example` پیش‌فرض‌های `ENVIRONMENT=production`, `DEBUG=false`, `REQUEST_LOGGING_ENABLED=false` را در انتهای بلوک docker هم دارد.
 
 ## فقط تست / ابزار

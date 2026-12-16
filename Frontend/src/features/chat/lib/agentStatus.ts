@@ -208,3 +208,33 @@ export function completeAgentSteps(steps: AgentStep[]): AgentStep[] {
 export function failAgentSteps(steps: AgentStep[]): AgentStep[] {
   return steps.map((s) => (s.state === "running" ? { ...s, state: "failed" as const } : s));
 }
+
+/**
+ * Raw steps as stored by the server ({id, status, tool?, args?, state, timestamp(ms)}) -> UI steps with label/detail.
+ * Tolerant of anything else (older messages have no steps at all).
+ */
+export function hydrateAgentSteps(raw: unknown): AgentStep[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  const steps: AgentStep[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const step = item as Record<string, unknown>;
+    if (typeof step.status !== "string") continue;
+    const status: AgentStatus = {
+      status: step.status,
+      ...(typeof step.tool === "string" ? { tool: step.tool } : {}),
+      ...(step.args && typeof step.args === "object" && !Array.isArray(step.args) ? { args: step.args as Record<string, unknown> } : {}),
+    };
+    steps.push({
+      id: typeof step.id === "string" ? step.id : String(steps.length),
+      status: status.status,
+      tool: status.tool,
+      args: status.args,
+      label: typeof step.label === "string" ? step.label : agentStatusLabel(status),
+      detail: typeof step.detail === "string" ? step.detail : agentStatusDetail(status),
+      state: step.state === "running" || step.state === "failed" ? step.state : "completed",
+      timestamp: typeof step.timestamp === "number" ? step.timestamp : 0,
+    });
+  }
+  return steps.length > 0 ? steps : undefined;
+}

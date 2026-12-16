@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { dailyPaymentsApi } from "../api/dailyPaymentsApi";
+import { runSoon } from "../lib/defer";
 import type { ProjectCode } from "../types";
 import { Dialog, inputClass, labelClass } from "./ui";
 
@@ -24,7 +25,7 @@ export function ProjectCodesDialog({ onClose }: { onClose: () => void }) {
   }, []);
 
   useEffect(() => {
-    void load();
+    return runSoon(() => { void load(); });
   }, [load]);
 
   async function create() {

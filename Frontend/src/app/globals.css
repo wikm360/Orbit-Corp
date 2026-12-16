@@ -1,42 +1,164 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "antd/dist/reset.css";
+@import "tailwindcss";
+@config "../../tailwind.config.mjs";
 
-/* Brand colours as RGB triplets so Tailwind can add opacity (`rgb(var(--x) / <alpha-value>)`). These are the shipped defaults;
-   the root layout overrides them from the organisation's branding (GET /branding) with `:root[data-brand]`. */
+@theme inline {
+  --color-background: var(--bg-base);
+  --color-foreground: var(--text-primary);
+  --color-card: var(--bg-panel-solid);
+  --color-card-foreground: var(--text-primary);
+  --color-popover: var(--bg-panel-solid);
+  --color-popover-foreground: var(--text-primary);
+  --color-primary: var(--accent);
+  --color-primary-foreground: var(--text-on-accent);
+  --color-secondary: var(--bg-input);
+  --color-secondary-foreground: var(--text-primary);
+  --color-muted: var(--bg-input);
+  --color-muted-foreground: var(--text-muted);
+  --color-accent: var(--accent-soft);
+  --color-accent-foreground: var(--text-primary);
+  --color-destructive: var(--danger);
+  --color-border: var(--border-soft);
+  --color-input: var(--border-soft);
+  --color-ring: var(--accent);
+  --color-brand: var(--accent);
+  --color-brand-hover: var(--accent-hover);
+  --color-violet: var(--violet);
+  --color-panel: var(--bg-panel);
+  --color-panel-2: var(--bg-panel-2);
+  --color-field: var(--bg-input);
+  --color-fg-2: var(--text-secondary);
+  --color-line: var(--border-subtle);
+  --radius-panel: var(--r-panel);
+  --radius-card: var(--r-card);
+  --radius-md: var(--r-md);
+  --radius-sm: var(--r-sm);
+  --font-sans: var(--font-latin), var(--font-vazirmatn), system-ui, sans-serif;
+}
+
+/* ---------------------------------------------------------------------------
+   Orbit Deep Ocean — design tokens
+   Two themes share one system: "night" (= :root) is the abyss at
+   night; `html.light` is the same sea at noon. Every surface, border, text
+   and glow reads these variables, so the whole app re-tints when the theme
+   class flips. Legacy utility remaps (.orbit-canvas) also read them.
+--------------------------------------------------------------------------- */
+
 :root {
-    --brand-50: 238 240 251;
-    --brand-100: 219 223 246;
-    --brand-200: 183 191 238;
-    --brand-300: 138 151 226;
-    --brand-400: 91 107 211;
-    --brand-500: 52 70 184;
-    --brand-600: 34 48 158;
-    --brand-700: 24 35 132;
-    --brand-800: 18 26 102;
-    --brand-900: 12 18 71;
-    --accent-50: 254 251 232;
-    --accent-100: 253 245 194;
-    --accent-200: 248 236 185;
-    --accent-300: 247 226 107;
-    --accent-400: 239 210 58;
-    --accent-500: 232 197 35;
-    --accent-600: 201 167 15;
-    --accent-700: 158 130 10;
-    --accent-800: 116 98 18;
-    --accent-900: 79 67 12;
-    --teal-50: 235 252 251;
-    --teal-100: 203 247 244;
-    --teal-200: 185 232 231;
-    --teal-300: 111 226 220;
-    --teal-400: 63 208 203;
-    --teal-500: 37 184 180;
-    --teal-600: 26 147 145;
-    --teal-700: 23 117 116;
-    --teal-800: 18 92 90;
-    --teal-900: 13 63 61;
-    --ground: 20 43 64;
-    --ground-button: 22 59 72;
+  /* Tenant brand colours as RGB triplets (Tailwind alpha support).
+     The root layout overrides these from GET /branding via :root[data-brand]. */
+  --brand-50: 232 247 247;
+  --brand-100: 207 240 240;
+  --brand-200: 165 226 225;
+  --brand-300: 112 208 206;
+  --brand-400: 72 190 188;
+  --brand-500: 46 172 170;
+  --brand-600: 36 138 136;
+  --brand-700: 27 107 106;
+  --brand-800: 17 20 19;
+  --brand-900: 15 15 16;
+  --accent-50: 244 242 255;
+  --accent-100: 229 225 255;
+  --accent-200: 204 198 255;
+  --accent-300: 175 164 255;
+  --accent-400: 154 143 255;
+  --accent-500: 139 124 246;
+  --accent-600: 116 101 225;
+  --accent-700: 89 73 191;
+  --accent-800: 66 52 153;
+  --accent-900: 42 32 112;
+  --teal-50: 232 247 247;
+  --teal-100: 207 240 240;
+  --teal-200: 165 226 225;
+  --teal-300: 112 208 206;
+  --teal-400: 72 190 188;
+  --teal-500: 46 172 170;
+  --teal-600: 36 138 136;
+  --teal-700: 36 138 136;
+  --teal-800: 27 107 106;
+  --teal-900: 18 70 70;
+  --ground: 15 15 16;
+  --ground-button: 17 20 19;
+
+  /* Night dive — depth gradient the WebGL canvas paints over. */
+  --ocean-depth-1: #03081a;
+  --ocean-depth-2: #07142e;
+  --ocean-depth-3: #0a1c40;
+  --ocean-body-bg: #040a1c;
+
+  /* Glass surfaces. */
+  --ocean-surface: rgba(13, 25, 50, 0.52);
+  --ocean-surface-strong: rgba(17, 32, 63, 0.82);
+  --ocean-surface-hover: rgba(34, 58, 104, 0.55);
+  --ocean-surface-input: rgba(7, 16, 38, 0.6);
+  --ocean-solid: #0d1936;
+  --ocean-sheen: rgba(255, 255, 255, 0.055);
+
+  /* Borders. */
+  --ocean-border: rgba(116, 158, 226, 0.26);
+  --ocean-border-soft: rgba(116, 158, 226, 0.13);
+  --ocean-border-strong: rgba(120, 190, 255, 0.5);
+
+  /* Glows. */
+  --ocean-glow: rgba(61, 139, 255, 0.26);
+  --ocean-glow-strong: rgba(61, 139, 255, 0.48);
+  --ocean-ray: rgba(95, 212, 240, 0.5);
+
+  /* Text ladder. */
+  --ocean-text: #eaf2ff;
+  --ocean-text-secondary: #bccbec;
+  --ocean-text-muted: #8fa5ce;
+  --ocean-text-faint: #6a7fa9;
+
+  /* Accents. Bioluminescent blues lead; tenant teal/gold flow through chips. */
+  --ocean-accent: #3d8bff;
+  --ocean-accent-deep: #1f5fe0;
+  --ocean-accent-text: #9cd4ff;
+  --ocean-cyan: #5fd4f0;
+  --ocean-teal: rgb(var(--teal-500));
+  --ocean-teal-text: #6fe2dc;
+  --ocean-gold: rgb(var(--accent-500));
+  --ocean-gold-text: #f6d987;
+  --ocean-violet: #9b8cff;
+
+  /* Status tints (used by the .orbit-canvas legacy remap). */
+  --ocean-danger-surface: rgba(255, 102, 122, 0.14);
+  --ocean-danger-text: #ff8291;
+  --ocean-warn-surface: rgba(242, 194, 48, 0.14);
+  --ocean-warn-text: #f2c230;
+  --ocean-ok-surface: rgba(53, 198, 154, 0.14);
+  --ocean-ok-text: #35c69a;
+
+  /* Geometry. */
+  --ocean-radius-panel: 18px;
+  --ocean-radius-card: 14px;
+  --ocean-radius-control: 10px;
+  --ocean-radius-sm: 8px;
+
+  /* Depth cues. */
+  --ocean-blur: 18px;
+  --ocean-shadow: 0 18px 48px rgba(1, 6, 24, 0.38);
+  --ocean-shadow-soft: 0 8px 28px rgba(1, 6, 24, 0.25);
+  --ocean-ring: rgba(95, 190, 255, 0.65);
+  --ocean-scrollbar: rgba(139, 168, 214, 0.35);
+
+  color-scheme: dark;
+}
+
+/* Smooth cross-dive: ThemeToggle adds .theme-switching for ~600ms while the
+   class flips, so glass surfaces, text and shadows fade instead of snapping.
+   The WebGL background runs its own longer shader crossfade. */
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition:
+    background-color 0.5s ease,
+    background 0.5s ease,
+    color 0.5s ease,
+    border-color 0.5s ease,
+    box-shadow 0.5s ease,
+    fill 0.5s ease,
+    stroke 0.5s ease !important;
 }
 
 @keyframes select-in {
@@ -57,8 +179,9 @@
   }
 
   body {
-    @apply font-sans text-gray-900 antialiased;
-    background: #f6f8fa;
+    @apply font-sans antialiased;
+    background: var(--ocean-body-bg);
+    color: var(--ocean-text);
   }
 
   /* Emails, IDs and code are Latin — keep them LTR inside an RTL page. */
@@ -75,34 +198,24 @@
   }
 
   ::selection {
-    background: rgb(var(--teal-100));
-    color: rgb(var(--ground));
+    background: color-mix(in srgb, var(--accent) 32%, transparent);
+    color: var(--text-primary);
   }
 
   :focus-visible {
-    outline: 2px solid rgb(var(--teal-600));
+    outline: 2px solid var(--ocean-ring);
     outline-offset: 3px;
   }
 
   * {
     scrollbar-width: thin;
-    scrollbar-color: #cbd5e1 transparent;
+    scrollbar-color: var(--ocean-scrollbar) transparent;
   }
 }
 
-@layer components {
-  .chat-surface {
-    background-color: #f9fbfc;
-    background-image: radial-gradient(ellipse at 15% 8%, rgb(var(--teal-500) / 0.045), transparent 48%);
-  }
-
-  .orbit-sidebar {
-    background-image: radial-gradient(ellipse at 100% 0%, rgba(54, 110, 139, 0.18), transparent 60%);
-    scrollbar-color: #365063 transparent;
-  }
-
-  .page-heading {
-    background-image: radial-gradient(ellipse at top left, #ebfcfb, transparent 65%);
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
   }
 }
 
@@ -117,12 +230,10 @@
   }
 }
 
-@layer utilities {
-  .text-balance {
-    text-wrap: balance;
-  }
-}
-
+/* ---------------------------------------------------------------------------
+   Print contract for management-presentation PDF export (16:9, 16in×9in).
+   Do not touch without checking the presentation screen + PDF pipeline.
+--------------------------------------------------------------------------- */
 @media print {
   @page {
     size: 16in 9in;
@@ -204,4 +315,1304 @@
   overflow: hidden;
   transform: scale(var(--slide-scale, 1));
   transform-origin: top left;
+}
+
+/* ---------------------------------------------------------------------------
+   Core ocean classes — the inheritance point for every new component.
+--------------------------------------------------------------------------- */
+
+.orbit-body {
+  min-height: 100dvh;
+  color: var(--ocean-text);
+  background: var(--ocean-body-bg);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+.orbit-app-root {
+  position: relative;
+  z-index: 1;
+  min-height: 100dvh;
+}
+
+/* Floating glass island — the reference frame every panel sits in. */
+.ocean-panel {
+  position: relative;
+  border: 1px solid var(--ocean-border);
+  border-radius: var(--ocean-radius-panel);
+  background: linear-gradient(165deg, var(--ocean-sheen), var(--ocean-surface));
+  backdrop-filter: blur(var(--ocean-blur)) saturate(150%);
+  -webkit-backdrop-filter: blur(var(--ocean-blur)) saturate(150%);
+  box-shadow: var(--ocean-shadow), inset 0 1px 0 var(--ocean-sheen);
+}
+
+/* Generic glass surface (cards, tiles) — softer than a panel. */
+.ocean-surface {
+  position: relative;
+  border: 1px solid var(--ocean-border);
+  border-radius: var(--ocean-radius-card);
+  background: linear-gradient(160deg, var(--ocean-sheen), var(--ocean-surface));
+  backdrop-filter: blur(var(--ocean-blur)) saturate(150%);
+  -webkit-backdrop-filter: blur(var(--ocean-blur)) saturate(150%);
+  box-shadow: var(--ocean-shadow-soft), inset 0 1px 0 var(--ocean-sheen);
+}
+
+/* Buttons ------------------------------------------------------------------
+   One recipe, three characters: bioluminescent gradient, glass, ghost. */
+
+.ocean-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  border: 1px solid transparent;
+  border-radius: var(--ocean-radius-control);
+  font-weight: 570;
+  cursor: pointer;
+  transition:
+    transform 0.18s ease,
+    box-shadow 0.18s ease,
+    background 0.18s ease,
+    border-color 0.18s ease,
+    color 0.18s ease,
+    filter 0.18s ease;
+}
+
+.ocean-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+  transform: none !important;
+  box-shadow: none !important;
+}
+
+.ocean-button--primary {
+  border: none;
+  background: linear-gradient(140deg, var(--ocean-accent) 0%, var(--ocean-accent-deep) 100%);
+  color: #fff;
+  box-shadow: 0 4px 20px var(--ocean-glow), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  text-shadow: 0 1px 2px rgba(3, 12, 40, 0.35);
+}
+
+.ocean-button--primary:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.08);
+  box-shadow: 0 6px 28px var(--ocean-glow-strong), inset 0 1px 0 rgba(255, 255, 255, 0.34);
+}
+
+.ocean-button--primary:active:not(:disabled) {
+  transform: translateY(0) scale(0.98);
+}
+
+html.light .ocean-button--primary {
+  color: #fff;
+}
+
+.ocean-button--glass {
+  border-color: var(--ocean-border);
+  background: var(--ocean-surface);
+  backdrop-filter: blur(12px) saturate(150%);
+  -webkit-backdrop-filter: blur(12px) saturate(150%);
+  color: var(--ocean-text-secondary);
+}
+
+.ocean-button--glass:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: var(--ocean-border-strong);
+  background: var(--ocean-surface-hover);
+  color: var(--ocean-text);
+  box-shadow: 0 6px 20px var(--ocean-shadow-soft);
+}
+
+.ocean-button--ghost {
+  background: transparent;
+  color: var(--ocean-text-muted);
+}
+
+.ocean-button--ghost:hover:not(:disabled) {
+  background: var(--ocean-surface);
+  color: var(--ocean-text);
+}
+
+.ocean-button--icon {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  padding: 0;
+  border-radius: var(--ocean-radius-control);
+}
+
+/* Inputs & chips ----------------------------------------------------------- */
+
+.ocean-input {
+  width: 100%;
+  border: 1px solid var(--ocean-border);
+  border-radius: var(--ocean-radius-control);
+  background: var(--ocean-surface-input);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: var(--ocean-text);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+}
+
+.ocean-input::placeholder {
+  color: var(--ocean-text-faint);
+}
+
+.ocean-input:focus {
+  outline: none;
+  border-color: var(--ocean-border-strong);
+  box-shadow: 0 0 0 3px var(--ocean-glow);
+}
+
+.ocean-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border: 1px solid var(--ocean-border);
+  border-radius: 999px;
+  background: var(--ocean-surface);
+  backdrop-filter: blur(10px) saturate(150%);
+  -webkit-backdrop-filter: blur(10px) saturate(150%);
+  color: var(--ocean-text-secondary);
+  padding: 0.32rem 0.75rem;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease,
+    color 0.16s ease, background 0.16s ease;
+}
+
+.ocean-chip:hover:not(:disabled),
+.ocean-chip[aria-expanded="true"] {
+  transform: translateY(-1px);
+  border-color: var(--ocean-border-strong);
+  color: var(--ocean-text);
+  box-shadow: 0 0 16px var(--ocean-glow);
+}
+
+.ocean-chip:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.ocean-chip--selected {
+  border-color: var(--ocean-border-strong);
+  background: var(--ocean-surface-hover);
+  color: var(--ocean-text);
+  box-shadow: 0 0 16px var(--ocean-glow);
+}
+
+/* Dropdown portal container. */
+.ocean-dropdown {
+  border: 1px solid var(--ocean-border);
+  border-radius: var(--ocean-radius-card);
+  background: var(--ocean-solid);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  box-shadow: var(--ocean-shadow), 0 0 32px var(--ocean-glow);
+  animation: select-in 0.18s ease-out;
+}
+
+.ocean-dropdown__option {
+  display: flex;
+  width: 100%;
+  min-height: 36px;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: var(--ocean-radius-control);
+  color: var(--ocean-text-secondary);
+  padding: 0.45rem 0.65rem;
+  text-align: right;
+  font-size: 0.78rem;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.ocean-dropdown__option:hover,
+.ocean-dropdown__option[aria-selected="true"] {
+  background: var(--ocean-surface-hover);
+  color: var(--ocean-text);
+}
+
+/* List rows (conversations, files…) with spotlight hover. */
+.ocean-item-row {
+  position: relative;
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.6rem;
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  color: var(--ocean-text-secondary);
+  text-align: right;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease,
+    transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.ocean-item-row:hover {
+  border-color: var(--ocean-border-soft);
+  background: var(--ocean-surface-hover);
+  color: var(--ocean-text);
+}
+
+.ocean-item-row--active {
+  border-color: var(--ocean-border);
+  background: linear-gradient(150deg, var(--ocean-surface-hover), var(--ocean-surface));
+  color: var(--ocean-text);
+  box-shadow: inset 0 0 0 1px var(--ocean-glow), 0 4px 18px var(--ocean-shadow-soft);
+}
+
+.ocean-item-row__title {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.8rem;
+  font-weight: 570;
+  color: var(--ocean-text);
+}
+
+.ocean-item-row__subtitle {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.68rem;
+  color: var(--ocean-text-muted);
+}
+
+.ocean-item-row__time {
+  flex: 0 0 auto;
+  font-size: 0.62rem;
+  color: var(--ocean-text-faint);
+}
+
+/* Spotlight — a soft bioluminescent halo that follows the cursor.
+   The Spotlight component updates --mx/--my; CSS does the rest. */
+.ocean-spotlight {
+  position: relative;
+  overflow: hidden;
+}
+
+.ocean-spotlight__glow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+  background: radial-gradient(
+    240px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(95, 190, 255, 0.16),
+    transparent 65%
+  );
+}
+
+html.light .ocean-spotlight__glow {
+  background: radial-gradient(
+    240px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(255, 255, 255, 0.5),
+    transparent 65%
+  );
+}
+
+.ocean-spotlight:hover .ocean-spotlight__glow,
+.ocean-item-row:hover .ocean-spotlight__glow {
+  opacity: 1;
+}
+
+/* Hash-hue avatar tile (conversations, agents, members). */
+.ocean-avatar-tile {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background:
+    linear-gradient(
+      140deg,
+      hsl(var(--hue, 210) 70% 52% / 0.92),
+      hsl(calc(var(--hue, 210) + 45) 75% 38% / 0.95)
+    );
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 650;
+  text-shadow: 0 1px 2px rgba(0, 20, 50, 0.4);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 2px 10px rgba(1, 8, 30, 0.35);
+}
+
+.ocean-avatar-tile--sm {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  border-radius: 9px;
+  font-size: 0.7rem;
+}
+
+/* ---------------------------------------------------------------------------
+   Chat hero — glass orb, headline, quick actions (reference screen).
+--------------------------------------------------------------------------- */
+
+.ocean-hero-title {
+  margin-top: 1.4rem;
+  max-width: 34rem;
+  color: var(--ocean-text);
+  font-size: clamp(1.35rem, 3vw, 2.1rem);
+  font-weight: 640;
+  line-height: 1.55;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.ocean-hero-title__shine {
+  background: linear-gradient(115deg, var(--ocean-text) 15%, var(--ocean-accent-text) 55%, var(--ocean-cyan) 90%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+html.light .ocean-hero-title__shine {
+  background: linear-gradient(115deg, #0b2545 15%, #1f6fe8 55%, #0e7da8 90%);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+.ocean-hero-hint {
+  margin-top: 0.45rem;
+  color: var(--ocean-text-muted);
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+.ocean-section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  color: var(--ocean-text);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+/* Quick-action cards — 2×2 grid under the hero. */
+.ocean-quick-card {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+  overflow: hidden;
+  border: 1px solid var(--ocean-border);
+  border-radius: var(--ocean-radius-card);
+  background: linear-gradient(160deg, var(--ocean-sheen), var(--ocean-surface));
+  backdrop-filter: blur(var(--ocean-blur)) saturate(150%);
+  -webkit-backdrop-filter: blur(var(--ocean-blur)) saturate(150%);
+  box-shadow: var(--ocean-shadow-soft), inset 0 1px 0 var(--ocean-sheen);
+  padding: 0.85rem 0.9rem;
+  text-align: right;
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.ocean-quick-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--ocean-border-strong);
+  box-shadow: var(--ocean-shadow), 0 0 24px var(--ocean-glow);
+}
+
+.ocean-quick-card:active {
+  transform: translateY(-1px) scale(0.99);
+}
+
+.ocean-quick-card__icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  border-radius: 12px;
+  border: 1px solid var(--ocean-border);
+  background: var(--ocean-surface-hover);
+  color: var(--ocean-accent-text);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.ocean-quick-card:hover .ocean-quick-card__icon {
+  transform: scale(1.08);
+  box-shadow: 0 0 18px var(--ocean-glow);
+}
+
+.ocean-quick-card__title {
+  color: var(--ocean-text);
+  font-size: 0.84rem;
+  font-weight: 620;
+}
+
+.ocean-quick-card__description {
+  margin-top: 0.2rem;
+  color: var(--ocean-text-muted);
+  font-size: 0.7rem;
+  line-height: 1.6;
+}
+
+/* ---------------------------------------------------------------------------
+   Composer — the reference input box with toolbar, focus beam and send.
+--------------------------------------------------------------------------- */
+
+.ocean-composer {
+  position: relative;
+  border: 1px solid var(--ocean-border);
+  border-radius: var(--ocean-radius-card);
+  background: var(--ocean-solid);
+  box-shadow: none;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.ocean-composer:focus-within {
+  border-color: var(--accent-border);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+/* Rotating light beam on the composer rim while focused (Magic-UI border-beam). */
+@property --beam-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+.ocean-composer::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  z-index: 1;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: conic-gradient(
+    from var(--beam-angle, 0deg),
+    transparent 0deg 68%,
+    var(--ocean-ray) 84%,
+    transparent 96%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.35s ease;
+}
+
+.ocean-composer:focus-within::after {
+  opacity: 0;
+  animation: none;
+}
+
+@keyframes ocean-beam-spin {
+  to {
+    --beam-angle: 360deg;
+  }
+}
+
+.ocean-composer__input {
+  width: 100%;
+  resize: none;
+  background: transparent;
+  color: var(--ocean-text);
+  outline: none;
+}
+
+.ocean-composer__input::placeholder {
+  color: var(--ocean-text-faint);
+}
+
+.ocean-composer__tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  border: 1px solid var(--ocean-border);
+  border-radius: 999px;
+  background: var(--ocean-surface);
+  color: var(--ocean-text-secondary);
+  padding: 0.34rem 0.7rem;
+  font-size: 0.72rem;
+  white-space: nowrap;
+  transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease,
+    color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.ocean-composer__tool:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: var(--ocean-border-strong);
+  background: var(--ocean-surface-hover);
+  color: var(--ocean-text);
+  box-shadow: 0 0 14px var(--ocean-glow);
+}
+
+.ocean-composer__tool:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.ocean-composer__tool--square {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  justify-content: center;
+  border-radius: 13px;
+  padding: 0;
+}
+
+/* Send — bioluminescent gradient with a deep-sea glow, per the reference. */
+.ocean-send {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  border: none;
+  border-radius: 13px;
+  background: linear-gradient(140deg, var(--ocean-accent) 0%, var(--ocean-accent-deep) 100%);
+  color: #fff;
+  cursor: pointer;
+  box-shadow: 0 0 18px var(--ocean-glow-strong), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
+}
+
+.ocean-send:hover:not(:disabled) {
+  transform: translateY(-2px) scale(1.04);
+  filter: brightness(1.1);
+  box-shadow: 0 0 28px var(--ocean-glow-strong), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+
+.ocean-send:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.ocean-send:disabled {
+  cursor: not-allowed;
+  filter: saturate(0.25) brightness(0.7);
+  box-shadow: none;
+}
+
+/* Disclaimer line under the composer. */
+.ocean-disclaimer {
+  color: var(--ocean-text-faint);
+  font-size: 0.66rem;
+  text-align: center;
+}
+
+.ocean-disclaimer a {
+  color: var(--ocean-accent-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---------------------------------------------------------------------------
+   Motion keyframes shared by ocean components.
+--------------------------------------------------------------------------- */
+
+@keyframes ocean-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ocean-float {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+@keyframes ocean-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes ocean-spark-pop {
+  from {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate(var(--spark-x, 0), var(--spark-y, 0)) scale(0.2);
+  }
+}
+
+.ocean-spark {
+  position: absolute;
+  z-index: 40;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--ocean-ray);
+  box-shadow: 0 0 6px var(--ocean-glow-strong);
+  pointer-events: none;
+  animation: ocean-spark-pop 0.45s ease-out forwards;
+}
+
+/* Theme toggle icon stage. */
+.ocean-theme-toggle {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  border: 1px solid var(--ocean-border);
+  border-radius: var(--ocean-radius-control);
+  background: var(--ocean-surface);
+  color: var(--ocean-text-secondary);
+  cursor: pointer;
+  overflow: hidden;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, color 0.18s ease,
+    background 0.18s ease, transform 0.18s ease;
+}
+
+.ocean-theme-toggle:hover {
+  transform: translateY(-1px);
+  border-color: var(--ocean-border-strong);
+  color: var(--ocean-text);
+  box-shadow: 0 0 16px var(--ocean-glow);
+}
+
+.ocean-theme-toggle__icon {
+  transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.3s ease;
+}
+
+.ocean-theme-toggle:hover .ocean-theme-toggle__icon {
+  transform: rotate(18deg) scale(1.1);
+}
+
+/* ---------------------------------------------------------------------------
+   Legacy Orbit classes — same names, re-based on ocean tokens so every page
+   that already uses them inherits the new design and both themes.
+--------------------------------------------------------------------------- */
+
+.orbit-surface {
+  border: 1px solid var(--ocean-border);
+  border-radius: var(--ocean-radius-card);
+  background: linear-gradient(160deg, var(--ocean-sheen), var(--ocean-surface));
+  box-shadow: var(--ocean-shadow-soft), inset 0 1px 0 var(--ocean-sheen);
+}
+
+.orbit-eyebrow {
+  color: var(--ocean-text-muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
+.orbit-stat-tile {
+  padding: 1rem 1.125rem;
+  border-radius: var(--ocean-radius-card);
+  background: linear-gradient(160deg, var(--ocean-sheen), var(--ocean-surface));
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.orbit-stat-tile:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--ocean-shadow), 0 0 22px var(--ocean-glow);
+}
+
+.orbit-stat-tile__icon { color: var(--ocean-accent-text); }
+.orbit-stat-tile__value { margin-top: 0.55rem; color: var(--ocean-text); font-size: 1.35rem; font-weight: 650; line-height: 1.3; }
+.orbit-stat-tile__detail { margin-top: 0.35rem; color: var(--ocean-text-muted); font-size: 0.75rem; }
+
+.orbit-page-card__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  border-bottom: 1px solid var(--ocean-border-soft);
+  padding: 0.9rem 1rem;
+}
+
+.orbit-page-card__title { color: var(--ocean-text); font-size: 0.9rem; font-weight: 620; }
+.orbit-page-card__description,
+.orbit-page-header__description { margin-top: 0.25rem; color: var(--ocean-text-muted); font-size: 0.78rem; }
+.orbit-page-card__body { padding: 1rem; }
+.orbit-page-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; margin-bottom: 1.25rem; }
+.orbit-page-header__breadcrumb { margin-bottom: 0.4rem; color: var(--ocean-text-faint); font-size: 0.72rem; }
+.orbit-page-header__title { margin-top: 0.2rem; color: var(--ocean-text); font-size: 1.35rem; font-weight: 650; line-height: 1.4; }
+.orbit-page-header__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.orbit-empty-state { display: grid; justify-items: center; padding: 2.5rem 1rem; text-align: center; }
+.orbit-empty-state__icon { margin-bottom: 0.75rem; color: var(--ocean-accent-text); font-size: 1.75rem; }
+.orbit-empty-state__title { color: var(--ocean-text); font-size: 0.95rem; font-weight: 620; }
+.orbit-empty-state__description { max-width: 34rem; margin-top: 0.4rem; color: var(--ocean-text-muted); font-size: 0.8rem; }
+.orbit-skeleton-list { display: grid; gap: 0.8rem; }
+.orbit-skeleton-list__row { display: flex; align-items: flex-start; gap: 0.8rem; padding: 0.85rem; border: 1px solid var(--ocean-border-soft); border-radius: var(--ocean-radius-control); background: var(--ocean-surface); }
+.orbit-skeleton-table { display: grid; gap: 0.5rem; }
+.orbit-skeleton-table__row { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 0.5rem; }
+.orbit-chart-skeleton { min-height: 14rem; padding: 1rem; border: 1px solid var(--ocean-border-soft); border-radius: var(--ocean-radius-card); background: var(--ocean-surface); }
+.orbit-data-table { overflow: hidden; border: 1px solid var(--ocean-border); border-radius: var(--ocean-radius-card); }
+.orbit-select-option { display: grid; gap: 0.15rem; }
+.orbit-select-option__description { color: var(--ocean-text-muted); font-size: 0.72rem; }
+.orbit-input-field { display: flex; flex-direction: column; gap: 0.35rem; }
+.orbit-input-field__label { color: var(--ocean-text-secondary); font-size: 0.78rem; font-weight: 500; }
+.orbit-input-field__hint { color: var(--ocean-text-faint); font-size: 0.7rem; }
+.orbit-input-field__error { color: var(--ocean-danger-text); font-size: 0.7rem; }
+.orbit-spinner { display: inline-flex; align-items: center; }
+.orbit-badge { margin: 0; border-radius: 999px; font-size: 0.7rem; }
+
+.orbit-button { border-radius: var(--ocean-radius-control); font-weight: 570; }
+.orbit-button--primary { box-shadow: 0 0 18px var(--ocean-glow); }
+.orbit-button--danger { box-shadow: none; }
+.orbit-input.ant-input,
+.orbit-input.ant-input-affix-wrapper,
+.orbit-select .ant-select-selector { border-radius: var(--ocean-radius-control) !important; }
+.orbit-input.ant-input-affix-wrapper .ant-input { background: transparent; }
+.orbit-select { min-width: 0; }
+.orbit-modal .ant-modal-content {
+  border: 1px solid var(--ocean-border);
+  border-radius: var(--ocean-radius-card);
+  background: var(--ocean-solid);
+  box-shadow: var(--ocean-shadow);
+  backdrop-filter: blur(24px) saturate(150%);
+}
+.orbit-modal .ant-modal-header { background: transparent; }
+.orbit-modal .ant-modal-title { color: var(--ocean-text); }
+.orbit-modal .ant-modal-body { color: var(--ocean-text-secondary); }
+.orbit-data-table .ant-table { background: transparent; }
+.orbit-data-table .ant-table-thead > tr > th { color: var(--ocean-text-secondary); background: var(--ocean-sheen); }
+.orbit-data-table .ant-table-tbody > tr > td { border-color: var(--ocean-border-soft); }
+
+@media (max-width: 640px) {
+  .orbit-page-header { align-items: stretch; flex-direction: column; }
+  .orbit-page-header__actions { justify-content: flex-start; }
+  .orbit-page-card__header { flex-direction: column; }
+}
+
+/* ---------------------------------------------------------------------------
+   Shell (rail + sidebar + topbar). Phase-4 markup makes these floating glass
+   islands; the tokens already carry both themes.
+--------------------------------------------------------------------------- */
+
+.orbit-main-shell { direction: rtl; background: transparent; }
+
+.orbit-sidebar {
+  flex: 0 0 auto;
+  width: auto;
+  overflow: visible;
+  background: transparent;
+  box-shadow: none;
+  padding: 0.85rem 0.85rem 0.85rem 0.25rem;
+  display: flex;
+  gap: 0.6rem;
+}
+
+.orbit-icon-rail {
+  display: flex;
+  width: 72px;
+  flex: 0 0 72px;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+  border: 1px solid var(--ocean-border);
+  border-radius: var(--ocean-radius-panel);
+  background: linear-gradient(180deg, var(--ocean-sheen), var(--ocean-surface));
+  backdrop-filter: blur(var(--ocean-blur)) saturate(150%);
+  -webkit-backdrop-filter: blur(var(--ocean-blur)) saturate(150%);
+  box-shadow: var(--ocean-shadow-soft), inset 0 1px 0 var(--ocean-sheen);
+  padding: 0.8rem 0.4rem 0.7rem;
+}
+
+.orbit-icon-rail__brand { display: grid; width: 44px; height: 50px; place-items: center; margin-bottom: 0.35rem; }
+.orbit-icon-rail__item {
+  position: relative;
+  display: flex;
+  width: 58px;
+  min-height: 50px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.28rem;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  color: var(--ocean-text-muted);
+  font-size: 0.6rem;
+  line-height: 1.15;
+  transition: color 0.18s ease, background 0.18s ease, border-color 0.18s ease,
+    box-shadow 0.18s ease, transform 0.18s ease;
+}
+
+.orbit-icon-rail__item:hover {
+  transform: translateY(-2px);
+  border-color: var(--ocean-border-soft);
+  background: var(--ocean-surface-hover);
+  color: var(--ocean-text);
+  box-shadow: 0 6px 18px var(--ocean-shadow-soft);
+}
+
+.orbit-icon-rail__item--active {
+  border-color: var(--ocean-border-strong);
+  background: linear-gradient(145deg, rgba(61, 139, 255, 0.34), rgba(31, 95, 224, 0.14));
+  color: #dceaff;
+  box-shadow: 0 0 22px var(--ocean-glow), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+
+.orbit-icon-rail__item--active::after {
+  position: absolute;
+  top: 12px;
+  right: -0.42rem;
+  width: 3px;
+  height: 26px;
+  border-radius: 3px;
+  background: var(--ocean-cyan);
+  box-shadow: 0 0 10px var(--ocean-ray);
+  content: "";
+}
+
+.orbit-icon-rail__profile {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  margin-top: auto;
+  border: 1px solid var(--ocean-border-strong);
+  border-radius: 50%;
+  background: linear-gradient(145deg, rgba(61, 139, 255, 0.38), rgba(95, 212, 240, 0.2));
+  color: var(--ocean-text);
+  font-size: 0.8rem;
+  font-weight: 650;
+  box-shadow: 0 0 14px var(--ocean-glow);
+}
+
+.orbit-sidebar-panel {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--ocean-border);
+  border-radius: var(--ocean-radius-panel);
+  background: linear-gradient(165deg, var(--ocean-sheen), var(--ocean-surface));
+  backdrop-filter: blur(var(--ocean-blur)) saturate(150%);
+  -webkit-backdrop-filter: blur(var(--ocean-blur)) saturate(150%);
+  box-shadow: var(--ocean-shadow), inset 0 1px 0 var(--ocean-sheen);
+  padding: 0.8rem;
+}
+
+.orbit-main-shell .app-shell-content,
+.orbit-canvas { min-width: 0; background: transparent; }
+.orbit-canvas-scroll { background: transparent; scrollbar-color: var(--ocean-scrollbar) transparent; }
+
+.orbit-topbar {
+  position: relative;
+  z-index: 20;
+  display: flex;
+  min-height: 56px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  border: 1px solid var(--ocean-border);
+  border-radius: var(--ocean-radius-panel);
+  background: linear-gradient(165deg, var(--ocean-sheen), var(--ocean-surface));
+  backdrop-filter: blur(var(--ocean-blur)) saturate(150%);
+  -webkit-backdrop-filter: blur(var(--ocean-blur)) saturate(150%);
+  box-shadow: var(--ocean-shadow-soft), inset 0 1px 0 var(--ocean-sheen);
+  padding: 0.45rem 0.9rem;
+}
+
+.orbit-topbar__title { color: var(--ocean-text); font-size: 0.86rem; font-weight: 620; }
+
+.orbit-topbar__menu,
+.orbit-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--ocean-border);
+  border-radius: var(--ocean-radius-control);
+  background: var(--ocean-surface);
+  color: var(--ocean-text-secondary);
+  padding: 0.48rem;
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, color 0.16s ease;
+}
+
+.orbit-topbar__menu:hover,
+.orbit-icon-button:hover {
+  transform: translateY(-1px);
+  border-color: var(--ocean-border-strong);
+  color: var(--ocean-text);
+  box-shadow: 0 0 14px var(--ocean-glow);
+}
+
+.orbit-rail-new-chat,
+.orbit-sidebar-icon-action {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  place-items: center;
+  border: 1px solid var(--ocean-border);
+  border-radius: 12px;
+  background: var(--ocean-surface);
+  color: var(--ocean-accent-text);
+  transition: transform 0.16s ease, background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.orbit-rail-new-chat { margin-bottom: 0.25rem; }
+
+.orbit-rail-new-chat:hover,
+.orbit-sidebar-icon-action:hover {
+  transform: translateY(-1px);
+  border-color: var(--ocean-border-strong);
+  background: var(--ocean-surface-hover);
+  box-shadow: 0 0 16px var(--ocean-glow);
+}
+
+.orbit-conversation-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-bottom: 0.3rem;
+  overflow: hidden;
+  border-radius: 12px;
+  color: var(--ocean-text-secondary);
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+.orbit-conversation-row:hover { background: var(--ocean-surface-hover); color: var(--ocean-text); }
+
+.orbit-conversation-row--active {
+  border: 1px solid var(--ocean-border);
+  background: linear-gradient(150deg, var(--ocean-surface-hover), var(--ocean-surface));
+  color: var(--ocean-text);
+  box-shadow: inset 0 0 0 1px var(--ocean-glow), 0 4px 18px var(--ocean-shadow-soft);
+}
+
+.orbit-conversation-row__open {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.5rem 0.55rem;
+  text-align: right;
+  font-size: 0.72rem;
+}
+
+.orbit-conversation-row__edit {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  place-items: center;
+  margin-inline-end: 0.2rem;
+  border-radius: 8px;
+  color: var(--ocean-text-muted);
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.orbit-conversation-row__edit:hover { background: var(--ocean-surface-hover); color: var(--ocean-text); }
+
+.orbit-user-switcher { border: 0; background: transparent; }
+.orbit-user-switcher .text-amber-950 { color: var(--ocean-gold-text); }
+.orbit-user-switcher .text-amber-900 { color: var(--ocean-gold-text); }
+.orbit-user-switcher .text-slate-800, .orbit-user-switcher .text-slate-700 { color: var(--ocean-text-secondary); }
+.orbit-user-switcher .text-slate-500, .orbit-user-switcher .text-slate-400 { color: var(--ocean-text-muted); }
+.orbit-user-switcher input { border-color: var(--ocean-border); background: var(--ocean-surface-input); color: var(--ocean-text); }
+.orbit-user-switcher input::placeholder { color: var(--ocean-text-faint); }
+.orbit-user-switcher .bg-white { background-color: var(--ocean-solid); }
+.orbit-user-switcher .bg-slate-50, .orbit-user-switcher .bg-slate-100 { background-color: var(--ocean-sheen); }
+.orbit-user-switcher .text-slate-900, .orbit-user-switcher .text-slate-800 { color: var(--ocean-text); }
+
+/* ---------------------------------------------------------------------------
+   Chat page.
+--------------------------------------------------------------------------- */
+
+.chat-surface { color: var(--ocean-text); background-color: transparent; }
+
+/* Assistant replies read as a document, not a bubble: no box, just a quiet rule on the start side. */
+.assistant-answer-card { overflow-wrap: anywhere; }
+.assistant-answer-card--pending { animation: none; }
+.assistant-answer-card a { color: var(--accent-hover); }
+.assistant-answer-card :is(th, td) { border-color: var(--divider) !important; }
+.assistant-answer-card th { background: var(--bg-panel-2) !important; }
+.assistant-answer-card pre, .assistant-answer-card code { color: var(--accent-hover); }
+.assistant-answer-card blockquote { border-inline-start: 2px solid var(--border-strong); padding-inline-start: 0.9rem; color: var(--text-secondary); font-style: normal; }
+.assistant-answer-card blockquote p::before, .assistant-answer-card blockquote p::after { content: none; }
+.assistant-answer-card pre { border: 1px solid var(--border-subtle); border-radius: var(--r-md); background: var(--bg-input); }
+.chat-surface .assistant-answer-card {
+  border: 0;
+  border-inline-start: 2px solid var(--border-soft);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* Calm grid — while a conversation has messages, ChatWindow sets html[data-grid-calm]. The dot-grid fades to a
+   faint texture and stops reacting to the pointer / clicks (see InteractiveDotGrid), so nothing moves behind text. */
+.dot-grid-background { transition: opacity 0.6s ease; }
+html[data-grid-calm="true"] .dot-grid-background { opacity: 0.14; }
+
+/* Agent trace — what the assistant is doing, as a quiet line (live) that folds into a one-line summary (done).
+   Only transform/opacity animate; the active step is the only accent. */
+.agent-trace { margin: 0.1rem 0 0.4rem; color: var(--text-muted); font-size: 0.75rem; line-height: 1.5; }
+.agent-trace--standalone { margin: 0.5rem 0; padding-inline-start: 1rem; border-inline-start: 2px solid var(--border-soft); }
+.agent-trace__head { display: flex; width: 100%; min-height: 24px; align-items: center; gap: 0.5rem; padding: 0; border: 0; background: transparent; color: inherit; text-align: start; cursor: pointer; }
+.agent-trace__head:hover { color: var(--text-secondary); }
+.agent-trace__head:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+.agent-trace__ticker { position: relative; display: block; min-width: 0; height: 24px; flex: 1 1 auto; overflow: hidden; }
+.agent-trace__line { position: absolute; inset-inline: 0; top: 0; display: flex; height: 24px; align-items: center; gap: 0.6rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.agent-trace__line--in { animation: agent-line-in 220ms var(--ease-out) both; }
+.agent-trace__line--out { animation: agent-line-out 220ms var(--ease-out) both; pointer-events: none; }
+.agent-trace__label { color: var(--text-secondary); }
+.agent-trace__line--out::before { content: attr(data-text); color: var(--text-secondary); }
+.agent-trace__elapsed { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.agent-trace__summary { display: inline-flex; min-width: 0; flex: 0 1 auto; align-items: center; gap: 0.35rem; }
+.agent-trace__sep { unicode-bidi: isolate; opacity: 0.6; }
+.agent-trace__chevron { width: 12px; height: 12px; flex: 0 0 12px; opacity: 0.7; transition: transform var(--dur-base) var(--ease-out); }
+.agent-trace__chevron--open { transform: rotate(180deg); }
+.agent-trace--failed .agent-trace__summary { color: var(--danger-text, var(--danger)); }
+.agent-trace__head:has(.agent-trace__ticker) { flex-direction: row; }
+.agent-trace__head:has(.agent-trace__ticker) .agent-trace__chevron { margin-inline-start: auto; }
+.agent-trace__head:not(:has(.agent-trace__ticker)) { width: auto; }
+
+/* Indeterminate hairline: a short light segment travels along a 1px rule. */
+.agent-trace__bar { position: relative; display: block; height: 1px; margin-top: 4px; overflow: hidden; background: var(--divider); direction: ltr; }
+.agent-trace__bar::after { content: ""; position: absolute; inset-block: 0; left: 0; width: 28%; background: linear-gradient(90deg, transparent, var(--accent), transparent); animation: agent-sweep 1.9s var(--ease-in-out) infinite; }
+
+/* Expanding body: height animates through grid rows (no measured heights). */
+.agent-trace__body { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 260ms var(--ease-out), opacity 200ms ease; }
+.agent-trace__body[data-open="true"] { grid-template-rows: 1fr; opacity: 1; }
+.agent-trace__body > div { min-height: 0; overflow: hidden; }
+
+/* Historical timeline: one hairline, one tick per step. */
+.agent-trace__steps { position: relative; margin: 0.5rem 0 0.25rem; padding: 0 0 0 0; padding-inline-start: 18px; list-style: none; }
+.agent-trace__steps::before { content: ""; position: absolute; inset-block: 10px; inset-inline-start: 3px; width: 1px; background: var(--border-soft); transform-origin: top; animation: agent-line-draw 420ms var(--ease-out) both; }
+.agent-trace__step { position: relative; display: flex; flex-direction: column; gap: 1px; padding-block: 4px; animation: agent-step-in 240ms var(--ease-out) both; animation-delay: calc(var(--i, 0) * 45ms); }
+.agent-trace__step::before { content: ""; position: absolute; inset-inline-start: -18px; top: 11px; width: 7px; height: 7px; border: 1px solid var(--text-muted); border-radius: 50%; background: var(--bg-base); }
+.agent-trace__step-label { color: var(--text-muted); }
+.agent-trace__step--running .agent-trace__step-label { color: var(--text-primary); }
+.agent-trace__step--running::before { border-color: var(--accent); background: var(--accent); animation: agent-breathe 1.8s ease-in-out infinite; }
+.agent-trace__step--failed::before { border-color: var(--danger); background: var(--danger); }
+.agent-trace__step-fail { color: var(--danger-text, var(--danger)); }
+.agent-trace__detail { max-width: 100%; overflow: hidden; color: var(--text-muted); font-size: 0.6875rem; opacity: 0.85; text-overflow: ellipsis; white-space: nowrap; }
+
+@keyframes agent-line-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes agent-line-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-8px); } }
+@keyframes agent-sweep { from { transform: translateX(-110%); } to { transform: translateX(380%); } }
+@keyframes agent-line-draw { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes agent-step-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes agent-breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+
+/* Project context chip — sits right above the composer, fully opaque so the
+   moving dot-grid can never show through it. */
+.chat-context { display: flex; align-items: center; gap: 0.5rem; margin: 0 auto 0.5rem; width: 100%; max-width: 820px; }
+.chat-project-picker__trigger {
+  display: inline-flex;
+  max-width: min(320px, 70vw);
+  min-height: 30px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-sm);
+  background: var(--bg-panel-solid);
+  box-shadow: none;
+  color: var(--text-secondary);
+  padding: 0.2rem 0.6rem;
+  font-size: 0.75rem;
+  transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+}
+
+.chat-project-picker__trigger:hover,
+.chat-project-picker__trigger[aria-expanded="true"] {
+  border-color: var(--accent-border);
+  background: var(--bg-panel-solid);
+  color: var(--text-primary);
+  box-shadow: none;
+}
+
+.chat-project-picker__trigger[data-selected="true"] { border-color: var(--accent-border); color: var(--text-primary); }
+.chat-project-picker__trigger:disabled { cursor: not-allowed; opacity: 0.58; }
+.chat-project-picker__chevron { width: 6px; height: 6px; flex: 0 0 6px; border-right: 1.5px solid var(--ocean-text-muted); border-bottom: 1.5px solid var(--ocean-text-muted); transform: rotate(45deg) translateY(-2px); transition: transform 0.16s ease; }
+.chat-project-picker__chevron--open { transform: rotate(225deg) translate(-1px, -1px); }
+
+.chat-project-dropdown {
+  position: fixed;
+  z-index: 1200;
+  max-height: min(16rem, calc(100dvh - 24px));
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-card);
+  background: var(--bg-panel-solid);
+  box-shadow: var(--shadow-pop);
+  padding: 0.3rem;
+}
+
+.chat-project-dropdown__option {
+  display: flex;
+  width: 100%;
+  min-height: 34px;
+  align-items: center;
+  border-radius: var(--r-sm);
+  color: var(--ocean-text-secondary);
+  padding: 0.4rem 0.6rem;
+  text-align: right;
+  font-size: 0.75rem;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.chat-project-dropdown__option:hover,
+.chat-project-dropdown__option[aria-selected="true"] {
+  background: var(--bg-row-hover);
+  color: var(--ocean-text);
+}
+
+.chat-nav-toggle {
+  position: absolute;
+  z-index: 20;
+  top: 0.7rem;
+  right: 0.7rem;
+  display: none;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border: 1px solid var(--ocean-border);
+  border-radius: var(--ocean-radius-control);
+  background: var(--ocean-surface-strong);
+  color: var(--ocean-text-secondary);
+}
+
+.chat-accessibility-anchor,
+.chat-accessibility-action {
+  position: fixed;
+  z-index: 100;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0.01;
+  color: transparent;
+  font-size: 1px;
+  line-height: 1px;
+  white-space: nowrap;
+}
+
+.chat-accessibility-anchor { pointer-events: none; }
+.chat-accessibility-action { pointer-events: auto; }
+
+/* ---------------------------------------------------------------------------
+   Legacy compatibility (.orbit-canvas) — feature pages still use light-mode
+   Tailwind utilities; remap them through the ocean tokens so both themes work.
+--------------------------------------------------------------------------- */
+
+.orbit-canvas :is(.bg-white, .bg-gray-50, .bg-slate-50) { background-color: var(--ocean-surface-strong); }
+.orbit-canvas :is(.bg-gray-100, .bg-slate-100, .bg-slate-200) { background-color: var(--ocean-sheen); }
+.orbit-canvas :is(.border-gray-50, .border-gray-100, .border-slate-50, .border-slate-100, .border-slate-200, .border-slate-300) { border-color: var(--ocean-border-soft); }
+.orbit-canvas :is(.text-gray-900, .text-slate-900, .text-slate-800, .text-slate-700) { color: var(--ocean-text); }
+.orbit-canvas :is(.text-gray-800, .text-slate-600, .text-gray-700) { color: var(--ocean-text-secondary); }
+.orbit-canvas :is(.text-gray-600, .text-slate-500, .text-gray-500) { color: var(--ocean-text-muted); }
+.orbit-canvas :is(.text-slate-400, .text-gray-400) { color: var(--ocean-text-faint); }
+.orbit-canvas :is(.text-slate-300, .text-gray-300) { color: var(--ocean-text-muted); }
+.orbit-canvas :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+  border-color: var(--ocean-border);
+  background-color: var(--ocean-surface-input);
+  color: var(--ocean-text);
+}
+.orbit-canvas :is(input, select, textarea)::placeholder { color: var(--ocean-text-faint); }
+.orbit-canvas option { background: var(--ocean-solid); color: var(--ocean-text); }
+.orbit-canvas table :is(th, td) { border-color: var(--ocean-border-soft); }
+.orbit-canvas table thead :is(th, td) { background-color: var(--ocean-sheen); color: var(--ocean-text-secondary); }
+.orbit-canvas :is(.hover\:bg-slate-50:hover, .hover\:bg-gray-50:hover) { background-color: var(--ocean-surface-hover); }
+.orbit-canvas .bg-red-50 { background-color: var(--ocean-danger-surface); }
+.orbit-canvas .bg-amber-50 { background-color: var(--ocean-warn-surface); }
+.orbit-canvas .bg-emerald-50 { background-color: var(--ocean-ok-surface); }
+.orbit-canvas .bg-teal-50 { background-color: var(--ocean-ok-surface); }
+.orbit-canvas :is(.text-red-600, .text-red-700, .text-red-800) { color: var(--ocean-danger-text); }
+.orbit-canvas :is(.text-amber-600, .text-amber-700, .text-amber-800) { color: var(--ocean-warn-text); }
+.orbit-canvas :is(.text-emerald-600, .text-emerald-700, .text-emerald-800) { color: var(--ocean-ok-text); }
+.orbit-canvas :is(.text-teal-600, .text-teal-700) { color: var(--ocean-teal-text); }
+.orbit-canvas :focus-visible { outline-color: var(--ocean-ring); }
+.orbit-canvas * { scrollbar-color: var(--ocean-scrollbar) transparent; }
+
+/* Keep intentional radius hierarchy instead of one flattened size. */
+.orbit-canvas .rounded-md { border-radius: var(--ocean-radius-sm) !important; }
+.orbit-canvas .rounded-lg { border-radius: var(--ocean-radius-control) !important; }
+.orbit-canvas .rounded-xl { border-radius: 12px !important; }
+.orbit-canvas .rounded-2xl { border-radius: var(--ocean-radius-card) !important; }
+.orbit-canvas .rounded-3xl { border-radius: var(--ocean-radius-panel) !important; }
+.orbit-canvas :is(.border, [class*="border-"]) { border-color: var(--ocean-border-soft); }
+.orbit-canvas :is(button, a) {
+  transition-property: color, background-color, border-color, box-shadow, transform, opacity;
+  transition-duration: 160ms;
+}
+.orbit-canvas :is(input:not([type="checkbox"]):not([type="radio"]), textarea, select) { border-radius: var(--ocean-radius-control); }
+.orbit-canvas table { font-size: 0.82rem; font-variant-numeric: tabular-nums; }
+
+/* Skeletons. */
+.orbit-skeleton-list .ant-skeleton-title,
+.orbit-skeleton-list .ant-skeleton-paragraph li,
+.orbit-chart-skeleton .ant-skeleton-title,
+.orbit-chart-skeleton .ant-skeleton-paragraph li,
+.orbit-skeleton-table .ant-skeleton-input {
+  background: linear-gradient(
+    90deg,
+    var(--bg-panel-2) 0%,
+    var(--border-soft) 50%,
+    var(--bg-panel-2) 100%
+  );
+  background-size: 200% 100%;
+  animation: ocean-shimmer 2.4s linear infinite;
+}
+
+.orbit-skeleton-list .ant-skeleton-avatar { background-color: var(--ocean-glow); }
+
+@media (max-width: 767px) {
+  .orbit-canvas :is(.overflow-x-auto, .overflow-auto) { scrollbar-width: thin; }
+}
+
+/* ---------------------------------------------------------------------------
+   Responsive + reduced motion.
+--------------------------------------------------------------------------- */
+
+@media (max-width: 767px) {
+  .orbit-sidebar { flex-basis: min(92vw, 340px); width: min(92vw, 340px); }
+  .orbit-sidebar--closed { visibility: hidden; }
+  .orbit-topbar { min-height: 52px; padding: 0.4rem 0.7rem; }
+  .chat-nav-toggle { display: grid; }
+  .chat-surface .chat-project-picker { margin-top: 0.8rem; }
+  .chat-surface form { padding-bottom: max(0.65rem, env(safe-area-inset-bottom)); }
+  .chat-surface textarea { font-size: 16px; }
+  .orbit-page-card__body { padding: 0.7rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .assistant-answer-card--pending { animation: none !important; transition: none !important; }
+  .ocean-composer::after,
+  .orbit-skeleton-list .ant-skeleton-title,
+  .orbit-skeleton-list .ant-skeleton-paragraph li,
+  .orbit-chart-skeleton .ant-skeleton-title,
+  .orbit-chart-skeleton .ant-skeleton-paragraph li,
+  .orbit-skeleton-table .ant-skeleton-input { animation: none !important; }
+  .ocean-button,
+  .ocean-chip,
+  .ocean-send,
+  .ocean-item-row,
+  .ocean-quick-card,
+  .orbit-rail-new-chat,
+  .orbit-sidebar-icon-action,
+  .orbit-conversation-row__edit,
+  .orbit-icon-rail__item { transition: none !important; }
 }

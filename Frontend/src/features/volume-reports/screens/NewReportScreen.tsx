@@ -154,31 +154,33 @@ function NewReportInner() {
   useEffect(() => {
     if (step !== 3 || !reportId) return;
     let alive = true;
-    setSitePreviewLoading(true);
-    setMessage(null);
-    volumeReportApi.sitesPreview(reportId)
-      .then(async (preview) => {
-        if (!alive) return;
-        setSitePreview(preview);
-        const uniqueCompanies = [...new Set(preview.companies.map((c) => c.company_id))];
-        const siteLists = await Promise.all(uniqueCompanies.map(async (id) =>
-          [id, await volumeReportApi.settings.sites(id).catch((): Site[] => [])] as const));
-        if (!alive) return;
-        setCompanySites(Object.fromEntries(siteLists));
-        setSiteMap((prev) => {
-          const next = { ...prev };
-          for (const c of preview.companies) {
-            for (const e of c.entries) {
-              const k = `${c.company_id}|${e.name_norm}`;
-              if (!(k in next)) next[k] = e.override ?? e.suggestion?.site_id ?? "new";
+    const cancelStart = runSoon(() => {
+      setSitePreviewLoading(true);
+      setMessage(null);
+      volumeReportApi.sitesPreview(reportId)
+        .then(async (preview) => {
+          if (!alive) return;
+          setSitePreview(preview);
+          const uniqueCompanies = [...new Set(preview.companies.map((c) => c.company_id))];
+          const siteLists = await Promise.all(uniqueCompanies.map(async (id) =>
+            [id, await volumeReportApi.settings.sites(id).catch((): Site[] => [])] as const));
+          if (!alive) return;
+          setCompanySites(Object.fromEntries(siteLists));
+          setSiteMap((prev) => {
+            const next = { ...prev };
+            for (const c of preview.companies) {
+              for (const e of c.entries) {
+                const k = `${c.company_id}|${e.name_norm}`;
+                if (!(k in next)) next[k] = e.override ?? e.suggestion?.site_id ?? "new";
+              }
             }
-          }
-          return next;
-        });
-      })
-      .catch((e) => { if (alive) setMessage(friendlyErrorMessage(e, "پیش‌نمایش پروژه‌ها ناموفق بود.")); })
-      .finally(() => { if (alive) setSitePreviewLoading(false); });
-    return () => { alive = false; };
+            return next;
+          });
+        })
+        .catch((e) => { if (alive) setMessage(friendlyErrorMessage(e, "پیش‌نمایش پروژه‌ها ناموفق بود.")); })
+        .finally(() => { if (alive) setSitePreviewLoading(false); });
+    });
+    return () => { alive = false; cancelStart(); };
   }, [step, reportId]);
 
   async function start() {

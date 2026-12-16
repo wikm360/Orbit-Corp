@@ -32,6 +32,10 @@ secrets:
     environment: REDIS_PASSWORD
   mssql_sa_password:
     environment: RAHKARAN_SA_PASSWORD
+  rahkaran_smb_username:
+    environment: RAHKARAN_SMB_USERNAME
+  rahkaran_smb_password:
+    environment: RAHKARAN_SMB_PASSWORD
 
 services:
   # ---------------------------------------------------------------- data tier
@@ -114,6 +118,8 @@ services:
       # `env_file: .env` would also hand infrastructure-only secrets to the app containers: blank them
       # (the app builds its DB/Redis connections from DATABASE_URL / REDIS_URL, never from these).
       RAHKARAN_SA_PASSWORD: ""
+      RAHKARAN_SMB_USERNAME: ""
+      RAHKARAN_SMB_PASSWORD: ""
       POSTGRES_PASSWORD: ""
       REDIS_PASSWORD: ""
     mem_limit: 512m
@@ -153,7 +159,21 @@ services:
     user: "10001:10001"
     restart: "no"
     networks: !override [data]
-    mem_limit: 512m
+    secrets: [mssql_sa_password]
+    environment:
+      RAHKARAN_SA_PASSWORD: !reset null
+      RAHKARAN_SA_PASSWORD_FILE: /run/secrets/mssql_sa_password
+  rahkaran-smb-sync:
+    <<: *hardened
+    user: "10001:10001"
+    networks: !override [data, egress]
+    secrets: [mssql_sa_password, rahkaran_smb_username, rahkaran_smb_password]
+    environment:
+      <<: *appenv
+      RAHKARAN_SA_PASSWORD_FILE: /run/secrets/mssql_sa_password
+      RAHKARAN_SMB_USERNAME_FILE: /run/secrets/rahkaran_smb_username
+      RAHKARAN_SMB_PASSWORD_FILE: /run/secrets/rahkaran_smb_password
+    mem_limit: 1g
     pids_limit: 128
     depends_on:
       mssql:
