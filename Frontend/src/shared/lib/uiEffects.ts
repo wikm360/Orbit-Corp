@@ -12,7 +12,8 @@ export type Effects = Record<EffectName, boolean>;
 
 export const EFFECT_NAMES: EffectName[] = ["cursor", "grid", "glow"];
 const STORAGE_KEY = "orbit-fx";
-const DEFAULTS: Effects = { cursor: true, grid: true, glow: true };
+/** دیفالت کاربرِ اول‌باز: نقطه‌چین و درخشش روشن، نشانگر سفارشی خاموش (تا وقتی خودش چیزی ست نکرده). */
+const DEFAULTS: Effects = { cursor: false, grid: true, glow: true };
 
 let state: Effects = DEFAULTS;
 let loaded = false;
@@ -21,7 +22,8 @@ const listeners = new Set<() => void>();
 function read(): Effects {
   try {
     const parsed = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "{}") as Partial<Effects>;
-    return { cursor: parsed.cursor !== false, grid: parsed.grid !== false, glow: parsed.glow !== false };
+    // نقطه‌چین/درخشش فقط با «صریحاً خاموش» می‌میرند؛ نشانگر فقط با «صریحاً روشن» زنده می‌شود (دیفالتش خاموش است).
+    return { cursor: parsed.cursor === true, grid: parsed.grid !== false, glow: parsed.glow !== false };
   } catch {
     return DEFAULTS;
   }

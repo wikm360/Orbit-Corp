@@ -1,0 +1,71 @@
+/* صفحهٔ «پرداختی‌های روزانه» — همهٔ استایل‌ها از توکن‌های tokens.css (هر دو تم). کلاس‌های عمومی سطح صفحه hp-* هستند. */
+
+/* دیالوگ‌ها — z بالاتر از کپسول نویگیشن موبایل (۷۰) */
+.dp-dialog { position: fixed; inset: 0; z-index: 80; display: flex; align-items: center; justify-content: center; padding: var(--sp-4); background: rgba(0, 0, 0, 0.45); }
+.dp-dialog__panel { max-height: 90dvh; width: 100%; max-width: 512px; overflow-y: auto; padding: var(--sp-5); border: 1px solid var(--border-subtle); border-radius: var(--r-panel); background: var(--bg-panel-solid); box-shadow: var(--shadow-pop); }
+.dp-dialog__panel--wide { max-width: 768px; }
+.dp-dialog__head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); margin-block-end: var(--sp-4); }
+.dp-dialog__title { margin: 0; color: var(--text-primary); font-size: 0.9rem; font-weight: 650; }
+.dp-dialog__close { padding: 2px 8px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text-muted); font: inherit; font-size: 0.72rem; cursor: pointer; transition: color var(--dur-fast) ease, background-color var(--dur-fast) ease; }
+.dp-dialog__close:hover { color: var(--text-primary); background: var(--bg-row-hover); }
+
+/* فرم‌ها */
+.dp-input { height: 36px; width: 100%; padding-inline: 10px; border: 1px solid var(--border-soft); border-radius: var(--r-md); color: var(--text-primary); background: var(--bg-input); font: inherit; font-size: 0.8rem; outline: 0; transition: border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease; }
+.dp-input:focus { border-color: var(--accent-border); box-shadow: 0 0 0 3px var(--accent-soft); }
+.dp-input:disabled { background: var(--bg-panel-2); }
+.dp-label { display: block; margin-block-end: 4px; color: var(--text-muted); font-size: 0.7rem; }
+
+/* فهرست فایل‌ها (batchها) — ردیف‌های کلیک‌پذیر به‌جای جدول با دکمهٔ «انتخاب» */
+.dp-batch-list { display: grid; gap: 4px; }
+.dp-batch { display: flex; width: 100%; align-items: center; gap: var(--sp-3); padding: 9px 12px; border: 1px solid transparent; border-radius: var(--r-md); color: var(--text-secondary); background: transparent; font: inherit; font-size: 0.8rem; text-align: start; cursor: pointer; transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease, color var(--dur-fast) ease; }
+.dp-batch:hover { background: var(--bg-row-hover); color: var(--text-primary); }
+.dp-batch--selected { border-color: var(--accent-border); background: var(--accent-soft); color: var(--text-primary); }
+.dp-batch__name { display: grid; min-width: 0; flex: 1 1 auto; gap: 1px; }
+.dp-batch__file { overflow: hidden; color: var(--text-primary); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.dp-batch__meta { color: var(--text-muted); font-size: 0.68rem; }
+.dp-batch__nums { display: inline-flex; gap: var(--sp-4); flex: 0 0 auto; color: var(--text-muted); font-size: 0.72rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* نوار عملیات اجرا */
+.dp-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+/* تایم‌لاین مراحل در jobهای پرپیام محدود و اسکرول‌دار می‌شود (الگوی چت دست‌نخورده می‌ماند) */
+.dp-run .agent-trace__body[data-open="true"] > div { max-height: 340px; overflow-y: auto; }
+.dp-toggle { min-height: 30px; padding-inline: 12px; border: 1px solid var(--border-soft); border-radius: var(--r-pill); color: var(--text-muted); background: transparent; font: inherit; font-size: 0.7rem; cursor: pointer; transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease, color var(--dur-fast) ease; }
+.dp-toggle:hover { color: var(--text-secondary); background: var(--bg-row-hover); }
+.dp-toggle[aria-pressed="true"] { border-color: var(--accent-border); color: var(--accent-hover); background: var(--accent-soft); }
+
+/* دکمهٔ لغو داخل سربرگ مراحل اجرا */
+.dp-cancel { min-height: 26px; padding-inline: 10px; border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent); border-radius: var(--r-pill); color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); font: inherit; font-size: 0.7rem; cursor: pointer; transition: background-color var(--dur-fast) ease; }
+.dp-cancel:hover:enabled { background: color-mix(in srgb, var(--danger) 18%, transparent); }
+.dp-cancel:disabled { opacity: 0.5; cursor: default; }
+
+/* خط وضعیت واحد (اجرای قبلی / نتیجهٔ دانلود) — به‌جای بنرهای بزرگ */
+.dp-statusline { padding: 7px 2px 0; font-size: 0.75rem; }
+.dp-statusline--mint { color: var(--status-invoice-text); }
+.dp-statusline--danger { color: var(--danger); }
+.dp-statusline--muted { color: var(--text-muted); }
+
+/* هشدارها (فقط وقتی واقعاً هشدار هست) */
+.dp-warn { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px; border: 1px solid color-mix(in srgb, var(--violet) 30%, transparent); border-radius: var(--r-md); color: var(--violet-text); background: var(--violet-soft); font-size: 0.75rem; }
+
+/* اسکلت ابتدای صفحه */
+.dp-skeleton { min-block-size: 140px; }
+
+/* جدول‌ها */
+.dp-scroll { overflow-x: auto; }
+.dp-table { width: 100%; min-width: 700px; border-collapse: collapse; font-size: 0.75rem; text-align: start; }
+.dp-table th { padding: 7px 9px; border-block-end: 1px solid var(--divider); color: var(--text-muted); font-size: 0.68rem; font-weight: 550; white-space: nowrap; }
+.dp-table td { padding: 7px 9px; border-block-end: 1px solid var(--divider); color: var(--text-secondary); vertical-align: top; }
+.dp-table tbody tr { transition: background-color var(--dur-fast) ease; }
+.dp-table tbody tr:hover { background: var(--bg-row-hover); }
+.dp-table tbody tr:last-child td { border-block-end: 0; }
+.dp-table .dp-num { font-variant-numeric: tabular-nums; }
+.dp-table .dp-code { direction: ltr; font-family: var(--font-latin), monospace; font-size: 0.7rem; color: var(--text-secondary); }
+.dp-cellmain { color: var(--text-primary); font-weight: 600; }
+.dp-cellsub { display: block; color: var(--text-muted); font-size: 0.68rem; }
+.dp-cellsub--warn { color: var(--violet-text); }
+.dp-empty-cell { color: var(--text-muted); opacity: 0.5; }
+.dp-flags { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.dp-flag { padding: 1px 7px; border: 1px solid var(--border-subtle); border-radius: var(--r-pill); color: var(--text-muted); font-size: 0.65rem; }
+.dp-rowbtn { min-height: 24px; padding-inline: 8px; border: 1px solid var(--border-soft); border-radius: var(--r-sm); color: var(--text-secondary); background: transparent; font: inherit; font-size: 0.68rem; white-space: nowrap; cursor: pointer; transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease, color var(--dur-fast) ease; }
+.dp-rowbtn:hover:enabled { border-color: var(--accent-border); color: var(--accent-hover); background: var(--accent-soft); }
+.dp-rowbtn:disabled { opacity: 0.5; cursor: default; }

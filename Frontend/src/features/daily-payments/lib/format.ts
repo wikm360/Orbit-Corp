@@ -30,6 +30,7 @@ export const BATCH_STATUS_LABEL: Record<string, string> = {
   processing: "در حال اجرا",
   ready: "آماده خروجی",
   failed: "ناموفق",
+  cancelled: "لغو شده",
 };
 
 export const MATCH_SOURCE_LABEL: Record<string, string> = {

@@ -1391,6 +1391,12 @@ html[data-grid-calm="true"] .dot-grid-background { opacity: 0.14; }
 /* Indeterminate hairline: a short light segment travels along a 1px rule. */
 .agent-trace__bar { position: relative; display: block; height: 1px; margin-top: 4px; overflow: hidden; background: var(--divider); direction: ltr; }
 .agent-trace__bar::after { content: ""; position: absolute; inset-block: 0; left: 0; width: 28%; background: linear-gradient(90deg, transparent, var(--accent), transparent); animation: agent-sweep 1.9s var(--ease-in-out) infinite; }
+/* Determinate variant (progress prop) + optional trailing header slot, used by non-chat consumers. */
+.agent-trace__bar--determinate::after { content: none; }
+.agent-trace__bar-fill { position: absolute; inset-block: 0; left: 0; background: var(--accent); border-radius: 1px; transition: inline-size 500ms var(--ease-out); }
+.agent-trace__headrow { display: flex; align-items: center; gap: 0.5rem; }
+.agent-trace__headrow .agent-trace__head { flex: 1 1 auto; }
+.agent-trace__extra { display: inline-flex; flex: 0 0 auto; align-items: center; }
 
 /* Expanding body: height animates through grid rows (no measured heights). */
 .agent-trace__body { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 260ms var(--ease-out), opacity 200ms ease; }

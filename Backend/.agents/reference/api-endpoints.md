@@ -128,6 +128,7 @@
 | `GET /budget-dashboard/budgets?fiscal_year=` | دسترسی مالی + `budget_management_access`؛ فهرست نسخه‌ها |
 | `POST /budget-dashboard/budgets/import?fiscal_year=&approval_date=` | multipart xlsx، draft + کنترل جمع‌ها؛ مجوز مدیریت بودجه. سال مالی فایل از هدر «منتهی به …/06/xx» شیت 7/15 استخراج و با `fiscal_year` مقایسه می‌شود (ناهم‌خوان → 400). تاریخ تصویب از جمله‌ی «… به تصویب هیئت مدیره …» شیت جلد/1 خوانده می‌شود؛ `approval_date` فقط fallback فایل‌های بدون این جمله است. |
 | `POST /budget-dashboard/budgets/{id}/approve` | تأیید baseline یا ثبت نسخه‌ی اصلاحی؛ مجوز مدیریت بودجه |
+| `GET/PUT /budget-dashboard/period-inputs?fiscal_year=` | ورودی‌های دستی ماهانه (تعداد نفرات، درآمد/هزینه‌ی عملیاتی ثبت‌نشده)؛ مجوز مدیریت بودجه. جزئیات: flows/budget-dashboard.md |
 | `DELETE /budget-dashboard/budgets/{id}` | حذف نسخه در هر وضعیتی (به‌همراه ردیف‌ها؛ حذف baseline یعنی داشبورد موقتاً بدون بودجه‌ی مبنا)؛ مجوز مدیریت بودجه |
 
 ## Admin (`require_admin`)

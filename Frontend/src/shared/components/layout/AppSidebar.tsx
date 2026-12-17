@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { authApi } from "@/features/auth/api/authApi";
 import { useAuthStore } from "@/features/auth/hooks/useAuthStore";
@@ -26,10 +26,18 @@ interface AppSidebarProps {
   className?: string;
 }
 
+/** پهنای ناحیه‌ای که موس پنل بازِ ریل را نگه می‌دارد (تا حدود پهنای عنوان‌ها) — از این به چپ، «بیرون» حساب می‌شود
+ *  و پنل بسته می‌شود؛ لازم نیست موس از کل پهنای بازشده فاصله بگیرد. */
+const RAIL_KEEP_OPEN_WIDTH = 150;
+/** پهنای ریل جمع‌شده؛ ورود دوبارهٔ موس فقط از همین ناحیه پنل را باز می‌کند (نه از روی پنلِ در حال جمع‌شدن). */
+const RAIL_COLLAPSED_WIDTH = 50;
+
 /**
  * The main sidebar: the icon rail with one entry per section (+ theme toggle and profile). Next to it sits the
- * sub-sidebar (`sidebar/SubSidebar`), rendered only for sections that have something to list. The navigation
- * model — sections, sub-pages, access rules — lives in `sidebar/nav.ts`.
+ * sub-sidebar (`sidebar/SubSidebar`), rendered only for sections that have something to list. On desktop the
+ * rail expands on hover/focus (see the flyout styles in `core/styles/hostpay.css`) to reveal each entry's
+ * label and the brand name beside the logo. The navigation model — sections, sub-pages, access rules — lives
+ * in `sidebar/nav.ts`.
  */
 export function AppSidebar({ user, isOpen, onClose, className }: AppSidebarProps) {
   const pathname = usePathname();
@@ -37,6 +45,8 @@ export function AppSidebar({ user, isOpen, onClose, className }: AppSidebarProps
   const branding = useBranding();
   const setUser = useAuthStore((state) => state.setUser);
   const userId = user?.id;
+  const [hoverOpen, setHoverOpen] = useState(false);
+  const railStackRef = useRef<HTMLDivElement>(null);
   const volumeEnabled = useVolumeEnabled();
   const technicalOfficeEnabled = useTechnicalOfficeEnabled();
   const dailyPaymentsEnabled = useDailyPaymentsEnabled();
@@ -76,6 +86,12 @@ export function AppSidebar({ user, isOpen, onClose, className }: AppSidebarProps
     onClose();
   }
 
+  /** فاصلهٔ موس از لبهٔ راست ریل (سمتی که پنل به آن باز می‌شود؛ RTL). */
+  function distanceFromRailEdge(clientX: number) {
+    const rect = railStackRef.current?.getBoundingClientRect();
+    return rect ? rect.right - clientX : Number.POSITIVE_INFINITY;
+  }
+
   return (
     <aside
       aria-label="نوار کناری اصلی"
@@ -86,14 +102,29 @@ export function AppSidebar({ user, isOpen, onClose, className }: AppSidebarProps
         isOpen ? "translate-x-0 shadow-2xl" : "translate-x-full"
       )}
     >
-      <div className="orbit-icon-rail-stack">
+      <div
+        ref={railStackRef}
+        className={cn("orbit-icon-rail-stack", hoverOpen && "orbit-icon-rail-stack--open")}
+        onMouseEnter={(event) => setHoverOpen(distanceFromRailEdge(event.clientX) <= RAIL_COLLAPSED_WIDTH)}
+        onMouseMove={(event) => {
+          // موس از پهنای عنوان‌ها به چپ‌تر رفت = بیرون؛ پنل بسته می‌شود حتی اگر هنوز روی box پنل باشد.
+          if (hoverOpen && distanceFromRailEdge(event.clientX) > RAIL_KEEP_OPEN_WIDTH) setHoverOpen(false);
+        }}
+        onMouseLeave={() => setHoverOpen(false)}
+      >
         <nav className="orbit-icon-rail" aria-label="بخش‌های اصلی سامانه">
-          <Link href="/chat" aria-label={branding.app_title} onClick={onClose} className="orbit-icon-rail__brand"><BrandLogo className="h-9 w-9" /></Link>
-          <button type="button" onClick={startNewConversation} className="orbit-rail-new-chat" aria-label="آغاز گفتگوی تازه" title="آغاز گفتگوی تازه"><Icon name="plus" className="h-4 w-4" /></button>
+          <Link href="/chat" aria-label={branding.app_title} onClick={onClose} className="orbit-icon-rail__brand">
+            <BrandLogo className="h-9 w-9" />
+            <span className="orbit-icon-rail__brand-name">{branding.short_name}</span>
+          </Link>
+          <button type="button" onClick={startNewConversation} className="orbit-rail-new-chat" aria-label="آغاز گفتگوی تازه">
+            <Icon name="plus" className="h-4 w-4" />
+            <span>گفتگوی تازه</span>
+          </button>
           {primaryRailItems.map((item) => {
             const isActive = activeSection === item.key;
             return (
-              <Link key={item.key} href={item.href} onClick={(event) => railItemClick(event, item.key)} aria-label={item.label} aria-current={isActive ? "page" : undefined} title={item.label} className={cn("orbit-icon-rail__item", isActive && "orbit-icon-rail__item--active")}>
+              <Link key={item.key} href={item.href} onClick={(event) => railItemClick(event, item.key)} aria-label={item.label} aria-current={isActive ? "page" : undefined} className={cn("orbit-icon-rail__item", isActive && "orbit-icon-rail__item--active")}>
                 <Icon name={item.icon} className="h-[19px] w-[19px]" /><span>{item.label}</span>
               </Link>
             );
@@ -103,13 +134,16 @@ export function AppSidebar({ user, isOpen, onClose, className }: AppSidebarProps
           {secondaryRailItems.map((item) => {
             const isActive = activeSection === item.key;
             return (
-              <Link key={item.key} href={item.href} onClick={onClose} aria-label={item.label} aria-current={isActive ? "page" : undefined} title={item.label} className={cn("orbit-icon-rail__item", isActive && "orbit-icon-rail__item--active")}>
+              <Link key={item.key} href={item.href} onClick={onClose} aria-label={item.label} aria-current={isActive ? "page" : undefined} className={cn("orbit-icon-rail__item", isActive && "orbit-icon-rail__item--active")}>
                 <Icon name={item.icon} className="h-[19px] w-[19px]" /><span>{item.label}</span>
               </Link>
             );
           })}
           <ThemeToggle />
-          <Link href="/profile" onClick={onClose} aria-label="پروفایل" title="پروفایل" className={cn("orbit-icon-rail__profile", pathname.startsWith("/profile") && "orbit-icon-rail__profile--active")}><span>{avatarLetter}</span></Link>
+          <Link href="/profile" onClick={onClose} aria-label={userLabel} className={cn("orbit-icon-rail__profile", pathname.startsWith("/profile") && "orbit-icon-rail__profile--active")}>
+            <span className="orbit-icon-rail__avatar">{avatarLetter}</span>
+            <span className="orbit-icon-rail__profile-name">{userLabel}</span>
+          </Link>
         </nav>
       </div>
       {showSubSidebar && (

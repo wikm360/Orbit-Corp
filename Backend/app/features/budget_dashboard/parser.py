@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 
 import openpyxl
-from openpyxl.utils import column_index_from_string
+from openpyxl.utils import column_index_from_string, get_column_letter
 
 from app.core.exceptions import BadRequestError
 from app.core.text_normalization import norm_key
@@ -100,7 +100,7 @@ _OVERHEAD_KEYS = {
 
 @dataclass
 class ParsedBudget:
-    annual_metrics: dict[str, float]
+    annual_metrics: dict[str, object]
     lines: list[dict]
     validation: dict
     approval_date: str | None = None
@@ -139,7 +139,8 @@ def _row_with_label(ws, label: str, *, column: int = 1) -> int:
 
 def _amount(ws, row: int, column: int) -> Decimal:
     cell = ws.cell(row, column)
-    return _decimal(cell.value, sheet=ws.title, cell=cell.coordinate)
+    # Read-only worksheets return EmptyCell (no `.coordinate`) for blank cells, so build the address ourselves.
+    return _decimal(cell.value, sheet=ws.title, cell=f"{get_column_letter(column)}{row}")
 
 
 def _sheet_amount(ws, label: str, amount_column: int = 3, *, label_column: int = 1) -> tuple[Decimal, int]:
@@ -181,6 +182,25 @@ def _admin_nature(title: str) -> tuple[str, str]:
     return "misc", "سایر هزینه‌ها"
 
 
+def _monthly_revenue_plan(ws) -> tuple[list[Decimal], list[Decimal]]:
+    """Planned operating revenue per fiscal month from sheet 9 (rows 6..31, columns مهر..شهریور = C..N).
+
+    Every project row is a CUMULATIVE progress curve (it ends at the project's full revenue). A blank cell after
+    the project started means "no further progress", so it carries the previous value; leading blanks are 0.
+    The monthly plan is the difference of the cumulative totals, and the 12 months add up to the annual revenue.
+    The workbook's own «جمع» row cannot be used directly: it drops finished projects' blank cells and dips.
+    """
+    cumulative = [Decimal("0")] * 12
+    for row in range(6, 32):
+        last = Decimal("0")
+        for index, column in enumerate(range(3, 15)):
+            if ws.cell(row, column).value not in (None, ""):
+                last = _amount(ws, row, column)
+            cumulative[index] += last
+    monthly = [cumulative[0]] + [cumulative[i] - cumulative[i - 1] for i in range(1, 12)]
+    return cumulative, monthly
+
+
 def parse_budget_workbook(data: bytes) -> ParsedBudget:
     try:
         wb = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=True)
@@ -207,9 +227,17 @@ def parse_budget_workbook(data: bytes) -> ParsedBudget:
         non_operating = wb["27"]
 
         operating_revenue, revenue_row = _sheet_amount(pnl, "درآمد های عملیاتی")
+        # data_only=True reads Excel's cached results: a workbook produced/saved without a recalculation
+        # has empty formula cells, which would silently parse as an all-zero (and unusable) budget.
+        if operating_revenue <= 0:
+            raise BadRequestError("درآمد عملیاتی بودجه در شیت 7 صفر یا خالی است؛ فایل را در Excel باز و ذخیره کنید تا فرمول‌ها محاسبه شوند")
         revenue_details_total, revenue_details_row = _sheet_amount(revenue_details, "جمع", label_column=1)
         monthly_revenue_total = _amount(monthly_revenue, 32, 14)
         cogs, cogs_row = _sheet_amount(pnl, "بهای تمام شده درآمدهای عملیاتی")
+        plan_cumulative, plan_monthly = _monthly_revenue_plan(monthly_revenue)
+        if any(value < -_TOLERANCE for value in plan_monthly):
+            raise BadRequestError("برنامهٔ ماهانهٔ درآمد (شیت 9) در یک ماه نزولی است")
+        schedule_check = plan_cumulative[-1] - operating_revenue
         summary_cogs, summary_cogs_row = _sheet_amount(cost_summary, "جمع", label_column=1)
         materials_total = _amount(materials, 32, 14)
         labor_total = _amount(labor, 32, 14)
@@ -223,6 +251,7 @@ def parse_budget_workbook(data: bytes) -> ParsedBudget:
             "pnl_vs_cost_summary": float(cogs - summary_cogs),
             "components_vs_pnl": float(cogs - materials_total - labor_total - overhead_total),
         }
+        revenue_checks["schedule_cumulative_vs_pnl"] = float(schedule_check)
         errors = []
         for name, difference in {**revenue_checks, **cost_checks}.items():
             if abs(Decimal(str(difference))) > _TOLERANCE:
@@ -245,32 +274,42 @@ def parse_budget_workbook(data: bytes) -> ParsedBudget:
             raise BadRequestError("جمع سود عملیاتی با اجزای صورت سود و زیان تطبیق ندارد")
 
         revenue_total = operating_revenue + other_operating_revenue + non_operating_revenue
+        # P&L total of all expense items (cost of revenue + admin + other operating + financial); used to
+        # reconcile the nature lines below and always equals revenue_total − profit before tax.
         expense_total = revenue_total - profit_before_tax
-        expense_operating = cogs + admin_expense + other_operating_expense
-        expense_non_operating = expense_total - expense_operating
-        # The approved statement is authoritative; reject internally inconsistent totals.
+        # The finance team's chain: operating revenue (4110) − operating cost (1117/5112/6112/6113) = gross
+        # profit; − admin (6213) + other operating revenue (4113) = operating profit; − financial (6211)
+        # + non-operating revenue (4114) = profit before tax. Budget counterpart of "operating cost" is the
+        # P&L line «بهای تمام شده درآمدهای عملیاتی» (+ «سایر هزینه های عملیاتی»).
+        operating_cost = cogs + other_operating_expense
+        gross_profit = operating_revenue - operating_cost
+        if abs((gross_profit - admin_expense + other_operating_revenue) - operating_profit) > _TOLERANCE:
+            raise BadRequestError("زنجیرهٔ سود عملیاتی با صورت سود و زیان تطبیق ندارد")
         if abs((operating_profit - financial_expense + non_operating_revenue) - profit_before_tax) > _TOLERANCE:
             raise BadRequestError("سود قبل از مالیات با درآمدها و هزینه‌های مالی بودجه تطبیق ندارد")
 
+        asset_sales = _amount(non_operating, 29, 3)
         metrics = {
-            "revenue_total": float(revenue_total),
-            # Rahkaran classifies the separately disclosed «سایر درآمدهای عملیاتی» as
-            # operating revenue too. Use the same definition for the scaling denominator.
-            "revenue_operating": float(operating_revenue + other_operating_revenue),
-            "revenue_non_operating": float(non_operating_revenue),
-            "revenue_contract": float(operating_revenue),
-            "revenue_asset_sales": float(_amount(non_operating, 29, 3)),
+            "revenue_operating": float(operating_revenue),
             "revenue_other_operating": float(other_operating_revenue),
-            "revenue_other": float(non_operating_revenue - _amount(non_operating, 29, 3)),
-            "expense_total": float(expense_total),
-            "expense_operating": float(expense_operating),
-            "expense_non_operating": float(expense_non_operating),
+            "revenue_non_operating": float(non_operating_revenue),
+            "revenue_total": float(revenue_total),
+            "revenue_contract": float(operating_revenue),
+            "revenue_asset_sales": float(asset_sales),
+            "revenue_other": float(non_operating_revenue - asset_sales),
+            "expense_operating": float(operating_cost),
+            "expense_admin": float(admin_expense),
+            "expense_financial": float(financial_expense),
+            "expense_non_operating": float(financial_expense),
+            "expense_total": float(operating_cost + admin_expense + financial_expense),
             "expense_payroll": 0.0,
             "expense_depreciation": 0.0,
             "expense_subcontract": 0.0,
-            "expense_financial": float(financial_expense),
+            "gross_profit": float(gross_profit),
             "operating_profit": float(operating_profit),
             "profit_before_tax": float(profit_before_tax),
+            # Monthly revenue plan (million rial) for the 12 fiscal months, مهر..شهریور — see _monthly_revenue_plan.
+            "monthly_revenue_plan": [float(value) for value in plan_monthly],
         }
 
         lines: dict[str, dict] = {}

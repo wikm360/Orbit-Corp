@@ -1,24 +1,45 @@
 "use client";
 
-/** صفحه‌ی پرداختی‌های روزانه: آپلود فایل روز → پیش‌نمایش تطبیق‌ها (job پس‌زمینه با لاگ زنده) → اصلاح دستی
- *  → اجرا (job) → دانلود سند راهکاران. قواعد کسب‌وکار (R1–R12) سمت بک‌اند است؛ این صفحه گردش کاربر را ران می‌کند.
+/** صفحه‌ی پرداختی‌های روزانه: آپلود فایل روز → اجرا (job پس‌زمینه با مراحل به سبک چت) → اصلاح دستی
+ *  → دانلود سند راهکاران. قواعد کسب‌وکار (R1–R12) سمت بک‌اند است؛ این صفحه فقط گردش کاربر را ران می‌کند.
  *  وضعیت job در سرور ذخیره می‌شود و این صفحه با poll دنبالش می‌کند — رفرش/رفت‌وبرگشت چیزی را از دست نمی‌دهد. */
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { Button } from "@/shared/components/ui/Button";
+import { cn } from "@/shared/lib/utils";
+import { PageHeader, StatCard } from "@/shared/ui";
+
 import { dailyPaymentsApi, downloadVoucherFile } from "../api/dailyPaymentsApi";
 import { runSoon } from "../lib/defer";
-import { FLAG_LABEL, formatDateTime, formatNumber, formatRial } from "../lib/format";
+import { formatDateTime, formatNumber, formatRial } from "../lib/format";
 import type { Batch, BatchDetail, JobState } from "../types";
-import { RowEditDialog } from "../components/RowEditDialog";
+import "../daily-payments.css";
+import { JobTrace } from "../components/JobTrace";
 import { ProjectCodesDialog } from "../components/ProjectCodesDialog";
-import { JobPanel } from "../components/JobPanel";
-import { MatchChip, StatusChip } from "../components/ui";
+import { RowEditDialog } from "../components/RowEditDialog";
+import { FlagChips, MatchChip, StatusChip } from "../components/ui";
 
 const WARNING_TEXT: Record<string, string> = {
-  duplicate_upload: "این فایل قبلاً آپلود شده است (هشدار تکراری بودن).",
+  duplicate_upload: "این فایل قبلاً آپلود شده است.",
   total_mismatch: "جمع ستون هزینه با ردیف «جمع» فایل اختلاف دارد.",
 };
+
+/** یک خط وضعیت واحد به‌جای بنرهای جدا برای «اجرای قبلی» و «نتیجهٔ دانلود». */
+function statusOf(
+  exportInfo: string | null,
+  lastRun: BatchDetail["last_run"],
+  jobRunning: boolean
+): { text: string; tone: "mint" | "danger" } | null {
+  if (exportInfo) return { text: exportInfo, tone: exportInfo.includes("نمی‌خواند") ? "danger" : "mint" };
+  if (lastRun && !jobRunning) {
+    const text = `اجرای قبلی: ${formatNumber(lastRun.line_count)} قلم · جمع بدهکار ${formatRial(lastRun.debit_total)}${
+      lastRun.totals_match ? " · ✓ برابر جمع فایل ورودی" : " · با جمع فایل ورودی نمی‌خواند"
+    }`;
+    return { text, tone: lastRun.totals_match ? "mint" : "danger" };
+  }
+  return null;
+}
 
 export function DailyPaymentsScreen() {
   const [batches, setBatches] = useState<Batch[]>([]);
@@ -32,6 +53,7 @@ export function DailyPaymentsScreen() {
   const [editRow, setEditRow] = useState<BatchDetail["rows"][number] | null>(null);
   const [codesOpen, setCodesOpen] = useState(false);
   const [filterUnresolved, setFilterUnresolved] = useState(false);
+  const [runEpoch, setRunEpoch] = useState(0); // هر اجرای تازه، مراحل را از نو (باز) mount می‌کند
   const fileInput = useRef<HTMLInputElement>(null);
   const prevJobState = useRef<string | null>(null);
 
@@ -121,6 +143,7 @@ export function DailyPaymentsScreen() {
     try {
       const state = await dailyPaymentsApi[kind](selectedId);
       setJob(state);
+      setRunEpoch((epoch) => epoch + 1);
       prevJobState.current = state.job_state;
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "شروع عملیات ناموفق بود");
@@ -147,7 +170,7 @@ export function DailyPaymentsScreen() {
       const check = await downloadVoucherFile(selectedId);
       setExportInfo(
         check.totalsMatch
-          ? `سند دانلود شد — ${formatNumber(check.lineCount)} قلم، جمع بدهکار ${formatRial(check.debitTotal)} (برابر جمع فایل ورودی ✓)`
+          ? `سند دانلود شد — ${formatNumber(check.lineCount)} قلم · جمع بدهکار ${formatRial(check.debitTotal)} · ✓`
           : "سند دانلود شد ولی جمع بدهکار با فایل ورودی نمی‌خواند!"
       );
     } catch (caught) {
@@ -161,192 +184,250 @@ export function DailyPaymentsScreen() {
   const unresolved = (row: BatchDetail["rows"][number]) => !row.level4_code || row.flags.includes("sheba_missing") || row.flags.includes("project_no_code");
   const visibleRows = filterUnresolved ? rows.filter(unresolved) : rows;
   const unresolvedCount = rows.filter(unresolved).length;
-  const selected = batches.find((batch) => batch.id === selectedId) ?? null;
   const jobRunning = job?.job_state === "running";
-  const lastRun = detail?.last_run ?? null;
+  const status = statusOf(exportInfo, detail?.last_run ?? null, Boolean(jobRunning));
+  const hasBatches = batches.length > 0;
 
   return (
-    <div className="space-y-4">
-      {/* نوار ابزار: آپلود + کدهای پروژه */}
-      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-100 bg-white p-3">
-        <input ref={fileInput} type="file" accept=".xlsx,.xlsm" className="hidden" id="dp-upload" aria-label="فایل اکسل پرداختی‌های روز"
-          onChange={(event) => { const file = event.target.files?.[0]; if (file) void upload(file); }} />
-        <button type="button" onClick={() => fileInput.current?.click()} disabled={busy !== null || jobRunning}
-          className="h-9 rounded-lg bg-teal-600 px-4 text-xs font-medium text-white transition hover:bg-teal-700 disabled:opacity-50">
-          {busy === "upload" ? "در حال آپلود…" : "آپلود فایل روز (xlsx)"}
-        </button>
-        <button type="button" onClick={() => setCodesOpen(true)} className="h-9 rounded-lg border border-slate-200 px-4 text-xs text-slate-600 transition hover:bg-slate-50">
-          کدهای پروژه
-        </button>
-        {selected && (
-          <span className="mr-auto text-[11px] text-slate-500">
-            فایل انتخابی: <b className="text-slate-700">{selected.filename}</b> · <StatusChip status={selected.status} />
-          </span>
-        )}
-      </div>
+    <>
+      <PageHeader
+        eyebrow="مالی"
+        title="پرداختی‌های روزانه"
+        description="آپلود فایل اکسل روز، تطبیق خودکار اشخاص و پروژه‌ها، ساخت یک سند واحد راهکاران"
+        actions={
+          <>
+            <input
+              ref={fileInput}
+              type="file"
+              accept=".xlsx,.xlsm"
+              className="hidden"
+              id="dp-upload"
+              aria-label="فایل اکسل پرداختی‌های روز"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (file) void upload(file);
+              }}
+            />
+            <Button variant="secondary" size="sm" onClick={() => setCodesOpen(true)}>
+              کدهای پروژه
+            </Button>
+            <Button size="sm" onClick={() => fileInput.current?.click()} isLoading={busy === "upload"} disabled={busy !== null || jobRunning}>
+              آپلود فایل روز
+            </Button>
+          </>
+        }
+      />
 
-      {error && <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">{error}</p>}
+      {error && (
+        <p className="hp-inline-alert" role="alert">
+          {error}
+        </p>
+      )}
       {detail?.warnings?.length ? (
-        <ul className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+        <div className="dp-warn" role="status">
           {detail.warnings.map((warning, index) => (
-            <li key={index}>⚠️ {WARNING_TEXT[warning.code] ?? warning.code}</li>
+            <span key={index}>⚠ {WARNING_TEXT[warning.code] ?? warning.code}</span>
           ))}
-        </ul>
+        </div>
       ) : null}
 
-      {job && <JobPanel job={job} onCancel={cancelJob} />}
-
-      {/* فهرست batchها */}
-      <div className="overflow-hidden rounded-xl border border-slate-100 bg-white">
-        <table className="w-full text-right text-xs">
-          <thead className="bg-slate-50 text-[11px] text-slate-500">
-            <tr>
-              <th className="p-2">فایل</th>
-              <th className="p-2">وضعیت</th>
-              <th className="p-2">ردیف‌ها</th>
-              <th className="p-2">اقلام سند</th>
-              <th className="p-2">جمع هزینه</th>
-              <th className="p-2">تاریخ آپلود</th>
-              <th className="p-2"></th>
-            </tr>
-          </thead>
-          <tbody>
+      {loading && !hasBatches ? (
+        <div className="hp-skeleton dp-skeleton" aria-hidden="true" />
+      ) : !hasBatches ? (
+        <section className="hp-empty-state">
+          <p>هنوز فایلی آپلود نشده است.</p>
+          <p>فایل اکسل پرداختی‌های روز را آپلود کنید تا تطبیق و ساخت سند شروع شود.</p>
+        </section>
+      ) : (
+        <section className="hp-panel" aria-label="فایل‌های آپلودشده">
+          <div className="dp-batch-list">
             {batches.map((batch) => (
-              <tr key={batch.id} className={`border-t border-slate-100 transition ${batch.id === selectedId ? "bg-teal-50/60" : "hover:bg-slate-50"}`}>
-                <td className="p-2 font-medium text-slate-700">{batch.filename}</td>
-                <td className="p-2"><StatusChip status={batch.status} /></td>
-                <td className="p-2 text-slate-600">{formatNumber(batch.row_count)}</td>
-                <td className="p-2 text-slate-600">{formatNumber(batch.line_count)}</td>
-                <td className="p-2 text-slate-600">{formatRial(batch.input_total)}</td>
-                <td className="p-2 text-slate-500">{formatDateTime(batch.created_at)}</td>
-                <td className="p-2">
-                  <button type="button" onClick={() => { prevJobState.current = null; setSelectedId(batch.id); }} className="rounded-lg border border-slate-200 px-2 py-1 text-[11px] text-slate-600 transition hover:bg-slate-50">
-                    انتخاب
-                  </button>
-                </td>
-              </tr>
+              <button
+                key={batch.id}
+                type="button"
+                onClick={() => {
+                  prevJobState.current = null;
+                  setSelectedId(batch.id);
+                }}
+                aria-pressed={batch.id === selectedId}
+                className={cn("dp-batch", batch.id === selectedId && "dp-batch--selected")}
+              >
+                <span className="dp-batch__name">
+                  <span className="dp-batch__file">{batch.filename}</span>
+                  <span className="dp-batch__meta">{formatDateTime(batch.created_at)}</span>
+                </span>
+                <StatusChip status={batch.status} />
+                <span className="dp-batch__nums">
+                  <span>{formatNumber(batch.row_count)} ردیف</span>
+                  <span>{formatRial(batch.input_total)}</span>
+                </span>
+              </button>
             ))}
-            {!loading && !batches.length && (
-              <tr><td className="p-4 text-center text-slate-400" colSpan={7}>هنوز فایلی آپلود نشده — فایل اکسل روز را آپلود کنید.</td></tr>
-            )}
-            {loading && (
-              <tr><td className="p-4 text-center text-slate-400" colSpan={7}>در حال بارگذاری…</td></tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+          </div>
+        </section>
+      )}
 
       {detail && (
         <>
-          {/* عملیات روی batch انتخابی */}
-          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-100 bg-white p-3">
-            <button type="button" onClick={() => startJob("run")} disabled={busy !== null || jobRunning}
-              className="h-10 rounded-lg bg-teal-600 px-6 text-sm font-medium text-white transition hover:bg-teal-700 disabled:opacity-50"
-              title="تطبیق اشخاص و پروژه‌ها + مانده و شبا از راهکاران + تعیین کد معین + ساخت اقلام سند — همه در یک اجرا">
-              {busy === "run" ? "در حال شروع…" : jobRunning && job?.job_type === "run" ? "در حال اجرا…" : "اجرای کامل و ساخت سند"}
-            </button>
-            <button type="button" onClick={exportVoucher} disabled={busy !== null || !detail.line_count}
-              className="h-10 rounded-lg border border-teal-300 bg-teal-50 px-5 text-sm font-medium text-teal-800 transition hover:bg-teal-100 disabled:opacity-50">
-              {busy === "export" ? "در حال دانلود…" : "دانلود فایل سند"}
-            </button>
-            <label className="mr-auto flex items-center gap-1.5 text-[11px] text-slate-500">
-              <input type="checkbox" checked={filterUnresolved} onChange={(event) => setFilterUnresolved(event.target.checked)} className="accent-teal-600" />
-              فقط ردیف‌های نیازمند توجه ({formatNumber(unresolvedCount)})
-            </label>
+          <div className="hp-stat-grid" aria-label="خلاصهٔ فایل انتخاب‌شده">
+            <StatCard label="ردیف‌ها" value={formatNumber(detail.row_count)} />
+            <StatCard label="اقلام سند" value={formatNumber(detail.line_count)} tone="violet" />
+            <StatCard label="جمع هزینهٔ فایل" value={formatRial(detail.input_total)} />
           </div>
 
-          {lastRun && !jobRunning && (
-            <p className={`rounded-xl border p-3 text-xs ${lastRun.totals_match ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-red-200 bg-red-50 text-red-700"}`}>
-              آخرین اجرا: {formatNumber(lastRun.line_count)} قلم · جمع بدهکار {formatRial(lastRun.debit_total)}
-              {lastRun.totals_match ? " · برابر جمع فایل ورودی ✓" : " · ⚠️ با جمع فایل ورودی نمی‌خواند"}
-            </p>
-          )}
-          {exportInfo && <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">{exportInfo}</p>}
+          <section className="hp-panel dp-run">
+            <div className="dp-actions">
+              <Button
+                onClick={() => startJob("run")}
+                isLoading={busy === "run"}
+                disabled={busy !== null || jobRunning}
+                title="تطبیق اشخاص و پروژه‌ها + مانده و شبا از راهکاران + تعیین کد معین + ساخت اقلام سند — همه در یک اجرا"
+              >
+                {jobRunning && job?.job_type === "run" ? "در حال اجرا…" : "اجرای کامل و ساخت سند"}
+              </Button>
+              <Button variant="secondary" onClick={exportVoucher} isLoading={busy === "export"} disabled={busy !== null || !detail.line_count}>
+                دانلود فایل سند
+              </Button>
+              <button
+                type="button"
+                className="dp-toggle"
+                aria-pressed={filterUnresolved}
+                onClick={() => setFilterUnresolved((current) => !current)}
+                style={{ marginInlineStart: "auto" }}
+              >
+                فقط نیازمند توجه ({formatNumber(unresolvedCount)})
+              </button>
+            </div>
 
-          {/* ردیف‌های پارس‌شده + وضعیت تطبیق */}
-          <div className="overflow-x-auto rounded-xl border border-slate-100 bg-white">
-            <table className="w-full min-w-[820px] text-right text-xs">
-              <thead className="bg-slate-50 text-[11px] text-slate-500">
-                <tr>
-                  <th className="p-2">#</th>
-                  <th className="p-2">شخص / شرح پرداختی</th>
-                  <th className="p-2">پروژه</th>
-                  <th className="p-2">تاریخ</th>
-                  <th className="p-2">مبلغ</th>
-                  <th className="p-2">تطبیق</th>
-                  <th className="p-2">کد سطح ۴</th>
-                  <th className="p-2">پرچم‌ها</th>
-                  <th className="p-2"></th>
-                </tr>
-              </thead>
-              <tbody>
-                {visibleRows.map((row) => (
-                  <tr key={row.id} className="border-t border-slate-100 hover:bg-slate-50">
-                    <td className="p-2 text-slate-400">{formatNumber(row.row_no)}</td>
-                    <td className="p-2">
-                      <span className="font-medium text-slate-700">{row.raw_name}</span>
-                      {row.matched_name && row.matched_name !== row.raw_name && (
-                        <span className="block text-[10px] text-slate-400">→ {row.matched_name}</span>
-                      )}
-                    </td>
-                    <td className="p-2 text-slate-600">
-                      {row.project_name}
-                      {row.project_code ? <span className="block font-mono text-[10px] text-teal-700" dir="ltr">{row.project_code}</span> : <span className="block text-[10px] text-amber-600">بدون کد سطح ۵</span>}
-                    </td>
-                    <td className="p-2 text-slate-500" dir="ltr">{row.voucher_date}</td>
-                    <td className="p-2 text-slate-600">{formatRial(row.amount)}</td>
-                    <td className="p-2"><MatchChip source={row.match_source} confirmed={row.confirmed} /></td>
-                    <td className="p-2 font-mono text-slate-600" dir="ltr">{row.level4_code ?? "—"}</td>
-                    <td className="p-2">
-                      <FlagChipsInline flags={row.flags} />
-                    </td>
-                    <td className="p-2">
-                      <button type="button" onClick={() => setEditRow(row)} disabled={jobRunning} className="rounded-lg border border-slate-200 px-2 py-1 text-[11px] text-slate-600 transition hover:bg-slate-50 disabled:opacity-50">
-                        ویرایش
-                      </button>
-                    </td>
+            <JobTrace key={runEpoch} job={job} onCancel={cancelJob} disabled={busy !== null} />
+
+            {status && <p className={cn("dp-statusline", `dp-statusline--${status.tone}`)}>{status.text}</p>}
+          </section>
+
+          <section className="hp-panel">
+            <div className="hp-panel__heading">
+              <h2 className="hp-panel__title">ردیف‌های فایل</h2>
+              {filterUnresolved && (
+                <p className="hp-panel__description" style={{ margin: 0 }}>
+                  فقط ردیف‌های نیازمند توجه
+                </p>
+              )}
+            </div>
+            <div className="dp-scroll">
+              <table className="dp-table">
+                <thead>
+                  <tr>
+                    <th>شخص / شرح پرداختی</th>
+                    <th>پروژه</th>
+                    <th>تاریخ</th>
+                    <th>مبلغ</th>
+                    <th>تطبیق</th>
+                    <th>سطح ۴</th>
+                    <th>نکات</th>
+                    <th />
                   </tr>
-                ))}
-                {!visibleRows.length && (
-                  <tr><td className="p-4 text-center text-slate-400" colSpan={9}>ردیفی برای نمایش نیست — اول «پیش‌نمایش و تطبیق» را بزنید.</td></tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-
-          {/* اقلام سند ساخته‌شده */}
-          {detail.lines.length > 0 && (
-            <details className="rounded-xl border border-slate-100 bg-white" open>
-              <summary className="cursor-pointer p-3 text-xs font-bold text-slate-700">اقلام سند ({formatNumber(detail.line_count)} قلم — یک سند واحد)</summary>
-              <div className="overflow-x-auto border-t border-slate-100">
-                <table className="w-full min-w-[820px] text-right text-xs">
-                  <thead className="bg-slate-50 text-[11px] text-slate-500">
+                </thead>
+                <tbody>
+                  {visibleRows.map((row) => (
+                    <tr key={row.id}>
+                      <td>
+                        <span className="dp-cellmain">{row.raw_name}</span>
+                        {row.matched_name && row.matched_name !== row.raw_name && <span className="dp-cellsub">→ {row.matched_name}</span>}
+                      </td>
+                      <td>
+                        {row.project_name ? (
+                          <>
+                            <span>{row.project_name}</span>
+                            {row.project_code && (
+                              <span className="dp-cellsub dp-code" dir="ltr">
+                                {row.project_code}
+                              </span>
+                            )}
+                          </>
+                        ) : (
+                          <span className="dp-empty-cell">—</span>
+                        )}
+                        {!row.project_code && row.project_name ? <span className="dp-cellsub dp-cellsub--warn">بدون کد سطح ۵</span> : null}
+                      </td>
+                      <td dir="ltr">{row.voucher_date}</td>
+                      <td className="dp-num">{formatRial(row.amount)}</td>
+                      <td>
+                        <MatchChip source={row.match_source} confirmed={row.confirmed} />
+                      </td>
+                      <td className="dp-code" dir="ltr">
+                        {row.level4_code ?? "—"}
+                      </td>
+                      <td>
+                        <FlagChips flags={row.flags} />
+                      </td>
+                      <td>
+                        <button type="button" onClick={() => setEditRow(row)} disabled={jobRunning} className="dp-rowbtn">
+                          ویرایش
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                  {!visibleRows.length && (
                     <tr>
-                      <th className="p-2">ردیف قلم</th>
-                      <th className="p-2">کد معین</th>
-                      <th className="p-2">سطح ۴</th>
-                      <th className="p-2">سطح ۵</th>
-                      <th className="p-2">بدهکار</th>
-                      <th className="p-2">شرح قلم</th>
-                      <th className="p-2">پرچم‌ها</th>
+                      <td colSpan={8} className="dp-empty-cell" style={{ textAlign: "center", padding: "var(--sp-4)" }}>
+                        ردیفی برای نمایش نیست — اول «اجرای کامل و ساخت سند» را بزنید.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          {detail.lines.length > 0 && (
+            <section className="hp-panel">
+              <div className="hp-panel__heading">
+                <h2 className="hp-panel__title">اقلام سند</h2>
+                <p className="hp-panel__description" style={{ margin: 0 }}>
+                  {formatNumber(detail.line_count)} قلم — یک سند واحد
+                </p>
+              </div>
+              <div className="dp-scroll">
+                <table className="dp-table">
+                  <thead>
+                    <tr>
+                      <th>کد معین</th>
+                      <th>سطح ۴</th>
+                      <th>سطح ۵</th>
+                      <th>بدهکار</th>
+                      <th>شرح قلم</th>
+                      <th>نکات</th>
                     </tr>
                   </thead>
                   <tbody>
                     {detail.lines.map((line) => (
-                      <tr key={line.id} className="border-t border-slate-100">
-                        <td className="p-2 text-slate-400">{formatNumber(line.line_no)}</td>
-                        <td className="p-2 font-mono text-slate-600" dir="ltr">{line.moein_code}</td>
-                        <td className="p-2 font-mono text-slate-600" dir="ltr">{line.level4_code ?? "—"}</td>
-                        <td className="p-2 font-mono text-slate-600" dir="ltr">{line.level5_code ?? "—"}</td>
-                        <td className="p-2 text-slate-600">{formatRial(line.debit)}</td>
-                        <td className="max-w-72 truncate p-2 text-slate-500" title={line.description}>{line.description}</td>
-                        <td className="p-2"><FlagChipsInline flags={line.flags} /></td>
+                      <tr key={line.id}>
+                        <td className="dp-code" dir="ltr">
+                          {line.moein_code}
+                        </td>
+                        <td className="dp-code" dir="ltr">
+                          {line.level4_code ?? "—"}
+                        </td>
+                        <td className="dp-code" dir="ltr">
+                          {line.level5_code ?? "—"}
+                        </td>
+                        <td className="dp-num">{formatRial(line.debit)}</td>
+                        <td
+                          className="dp-cellsub"
+                          style={{ maxWidth: 280, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+                          title={line.description}
+                        >
+                          {line.description}
+                        </td>
+                        <td>
+                          <FlagChips flags={line.flags} />
+                        </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
-            </details>
+            </section>
           )}
         </>
       )}
@@ -355,19 +436,6 @@ export function DailyPaymentsScreen() {
         <RowEditDialog key={editRow.id} batchId={detail.id} row={editRow} onClose={() => setEditRow(null)} onSaved={() => detail && loadDetail(detail.id)} />
       )}
       {codesOpen && <ProjectCodesDialog onClose={() => setCodesOpen(false)} />}
-    </div>
-  );
-}
-
-function FlagChipsInline({ flags }: { flags: string[] }) {
-  if (!flags.length) return <span className="text-slate-300">—</span>;
-  return (
-    <span className="flex flex-wrap gap-1">
-      {flags.map((flag) => (
-        <span key={flag} className="inline-block rounded-full border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] text-slate-600">
-          {FLAG_LABEL[flag] ?? flag}
-        </span>
-      ))}
-    </span>
+    </>
   );
 }

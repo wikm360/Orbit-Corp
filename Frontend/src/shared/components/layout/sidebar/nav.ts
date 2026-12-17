@@ -113,7 +113,7 @@ export function getRailItems(ctx: SidebarContext): RailItem[] {
     { key: "chat", href: "/chat", label: "چت", icon: "chat" },
     ...(technicalOfficeVisible(ctx) ? [{ key: "technical" as const, href: "/technical-office/contracts", label: "دفتر فنی", icon: "folder" as const }] : []),
     ...((user?.daily_payments_access || user?.accounting_access)
-      ? [{ key: "finance" as const, href: user?.daily_payments_access && ctx.dailyPaymentsEnabled === true ? "/daily-payments" : "/budget-dashboard", label: "مالی", icon: "chart" as const }]
+      ? [{ key: "finance" as const, href: user?.daily_payments_access && ctx.dailyPaymentsEnabled === true ? "/daily-payments" : "/budget-dashboard", label: "مالی", icon: "wallet" as const }]
       : []),
     ...(ctx.volumeEnabled === true ? [{ key: "reports" as const, href: "/volume-reports", label: "گزارشات", icon: "chart" as const }] : []),
     { key: "documents", href: "/documents", label: "اسناد", icon: "document" },

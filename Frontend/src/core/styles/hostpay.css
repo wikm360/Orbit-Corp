@@ -289,6 +289,169 @@ html.hp-custom-cursor-enabled * { cursor: none !important; }
   background: var(--bg-input);
 }
 .orbit-icon-rail__profile--active { border-color: var(--text-primary); color: var(--text-on-white); background: var(--text-primary); box-shadow: var(--shadow-pop); }
+
+/* Desktop hover-expand: the rail keeps its slim pill until hovered (or keyboard-focused), then it grows
+   leftward over the panel beside it as one solid surface and reveals every row's label. Icon slots are
+   measured so each icon stays exactly where the centered 42px pill had it — only the panel's width
+   animates, so nothing under the cursor ever shifts. */
+@media (min-width: 768px) {
+  .orbit-icon-rail-stack {
+    position: relative;
+    z-index: 5; /* paints above the sub-sidebar panel while the flyout is open */
+    width: 50px;
+    flex: 0 0 50px;
+  }
+  /* The single full-height surface both rails hand their background over to when expanded. */
+  .orbit-icon-rail-stack::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    width: 50px;
+    border-radius: var(--r-pill);
+    background: var(--bg-panel-solid);
+    box-shadow: var(--shadow-pop);
+    opacity: 0;
+    transition: width var(--dur-base) var(--ease-out), border-radius var(--dur-base) var(--ease-out), opacity 120ms ease;
+  }
+  .orbit-icon-rail-stack--open::before,
+  .orbit-icon-rail-stack:has(:focus-visible)::before {
+    width: 236px;
+    border-radius: var(--r-panel);
+    opacity: 1;
+  }
+
+  /* Both rails anchor to the screen's right edge and grow leftward. */
+  .orbit-icon-rail {
+    position: absolute;
+    inset-inline-start: 0;
+    width: 50px;
+    transition: width var(--dur-base) var(--ease-out), background-color var(--dur-base) ease, border-radius var(--dur-base) var(--ease-out);
+  }
+  .orbit-icon-rail:not(.orbit-icon-rail--secondary) { inset-block-start: 0; }
+  .orbit-icon-rail--secondary { inset-block-end: 0; margin-block-start: 0; }
+  .orbit-icon-rail-stack--open .orbit-icon-rail,
+  .orbit-icon-rail-stack:has(:focus-visible) .orbit-icon-rail {
+    width: 236px;
+    border-radius: var(--r-panel);
+    background: transparent;
+  }
+
+  /* Rows become full-width with the icon parked at its exact collapsed spot ((42 − 19) / 2). */
+  .orbit-icon-rail-stack :is(.orbit-icon-rail__item, .orbit-icon-rail__item--active) {
+    width: 100%;
+    flex-direction: row; /* the legacy base theme stacks icon over label */
+    justify-content: flex-start;
+    gap: 0;
+    padding-inline: 11.5px;
+    overflow: hidden;
+    transition: width var(--dur-base) var(--ease-out), gap var(--dur-base) var(--ease-out), color var(--dur-fast) ease, background-color var(--dur-fast) ease;
+  }
+  .orbit-icon-rail-stack .orbit-icon-rail__item--active { border-radius: var(--r-pill); }
+  .orbit-icon-rail-stack--open :is(.orbit-icon-rail__item, .orbit-icon-rail__item--active),
+  .orbit-icon-rail-stack:has(:focus-visible) :is(.orbit-icon-rail__item, .orbit-icon-rail__item--active) { gap: 12px; }
+
+  /* New-chat action: same reveal, its own 16px icon keeps its centered slot ((36 − 16) / 2). */
+  .orbit-icon-rail-stack .orbit-rail-new-chat {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 0;
+    padding-inline: 10px;
+    overflow: hidden;
+    transition: width var(--dur-base) var(--ease-out), gap var(--dur-base) var(--ease-out), color var(--dur-fast) ease, background-color var(--dur-fast) ease, border-color var(--dur-fast) ease;
+  }
+  .orbit-icon-rail-stack--open .orbit-rail-new-chat,
+  .orbit-icon-rail-stack:has(:focus-visible) .orbit-rail-new-chat { gap: 12px; }
+
+  /* Brand row: the logo never moves; the organisation name slides in beside it. */
+  .orbit-icon-rail-stack .orbit-icon-rail__brand {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 0;
+    padding-inline: 3px; /* (42 − 36) / 2 */
+    overflow: hidden;
+    transition: width var(--dur-base) var(--ease-out), gap var(--dur-base) var(--ease-out);
+  }
+  .orbit-icon-rail-stack--open .orbit-icon-rail__brand,
+  .orbit-icon-rail-stack:has(:focus-visible) .orbit-icon-rail__brand { gap: 11px; }
+
+  /* Profile row: the bordered circle moves onto the avatar; the row itself goes transparent. No overflow
+     clipping here — the base 50% radius would turn the wide row into an ellipse and shave the avatar. */
+  .orbit-icon-rail-stack .orbit-icon-rail__profile {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 0;
+    padding-inline: 3px;
+    border: 0;
+    border-radius: var(--r-pill);
+    color: var(--text-secondary);
+    background: transparent;
+    box-shadow: none;
+    transition: width var(--dur-base) var(--ease-out), gap var(--dur-base) var(--ease-out);
+  }
+  .orbit-icon-rail-stack--open .orbit-icon-rail__profile,
+  .orbit-icon-rail-stack:has(:focus-visible) .orbit-icon-rail__profile { gap: 11px; }
+  .orbit-icon-rail-stack .orbit-icon-rail__avatar {
+    display: grid;
+    width: 36px;
+    height: 36px;
+    flex: 0 0 36px;
+    place-items: center;
+    border: 1px solid var(--accent-border);
+    border-radius: 50%;
+    color: var(--accent);
+    background: var(--bg-input);
+    font-size: 13px;
+    font-weight: 650;
+    transition: color var(--dur-fast) ease, background-color var(--dur-fast) ease, border-color var(--dur-fast) ease;
+  }
+  .orbit-icon-rail-stack .orbit-icon-rail__profile:hover .orbit-icon-rail__avatar { border-color: var(--accent); background: var(--accent-soft); }
+  .orbit-icon-rail-stack .orbit-icon-rail__profile--active .orbit-icon-rail__avatar {
+    border-color: var(--text-primary);
+    color: var(--text-on-white);
+    background: var(--text-primary);
+    box-shadow: var(--shadow-pop);
+  }
+
+  /* Labels: hidden while collapsed, then a staggered fade + slide once the panel is opening. Generous
+     line-height so Persian descenders (ی گ و) survive the span's own ellipsis clipping. */
+  .orbit-icon-rail-stack .orbit-icon-rail__item > span,
+  .orbit-icon-rail-stack .orbit-rail-new-chat > span,
+  .orbit-icon-rail-stack .orbit-icon-rail__brand-name,
+  .orbit-icon-rail-stack .orbit-icon-rail__profile-name {
+    display: block;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    opacity: 0;
+    transform: translateX(-6px);
+    font-size: 12.5px;
+    font-weight: 550;
+    line-height: 1.8;
+    text-align: start;
+    transition: opacity 110ms ease, transform var(--dur-base) var(--ease-out);
+  }
+  .orbit-icon-rail-stack .orbit-icon-rail__brand-name { color: var(--text-primary); font-size: 13px; font-weight: 650; }
+  .orbit-icon-rail-stack .orbit-icon-rail__profile-name { color: var(--text-secondary); }
+  .orbit-icon-rail-stack--open .orbit-icon-rail__item > span,
+  .orbit-icon-rail-stack--open .orbit-rail-new-chat > span,
+  .orbit-icon-rail-stack--open .orbit-icon-rail__brand-name,
+  .orbit-icon-rail-stack--open .orbit-icon-rail__profile-name,
+  .orbit-icon-rail-stack:has(:focus-visible) .orbit-icon-rail__item > span,
+  .orbit-icon-rail-stack:has(:focus-visible) .orbit-rail-new-chat > span,
+  .orbit-icon-rail-stack:has(:focus-visible) .orbit-icon-rail__brand-name,
+  .orbit-icon-rail-stack:has(:focus-visible) .orbit-icon-rail__profile-name {
+    opacity: 1;
+    transform: translateX(0);
+    transition: opacity 160ms ease 60ms, transform var(--dur-base) var(--ease-out);
+  }
+}
 .hp-chat-new-button { display: flex; min-width: 0; height: 40px; flex: 1 1 auto; align-items: center; justify-content: center; gap: var(--sp-2); padding-inline: var(--sp-3); border: 1px solid var(--accent-border); border-radius: var(--r-md); color: var(--text-primary); background: var(--accent-soft); font-size: .75rem; font-weight: 550; transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease, transform var(--dur-instant) ease; }
 .hp-chat-new-button:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, var(--bg-panel-solid)); }
 .hp-chat-new-button:active { transform: scale(.98); }
@@ -376,6 +539,8 @@ html.hp-custom-cursor-enabled * { cursor: none !important; }
 .orbit-sidebar-icon-action:hover { border-color: var(--accent-border); color: var(--accent-hover); background: var(--accent-soft); }
 .orbit-conversation-row { border-radius: var(--r-sm); color: var(--text-secondary); }
 .orbit-conversation-row:hover { background: var(--bg-row-hover); color: var(--text-primary); }
+/* عنوان گفتگوها با همان وزنِ ساختگی نام پروژه‌ها — Peyda در سایز کوچک بدون استروک میانی نازک دیده می‌شود. */
+.orbit-conversation-row__open { font-size: 0.75rem; -webkit-text-stroke: var(--text-stroke-medium) currentColor; }
 .orbit-conversation-row__live { width: 7px; height: 7px; flex: 0 0 7px; border-radius: 50%; background: var(--accent); animation: orbit-live-pulse 1.4s ease-in-out infinite; }
 @keyframes orbit-live-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.75); } }
 .orbit-conversation-row--active { border: 1px solid var(--accent-border); border-radius: var(--r-sm); color: var(--text-primary); background: var(--accent-soft); box-shadow: none; }
@@ -560,6 +725,10 @@ body.orbit-body ::-webkit-scrollbar-track { background: transparent; }
   .orbit-icon-rail { display: contents; }
   .orbit-icon-rail--secondary { margin-block-start: 0; }
   .orbit-icon-rail__brand { display: none; }
+  .orbit-icon-rail__profile { width: 40px; height: 40px; min-height: 40px; flex-basis: 40px; }
+  .orbit-icon-rail__avatar { display: grid; width: 100%; height: 100%; place-items: center; border: 0; color: inherit; background: transparent; font: inherit; }
+  .orbit-icon-rail__profile-name,
+  .orbit-rail-new-chat > span { display: none; }
   .orbit-icon-rail__item { width: 40px; height: 40px; min-height: 40px; flex-basis: 40px; }
   .orbit-icon-rail__item--active { width: 42px; height: 42px; min-height: 42px; flex-basis: 42px; }
   .orbit-topbar__menu { display: inline-flex; }

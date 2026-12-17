@@ -57,8 +57,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     // next-themes flips the class before hydration; suppress React's mismatch warning.
     <html lang="fa" dir="rtl" data-scroll-behavior="smooth" className={`${peyda.variable} ${vazirmatn.variable} ${plusJakarta.variable}`} suppressHydrationWarning>
       <head>
-        {/* Apply the saved effect switches (profile → «جلوه‌های تصویری») before first paint. */}
-        <script dangerouslySetInnerHTML={{ __html: "try{var f=JSON.parse(localStorage.getItem('orbit-fx')||'{}'),d=document.documentElement;['cursor','grid','glow'].forEach(function(k){if(f[k]===false)d.setAttribute('data-fx-'+k,'off')})}catch(e){}" }} />
+        {/* Apply the saved effect switches (profile → «جلوه‌های تصویری») before first paint.
+            دیفالت اول‌باز: grid/glow روشن (فقط با false صریح خاموش)، cursor خاموش (فقط با true صریح روشن). */}
+        <script dangerouslySetInnerHTML={{ __html: "try{var f=JSON.parse(localStorage.getItem('orbit-fx')||'{}'),d=document.documentElement;['cursor','grid','glow'].forEach(function(k){var off=k==='cursor'?f[k]!==true:f[k]===false;if(off)d.setAttribute('data-fx-'+k,'off')})}catch(e){}" }} />
       </head>
       <body className="orbit-body">
         <BrandingProvider branding={branding}>

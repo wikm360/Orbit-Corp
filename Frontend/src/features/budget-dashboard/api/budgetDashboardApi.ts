@@ -1,6 +1,6 @@
 import { apiRequest } from "@/shared/lib/apiClient";
 
-import type { BudgetDashboardResponse, BudgetVersion, FiscalYearOption } from "../types";
+import type { BudgetDashboardResponse, BudgetVersion, FiscalYearOption, PeriodInputRow } from "../types";
 
 const BASE = "/budget-dashboard";
 
@@ -16,5 +16,8 @@ export const budgetDashboardApi = {
     return apiRequest<BudgetVersion>(`${BASE}/budgets/import?fiscal_year=${fiscalYear}`, { method: "POST", formData });
   },
   approveBudget: (versionId: string) => apiRequest<BudgetVersion>(`${BASE}/budgets/${versionId}/approve`, { method: "POST" }),
+  periodInputs: (fiscalYear: number) => apiRequest<PeriodInputRow[]>(`${BASE}/period-inputs?fiscal_year=${fiscalYear}`),
+  savePeriodInputs: (fiscalYear: number, rows: PeriodInputRow[]) =>
+    apiRequest<PeriodInputRow[]>(`${BASE}/period-inputs?fiscal_year=${fiscalYear}`, { method: "PUT", body: rows }),
   deleteBudget: (versionId: string) => apiRequest<void>(`${BASE}/budgets/${versionId}`, { method: "DELETE" }),
 };

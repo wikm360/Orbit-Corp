@@ -6,17 +6,21 @@ and no validator loop is involved here. Heavy aggregates run on `ai.ledger_lines
 materialized server-side (`ai.ledger_lines_mat`); at the current data size (~700K rows, indexed by
 fiscal_year) each aggregate returns in well under a second, so no additional caching layer is needed.
 
-Definitions (validated against the accountant-approved taxonomy in `ai.accounts`):
-- Period = fiscal year `fiscal_month_no` 1..to_month (fiscal month 1 = مهر of the labeled year).
-- Revenue = pnl_class LIKE '%revenue%'; amount = −net_debit (credit is revenue).
-- Operating revenue = contract_revenue (درآمد پیمان) + other_revenue rows tagged «درآمد های عملیاتی».
-- Non-operating revenue = فروش دارائی + سایر (فروش روغن سوخته، …).
-- Expense = pnl_class NOT LIKE '%revenue%'; amount = net_debit. Operating expense includes project
-  cost kept in WIP (GL 1117) during the year + machinery/admin/operating costs; financial/other
-  expense (bank charges, loan interest) is non-operating.
+Definitions (the finance team's, by 4-digit GL code of `ai.ledger_lines.gl_code`):
+- Period = fiscal year `fiscal_month_no` from_month..to_month (fiscal month 1 = مهر of the labeled year).
+- Operating revenue = 4110; other operating revenue = 4113; non-operating revenue = 4114
+  (amount = −net_debit, credit is revenue).
+- Operating cost = 1117 + 5112 + 6113 + 6112; admin = 6213; financial = 6211.
+- Gross profit = 4110 − operating cost; operating profit = gross − 6213 + 4113;
+  profit before tax = operating profit − 6211 + 4114.
+- Any other P&L account (e.g. 5110 cost of goods sold) is outside the formula and is only reported in
+  `excluded_accounts`.
 - Vouchers: is_valid_for_reports=1 (موقت/بررسی‌شده/قطعی؛ یادداشت خارج). P&L uses is_regular=1
   (open/close vouchers excluded); balances additionally include opening vouchers (is_opening=1).
-- Prior-year comparison = same fiscal months of fiscal_year−1.
+- Budget: factor = 4110 of the period ÷ the workbook's annual operating revenue. Revenue budget = the
+  workbook's monthly plan (sheet 9) of the selected months; every other item (profits included) = annual
+  amount × factor.
+  There is deliberately no prior-year comparison.
 """
 
 import asyncio
@@ -41,9 +45,12 @@ from app.features.budget_dashboard.schemas import (
     BudgetVersionSummary,
     BudgetLineRead,
     BudgetImportRead,
+    ExcludedAccount,
+    ManualInputsSummary,
+    PeriodInputRow,
 )
 from app.features.db_connector.executor import data_freshness, execute_query
-from app.features.budget_dashboard.models import BudgetLine, BudgetVersion
+from app.features.budget_dashboard.models import BudgetLine, BudgetPeriodInput, BudgetVersion
 from app.features.budget_dashboard.parser import parse_budget_workbook
 from app.core.exceptions import BadRequestError, ConflictError, NotFoundError
 
@@ -103,89 +110,161 @@ _LEVEL6_NATURE_CASE = """
     END"""
 
 REVENUE_CLASS = "pnl_class LIKE N'%revenue%'"
-_OPERATING_REVENUE = "(pnl_class = N'contract_revenue' OR (pnl_class = N'other_revenue' AND detail_category = N'درآمد های عملیاتی'))"
-_EXPENSE_OPERATING = (
-    "pnl_class IN (N'cost_of_goods_sold', N'machinery_unit_cost', N'plant_unit_cost', "
-    "N'project_cost_wip', N'project_cost_recognized', N'operating_expense', N'admin_expense')"
-)
-_EXPENSE_NON_OPERATING = "pnl_class IN (N'financial_expense', N'other_expense')"
+
+# The finance team defines every figure by 4-digit GL codes (gl_code prefix); the dashboard follows that
+# definition literally. Anything else posted to the P&L is reported separately as "excluded".
+_GL4 = "LEFT(gl_code, 4)"
+_OPERATING_COST_CODES = ("1117", "5112", "6113", "6112")
+_ADMIN_CODE = "6213"
+_FINANCIAL_CODE = "6211"
+_EXPENSE_CODES = (*_OPERATING_COST_CODES, _ADMIN_CODE, _FINANCIAL_CODE)
+_REVENUE_CODES = ("4110", "4113", "4114")
+
+
+def _codes(*codes: str) -> str:
+    return "(" + ", ".join(f"'{code}'" for code in codes) + ")"
 
 
 def _period_filter(fiscal_year: int, from_month: int, to_month: int) -> str:
     # fiscal_year is int-validated upstream (FastAPI ge/le), so inlining is safe.
-    return (
-        f"((fiscal_year = {fiscal_year} AND fiscal_month_no BETWEEN {from_month} AND {to_month}) "
-        f"OR (fiscal_year = {fiscal_year - 1} AND fiscal_month_no BETWEEN {from_month} AND {to_month}))"
-    )
+    return f"(fiscal_year = {fiscal_year} AND fiscal_month_no BETWEEN {from_month} AND {to_month})"
+
+
+_BASE_FILTER = "is_valid_for_reports = 1 AND is_regular = 1 AND pnl_class IS NOT NULL"
 
 
 def _pnls_sql(fiscal_year: int, from_month: int, to_month: int) -> str:
+    in_chain = f"{_GL4} IN {_codes(*_EXPENSE_CODES)}"
     return f"""
-    SELECT side,
-        SUM(CASE WHEN {REVENUE_CLASS} THEN -net_debit ELSE 0 END) AS revenue_total,
-        SUM(CASE WHEN {_OPERATING_REVENUE} THEN -net_debit ELSE 0 END) AS revenue_operating,
-        SUM(CASE WHEN pnl_class = N'other_revenue' AND (detail_category IS NULL OR detail_category <> N'درآمد های عملیاتی') THEN -net_debit ELSE 0 END) AS revenue_non_operating,
-        SUM(CASE WHEN {_EXPENSE_OPERATING} THEN net_debit ELSE 0 END) AS expense_operating,
-        SUM(CASE WHEN {_EXPENSE_NON_OPERATING} THEN net_debit ELSE 0 END) AS expense_non_operating,
-        SUM(CASE WHEN pnl_class = N'contract_revenue' THEN -net_debit ELSE 0 END) AS revenue_contract,
-        SUM(CASE WHEN pnl_class = N'other_revenue' AND detail_category = N'درآمد های عملیاتی' THEN -net_debit ELSE 0 END) AS revenue_other_operating,
-        SUM(CASE WHEN pnl_class = N'other_revenue' AND detail_category = N'فروش دارائی' THEN -net_debit ELSE 0 END) AS revenue_asset_sales,
-        SUM(CASE WHEN pnl_class = N'other_revenue' AND detail_category <> N'درآمد های عملیاتی' AND detail_category <> N'فروش دارائی' THEN -net_debit ELSE 0 END) AS revenue_other,
-        SUM(CASE WHEN detail_category = N'حقوق' THEN net_debit ELSE 0 END) AS expense_payroll,
-        SUM(CASE WHEN detail_category = N'استهلاک' THEN net_debit ELSE 0 END) AS expense_depreciation,
-        SUM(CASE WHEN detail_category = N'پیمانکاران' THEN net_debit ELSE 0 END) AS expense_subcontract,
-        SUM(CASE WHEN {_EXPENSE_NON_OPERATING} THEN net_debit ELSE 0 END) AS expense_financial
-    FROM (
-        SELECT CASE WHEN fiscal_year = {fiscal_year} THEN N'current' ELSE N'previous' END AS side,
-               pnl_class, detail_category, net_debit
-        FROM ai.ledger_lines
-        WHERE is_valid_for_reports = 1 AND is_regular = 1 AND pnl_class IS NOT NULL
-          AND {_period_filter(fiscal_year, from_month, to_month)}
-    ) t
-    GROUP BY side
+    SELECT
+        SUM(CASE WHEN {_GL4} = '4110' THEN -net_debit ELSE 0 END) AS revenue_operating,
+        SUM(CASE WHEN {_GL4} = '4113' THEN -net_debit ELSE 0 END) AS revenue_other_operating,
+        SUM(CASE WHEN {_GL4} = '4114' THEN -net_debit ELSE 0 END) AS revenue_non_operating,
+        SUM(CASE WHEN {_GL4} = '4114' AND detail_category = N'فروش دارائی' THEN -net_debit ELSE 0 END) AS revenue_asset_sales,
+        SUM(CASE WHEN {_GL4} IN {_codes(*_OPERATING_COST_CODES)} THEN net_debit ELSE 0 END) AS expense_operating,
+        SUM(CASE WHEN {_GL4} = '{_ADMIN_CODE}' THEN net_debit ELSE 0 END) AS expense_admin,
+        SUM(CASE WHEN {_GL4} = '{_FINANCIAL_CODE}' THEN net_debit ELSE 0 END) AS expense_financial,
+        SUM(CASE WHEN {in_chain} AND detail_category = N'حقوق' THEN net_debit ELSE 0 END) AS expense_payroll,
+        SUM(CASE WHEN {in_chain} AND detail_category = N'استهلاک' THEN net_debit ELSE 0 END) AS expense_depreciation,
+        SUM(CASE WHEN {in_chain} AND detail_category = N'پیمانکاران' THEN net_debit ELSE 0 END) AS expense_subcontract
+    FROM ai.ledger_lines
+    WHERE {_BASE_FILTER} AND {_period_filter(fiscal_year, from_month, to_month)}
+    """
+
+
+def _excluded_sql(fiscal_year: int, from_month: int, to_month: int) -> str:
+    """P&L accounts outside the finance formula (e.g. 5110 cost of goods sold) with their net amounts."""
+    return f"""
+    SELECT {_GL4} AS excluded_code, MAX(gl_title) AS excluded_title, SUM(net_debit) AS excluded_net_debit
+    FROM ai.ledger_lines
+    WHERE {_BASE_FILTER} AND {_period_filter(fiscal_year, from_month, to_month)}
+          AND {_GL4} NOT IN {_codes(*_REVENUE_CODES, *_EXPENSE_CODES)}
+    GROUP BY {_GL4}
+    HAVING SUM(net_debit) <> 0
+    ORDER BY ABS(SUM(net_debit)) DESC
     """
 
 
 def _natures_sql(fiscal_year: int, from_month: int, to_month: int) -> str:
     return f"""
     SELECT {_LEVEL6_NATURE_CASE} AS title,
-           SUM(CASE WHEN fiscal_year = {fiscal_year} THEN net_debit ELSE 0 END) AS cur_amount,
-           SUM(CASE WHEN fiscal_year = {fiscal_year - 1} THEN net_debit ELSE 0 END) AS prev_amount
+           SUM(net_debit) AS cur_amount
     FROM ai.ledger_lines
-    WHERE is_valid_for_reports = 1 AND is_regular = 1 AND pnl_class IS NOT NULL AND NOT ({REVENUE_CLASS})
+    WHERE {_BASE_FILTER} AND NOT ({REVENUE_CLASS}) AND {_GL4} IN {_codes(*_EXPENSE_CODES)}
           AND {_period_filter(fiscal_year, from_month, to_month)}
     GROUP BY {_LEVEL6_NATURE_CASE}
-    HAVING SUM(CASE WHEN fiscal_year = {fiscal_year} THEN net_debit ELSE 0 END) <> 0
-        OR SUM(CASE WHEN fiscal_year = {fiscal_year - 1} THEN net_debit ELSE 0 END) <> 0
+    HAVING SUM(net_debit) <> 0
     ORDER BY cur_amount DESC
     """
 
 
 def _balances_sql(fiscal_year: int, to_month: int) -> str:
     return f"""
-    SELECT side,
+    SELECT
         SUM(CASE WHEN LEFT(gl_code, 4) IN ('1110', '1111') THEN net_debit ELSE 0 END) AS bank,
         SUM(CASE WHEN LEFT(gl_code, 4) = '1113' THEN net_debit ELSE 0 END) AS ar_trade,
         SUM(CASE WHEN LEFT(gl_code, 4) = '1114' THEN net_debit ELSE 0 END) AS ar_other,
         SUM(CASE WHEN LEFT(gl_code, 4) = '1113' AND counterparty_party_id IS NOT NULL THEN net_debit ELSE 0 END) AS ar_party,
         SUM(CASE WHEN LEFT(gl_code, 4) IN ('2112', '2113', '2114') THEN -net_debit ELSE 0 END) AS payables
-    FROM (
-        SELECT CASE WHEN fiscal_year = {fiscal_year} THEN N'current' ELSE N'previous' END AS side,
-               gl_code, counterparty_party_id, net_debit
-        FROM ai.ledger_lines
-        WHERE is_valid_for_reports = 1 AND (is_regular = 1 OR is_opening = 1)
-          AND ((fiscal_year = {fiscal_year} AND fiscal_month_no <= {to_month}) OR (fiscal_year = {fiscal_year - 1} AND fiscal_month_no <= {to_month}))
-          AND (LEFT(gl_code, 4) IN ('1110', '1111', '1113', '1114') OR LEFT(gl_code, 4) IN ('2112', '2113', '2114'))
-    ) t
-    GROUP BY side
+    FROM ai.ledger_lines
+    WHERE is_valid_for_reports = 1 AND (is_regular = 1 OR is_opening = 1)
+      AND fiscal_year = {fiscal_year} AND fiscal_month_no <= {to_month}
+      AND LEFT(gl_code, 4) IN ('1110', '1111', '1113', '1114', '2112', '2113', '2114')
     """
 
 
 def _headcount_sql(ym_from: int, ym_to: int) -> str:
+    """Employees paid per Jalali year-month (the average over the range is taken in Python so that months with a
+    manual headcount can replace the database's count)."""
     return f"""
-    SELECT AVG(cnt * 1.0) AS avg_headcount
-    FROM (SELECT COUNT(*) AS cnt FROM ai.payroll_monthly WHERE issue_year_month BETWEEN {ym_from} AND {ym_to} GROUP BY issue_year_month) x
+    SELECT issue_year_month, COUNT(*) AS payroll_headcount
+    FROM ai.payroll_monthly WHERE issue_year_month BETWEEN {ym_from} AND {ym_to} GROUP BY issue_year_month
     """
+
+
+def _average_headcount(fiscal_year: int, from_month: int, to_month: int, db_counts: dict[int, int], manual: dict[int, int]) -> tuple[float | None, int]:
+    """Monthly average of paid headcount over the range; a manual value replaces the database count of its month."""
+    values: list[int] = []
+    manual_months = 0
+    for month in range(from_month, to_month + 1):
+        year, jalali_month = _fiscal_month_to_jalali(fiscal_year, month)
+        if month in manual:
+            values.append(manual[month])
+            manual_months += 1
+        elif year * 100 + jalali_month in db_counts:
+            values.append(db_counts[year * 100 + jalali_month])
+    return (sum(values) / len(values) if values else None), manual_months
+
+
+async def _load_period_inputs(db: AsyncSession, fiscal_year: int, from_month: int, to_month: int) -> list[BudgetPeriodInput]:
+    result = await db.execute(
+        select(BudgetPeriodInput).where(
+            BudgetPeriodInput.fiscal_year == fiscal_year,
+            BudgetPeriodInput.fiscal_month.between(from_month, to_month),
+        )
+    )
+    return list(result.scalars().all())
+
+
+def _to_row(month: int, entry: BudgetPeriodInput | None) -> PeriodInputRow:
+    if entry is None:
+        return PeriodInputRow(fiscal_month=month)
+    return PeriodInputRow(
+        fiscal_month=month,
+        headcount=entry.headcount,
+        unrecorded_operating_revenue=float(entry.unrecorded_operating_revenue),
+        unrecorded_operating_expense=float(entry.unrecorded_operating_expense),
+    )
+
+
+async def list_period_inputs(db: AsyncSession, fiscal_year: int) -> list[PeriodInputRow]:
+    """All 12 fiscal months of a year (empty months included) for the management form."""
+    by_month = {entry.fiscal_month: entry for entry in await _load_period_inputs(db, fiscal_year, 1, 12)}
+    return [_to_row(month, by_month.get(month)) for month in range(1, 13)]
+
+
+async def save_period_inputs(db: AsyncSession, fiscal_year: int, rows: list[PeriodInputRow], *, updated_by: uuid.UUID) -> list[PeriodInputRow]:
+    """Upserts the given months; a month left completely empty is removed."""
+    months = [row.fiscal_month for row in rows]
+    if len(set(months)) != len(months):
+        raise BadRequestError("هر ماه مالی فقط یک بار می‌تواند در فهرست باشد")
+    existing = {entry.fiscal_month: entry for entry in await _load_period_inputs(db, fiscal_year, 1, 12)}
+    for row in rows:
+        entry = existing.get(row.fiscal_month)
+        empty = row.headcount is None and row.unrecorded_operating_revenue == 0 and row.unrecorded_operating_expense == 0
+        if empty:
+            if entry is not None:
+                await db.delete(entry)
+            continue
+        if entry is None:
+            entry = BudgetPeriodInput(fiscal_year=fiscal_year, fiscal_month=row.fiscal_month)
+            db.add(entry)
+        entry.headcount = row.headcount
+        entry.unrecorded_operating_revenue = Decimal(str(row.unrecorded_operating_revenue))
+        entry.unrecorded_operating_expense = Decimal(str(row.unrecorded_operating_expense))
+        entry.updated_by = updated_by
+    await db.commit()
+    return await list_period_inputs(db, fiscal_year)
 
 
 def _fiscal_years_sql() -> str:
@@ -214,30 +293,40 @@ def period_label(fiscal_year: int, from_month: int, to_month: int) -> str:
     return f"{JALALI_MONTHS[start_m - 1]} {start_y} تا {JALALI_MONTHS[end_m - 1]} {end_y}"
 
 
+def _derive(metrics: PnlMetrics) -> PnlMetrics:
+    """Fills the chain figures from the inputs. Actual and budget go through the same function."""
+    gross_profit = metrics.revenue_operating - metrics.expense_operating
+    operating_profit = gross_profit - metrics.expense_admin + metrics.revenue_other_operating
+    return metrics.model_copy(update={
+        "revenue_contract": metrics.revenue_operating,
+        "revenue_total": metrics.revenue_operating + metrics.revenue_other_operating + metrics.revenue_non_operating,
+        "expense_non_operating": metrics.expense_financial,
+        "expense_total": metrics.expense_operating + metrics.expense_admin + metrics.expense_financial,
+        "gross_profit": gross_profit,
+        "operating_profit": operating_profit,
+        "profit_before_tax": operating_profit - metrics.expense_financial + metrics.revenue_non_operating,
+    })
+
+
 def _row_to_metrics(row: dict | None) -> PnlMetrics:
     if not row:
         return PnlMetrics()
-    revenue_total = float(row.get("revenue_total") or 0)
-    expense_operating = float(row.get("expense_operating") or 0)
-    expense_non_operating = float(row.get("expense_non_operating") or 0)
-    return PnlMetrics(
-        revenue_total=revenue_total,
-        revenue_operating=float(row.get("revenue_operating") or 0),
-        revenue_non_operating=float(row.get("revenue_non_operating") or 0),
-        revenue_contract=float(row.get("revenue_contract") or 0),
-        revenue_asset_sales=float(row.get("revenue_asset_sales") or 0),
-        revenue_other_operating=float(row.get("revenue_other_operating") or 0),
-        revenue_other=float(row.get("revenue_other") or 0),
-        expense_total=expense_operating + expense_non_operating,
-        expense_operating=expense_operating,
-        expense_non_operating=expense_non_operating,
-        expense_payroll=float(row.get("expense_payroll") or 0),
-        expense_depreciation=float(row.get("expense_depreciation") or 0),
-        expense_subcontract=float(row.get("expense_subcontract") or 0),
-        expense_financial=float(row.get("expense_financial") or 0),
-        operating_profit=float(row.get("revenue_operating") or 0) - expense_operating,
-        profit_before_tax=revenue_total - expense_operating - expense_non_operating,
-    )
+    value = lambda key: float(row.get(key) or 0)  # noqa: E731
+    revenue_non_operating = value("revenue_non_operating")
+    revenue_asset_sales = value("revenue_asset_sales")
+    return _derive(PnlMetrics(
+        revenue_operating=value("revenue_operating"),
+        revenue_other_operating=value("revenue_other_operating"),
+        revenue_non_operating=revenue_non_operating,
+        revenue_asset_sales=revenue_asset_sales,
+        revenue_other=revenue_non_operating - revenue_asset_sales,
+        expense_operating=value("expense_operating"),
+        expense_admin=value("expense_admin"),
+        expense_financial=value("expense_financial"),
+        expense_payroll=value("expense_payroll"),
+        expense_depreciation=value("expense_depreciation"),
+        expense_subcontract=value("expense_subcontract"),
+    ))
 
 
 def _rows_to_dicts(result) -> list[dict]:
@@ -280,69 +369,57 @@ def _map_natures(
     budget_lines: list[BudgetLine] | None = None,
     budget_factor: float | None = None,
 ) -> list[ExpenseNature]:
-    natures: list[ExpenseNature] = []
-    seen_keys: set[str] = set()
-    other_row: ExpenseNature | None = None
+    """Actual cost per nature next to its revenue-scaled budget.
+
+    Every actual bucket that has no stable key (unknown detail category or the untagged «سایر»)
+    is folded into ONE `misc` row, because the workbook has a single «سایر هزینه‌ها» budget line:
+    attaching it to each unknown bucket would count that budget several times.
+    """
     lines_by_key = {line.category_key: line for line in (budget_lines or [])}
-    represented_budget_keys: set[str] = set()
+
+    def scaled_budget(key: str) -> float | None:
+        line = lines_by_key.get(key)
+        if line is None or budget_factor is None:
+            return None
+        return float(line.annual_amount) * 1_000_000 * budget_factor
+
+    actual_by_key: dict[str, float] = {}
+    titles: dict[str, str] = {}
+    order: list[str] = []
     for row in rows:
         title = str(row["title"])
         key, display_title = _NATURE_KEYS.get(title, ("", title))
         canonical_key = key or "misc"
-        budget_line = lines_by_key.get(canonical_key)
-        if budget_line:
-            represented_budget_keys.add(canonical_key)
-        item = ExpenseNature(
-            key=canonical_key,
-            title=display_title,
-            current=float(row["cur_amount"] or 0),
-            previous=float(row["prev_amount"] or 0),
-            budget=(float(budget_line.annual_amount) * 1_000_000 * budget_factor) if budget_line and budget_factor is not None else None,
-        )
-        if title == "سایر":
-            other_row = item
-            continue
-        # React keys must be unique: two unknown (or «سایر») buckets would both be "misc" otherwise.
-        unique_key = item.key
-        suffix = 2
-        while unique_key in seen_keys:
-            unique_key = f"{item.key}-{suffix}"
-            suffix += 1
-        seen_keys.add(unique_key)
-        item.key = unique_key
-        natures.append(item)
-    # Empty detail_category (511001 کالای فروش‌رفته + a few unclassified rows; absent from the
-    # accountant's xlsx) surfaces as «سایر»; label it honestly so it can be raised with the accountant.
-    if other_row is not None:
-        other_row.title = "سایر (دسته‌بندی نشده)"
-        unique_key = other_row.key
-        suffix = 2
-        while unique_key in seen_keys:
-            unique_key = f"{other_row.key}-{suffix}"
-            suffix += 1
-        other_row.key = unique_key
-        natures.append(other_row)
+        if canonical_key not in actual_by_key:
+            order.append(canonical_key)
+            actual_by_key[canonical_key] = 0.0
+            titles[canonical_key] = "سایر هزینه‌ها (شامل دسته‌بندی‌نشده)" if canonical_key == "misc" else display_title
+        actual_by_key[canonical_key] += float(row["cur_amount"] or 0)
+
+    natures = [
+        ExpenseNature(key=key, title=titles[key], current=actual_by_key[key], budget=scaled_budget(key))
+        for key in order
+    ]
+    # Budgeted natures with no posting in the period still show up (actual 0 vs budget).
     for key, line in lines_by_key.items():
-        if key in represented_budget_keys:
-            continue
-        natures.append(
-            ExpenseNature(
-                key=key,
-                title=line.title,
-                current=0.0,
-                previous=0.0,
-                budget=(float(line.annual_amount) * 1_000_000 * budget_factor) if budget_factor is not None else None,
-            )
-        )
+        if key not in actual_by_key:
+            natures.append(ExpenseNature(key=key, title=line.title, current=0.0, budget=scaled_budget(key)))
     return natures
 
 
-def _map_sales_mix(current: PnlMetrics, previous: PnlMetrics, budget: PnlMetrics | None = None) -> list[SalesMixSlice]:
+def _with_unrecorded_expense(natures: list[ExpenseNature], amount: float) -> list[ExpenseNature]:
+    """The manual unrecorded operating cost has no nature; it gets its own row so the table still adds up."""
+    if amount <= 0:
+        return natures
+    return [*natures, ExpenseNature(key="unrecorded_manual", title="هزینهٔ عملیاتی ثبت‌نشده (ورودی دستی)", current=amount, budget=None)]
+
+
+def _map_sales_mix(current: PnlMetrics, budget: PnlMetrics | None = None) -> list[SalesMixSlice]:
     return [
-        SalesMixSlice(key="contract", title="فروش کالا و خدمات (پیمان)", current=current.revenue_contract, previous=previous.revenue_contract, budget=budget.revenue_contract if budget else None),
-        SalesMixSlice(key="asset_sales", title="فروش دارایی", current=current.revenue_asset_sales, previous=previous.revenue_asset_sales, budget=budget.revenue_asset_sales if budget else None),
-        SalesMixSlice(key="other_operating", title="سایر درآمدهای عملیاتی", current=current.revenue_other_operating, previous=previous.revenue_other_operating, budget=budget.revenue_other_operating if budget else None),
-        SalesMixSlice(key="other", title="سایر درآمدها", current=current.revenue_other, previous=previous.revenue_other, budget=budget.revenue_other if budget else None),
+        SalesMixSlice(key="contract", title="فروش کالا و خدمات (پیمان)", current=current.revenue_contract, budget=budget.revenue_contract if budget else None),
+        SalesMixSlice(key="asset_sales", title="فروش دارایی", current=current.revenue_asset_sales, budget=budget.revenue_asset_sales if budget else None),
+        SalesMixSlice(key="other_operating", title="سایر درآمدهای عملیاتی", current=current.revenue_other_operating, budget=budget.revenue_other_operating if budget else None),
+        SalesMixSlice(key="other", title="سایر درآمدها", current=current.revenue_other, budget=budget.revenue_other if budget else None),
     ]
 
 
@@ -463,42 +540,38 @@ async def approve_budget_version(db: AsyncSession, version_id: uuid.UUID, *, app
 
 async def build_dashboard(*, fiscal_year: int, from_month: int, to_month: int, db: AsyncSession) -> BudgetDashboardResponse:
     """Runs the fixed aggregates concurrently and assembles the dashboard payload."""
-    pnls_task, natures_task, balances_task = await asyncio.gather(
+    cur_from, cur_to = _payroll_month_range(fiscal_year, from_month, to_month)
+    pnls_task, natures_task, excluded_task, balances_task, headcount_task = await asyncio.gather(
         execute_query(_pnls_sql(fiscal_year, from_month, to_month)),
         execute_query(_natures_sql(fiscal_year, from_month, to_month)),
+        execute_query(_excluded_sql(fiscal_year, from_month, to_month)),
         execute_query(_balances_sql(fiscal_year, to_month)),
-    )
-
-    pnl_rows = {row["side"]: row for row in _rows_to_dicts(pnls_task)}
-    balance_rows = {row["side"]: row for row in _rows_to_dicts(balances_task)}
-    current = _row_to_metrics(pnl_rows.get("current"))
-    previous = _row_to_metrics(pnl_rows.get("previous"))
-
-    balances_current = Balances(
-        bank=_num(balance_rows.get("current"), "bank"),
-        receivables_trade=_num(balance_rows.get("current"), "ar_trade"),
-        receivables_other=_num(balance_rows.get("current"), "ar_other"),
-        receivables_party=_num(balance_rows.get("current"), "ar_party"),
-        payables=_num(balance_rows.get("current"), "payables"),
-    )
-    balances_previous = Balances(
-        bank=_num(balance_rows.get("previous"), "bank"),
-        receivables_trade=_num(balance_rows.get("previous"), "ar_trade"),
-        receivables_other=_num(balance_rows.get("previous"), "ar_other"),
-        receivables_party=_num(balance_rows.get("previous"), "ar_party"),
-        payables=_num(balance_rows.get("previous"), "payables"),
-    )
-
-    cur_from, cur_to = _payroll_month_range(fiscal_year, from_month, to_month)
-    prev_from, prev_to = _payroll_month_range(fiscal_year - 1, from_month, to_month)
-    headcount_cur_task, headcount_prev_task = await asyncio.gather(
         execute_query(_headcount_sql(cur_from, cur_to)),
-        execute_query(_headcount_sql(prev_from, prev_to)),
     )
 
-    def _headcount(result) -> float | None:
-        value = result.rows[0][0] if result.rows else None
-        return float(value) if value is not None else None
+    pnl_rows = _rows_to_dicts(pnls_task)
+    balance_rows = _rows_to_dicts(balances_task)
+    inputs = await _load_period_inputs(db, fiscal_year, from_month, to_month)
+    unrecorded_revenue = sum(float(entry.unrecorded_operating_revenue) for entry in inputs)
+    unrecorded_expense = sum(float(entry.unrecorded_operating_expense) for entry in inputs)
+    manual_headcount = {entry.fiscal_month: entry.headcount for entry in inputs if entry.headcount is not None}
+    # The manual "not yet recorded" amounts are part of operating revenue / operating cost everywhere
+    # (cards, chain, ratios, realisation factor), exactly as if they had been posted to 4110 / the cost codes.
+    base = _row_to_metrics(pnl_rows[0] if pnl_rows else None)
+    current = _derive(base.model_copy(update={
+        "revenue_operating": base.revenue_operating + unrecorded_revenue,
+        "expense_operating": base.expense_operating + unrecorded_expense,
+    }))
+    balance_row = balance_rows[0] if balance_rows else None
+    balances_current = Balances(
+        bank=_num(balance_row, "bank"),
+        receivables_trade=_num(balance_row, "ar_trade"),
+        receivables_other=_num(balance_row, "ar_other"),
+        receivables_party=_num(balance_row, "ar_party"),
+        payables=_num(balance_row, "payables"),
+    )
+    db_counts = {int(row["issue_year_month"]): int(row["payroll_headcount"]) for row in _rows_to_dicts(headcount_task)}
+    average_headcount, manual_headcount_months = _average_headcount(fiscal_year, from_month, to_month, db_counts, manual_headcount)
 
     version_result = await db.execute(
         select(BudgetVersion).options(selectinload(BudgetVersion.lines))
@@ -509,44 +582,79 @@ async def build_dashboard(*, fiscal_year: int, from_month: int, to_month: int, d
     version = version_result.scalar_one_or_none()
     budget_factor: float | None = None
     budget_metrics: PnlMetrics | None = None
+    ratio_base: PnlMetrics | None = None
+    revenue_source: str | None = None
     if version is not None:
-        annual_revenue = float(version.annual_metrics.get("revenue_operating") or 0)
-        if annual_revenue > 0 and current.revenue_operating >= 0:
+        annual = version.annual_metrics
+        # Finance rule: factor = operating revenue (4110) of the selected period ÷ the workbook's annual
+        # «درآمد های عملیاتی». A period without any operating revenue gives factor 0 → no meaningful budget.
+        annual_revenue = float(annual.get("revenue_operating") or 0)
+        # Versions stored by the previous parser have another revenue/expense definition and no monthly plan.
+        outdated = "expense_admin" not in annual
+        if outdated:
+            annual_revenue = 0.0
+        if annual_revenue > 0 and current.revenue_operating > 0:
             budget_factor = current.revenue_operating / (annual_revenue * 1_000_000)
-            budget_metrics = PnlMetrics(**{
-                key: float(value or 0) * 1_000_000 * budget_factor
-                for key, value in version.annual_metrics.items()
-                if key in PnlMetrics.model_fields
-            })
+            scaled = {key: float(annual.get(key) or 0) * 1_000_000 * budget_factor for key in PnlMetrics.model_fields if key in annual}
+            # Finance rule: only operating revenue is NOT scaled — its budget is the workbook's monthly plan
+            # (sheet 9) of exactly the selected months. EVERY other item, including gross/operating profit and
+            # profit before tax, is its annual amount × factor (so budget revenue − budget cost ≠ budget profit
+            # by design; the profit lines are not derived from the scheduled revenue).
+            ratio_base = _derive(PnlMetrics(**scaled))  # consistent annual proportions, used for the ratios
+            budget_metrics = ratio_base
+            plan = annual.get("monthly_revenue_plan")
+            if isinstance(plan, list) and len(plan) == 12:
+                plan_revenue = sum(float(value or 0) for value in plan[from_month - 1:to_month]) * 1_000_000
+                budget_metrics = ratio_base.model_copy(update={"revenue_operating": plan_revenue, "revenue_contract": plan_revenue})
+                revenue_source = "schedule"
+            else:
+                revenue_source = "factor"
 
     note = ""
     if version is None:
         note = "برای این سال مالی بودجه‌ی مصوب بارگذاری نشده است؛ فقط عملکرد راهکاران نمایش داده می‌شود."
+    elif "expense_admin" not in version.annual_metrics:
+        note = "این نسخه با قالب قدیمی ذخیره شده است؛ فایل بودجه را حذف و دوباره بارگذاری کنید."
     elif budget_factor is None:
-        note = "درآمد عملیاتی بودجه معتبر نیست یا عملکرد درآمد عملیاتی منفی است؛ بودجه‌ی تعدیل‌شده محاسبه نشد."
+        note = (
+            "در این بازه هنوز درآمد عملیاتی ثبت نشده است؛ ضریب تحقق صفر می‌شود و مقایسه با بودجه معنادار نیست."
+            if current.revenue_operating == 0
+            else "درآمد عملیاتی بودجه معتبر نیست یا عملکرد درآمد عملیاتی منفی است؛ بودجه محاسبه نشد."
+        )
     else:
-        note = f"بودجه‌ی هر قلم با ضریب تحقق درآمد عملیاتی بازه تعدیل شده است: {budget_factor:.1%}."
+        note = (
+            f"ضریب تحقق درآمد عملیاتی بازه: {budget_factor:.1%}. بودجه‌ی درآمد از برنامه‌ی ماهانه‌ی فایل (شیت 9) "
+            "و بودجه‌ی بقیه‌ی اقلام مبلغ سالانه × ضریب است."
+            if revenue_source == "schedule"
+            else f"بودجه‌ی هر قلم با ضریب تحقق درآمد عملیاتی بازه محاسبه شده است: {budget_factor:.1%}."
+        )
 
     budget_lines = version.lines if version else []
-    budget_ratios = _build_ratios(budget_metrics, Balances()) if budget_metrics else None
+    budget_ratios = _build_ratios(ratio_base, Balances()) if ratio_base else None
+    excluded = [
+        ExcludedAccount(code=str(row["excluded_code"]), title=str(row["excluded_title"] or ""), amount=float(row["excluded_net_debit"]))
+        for row in _rows_to_dicts(excluded_task)
+    ]
     return BudgetDashboardResponse(
         fiscal_year=fiscal_year,
         from_month=from_month,
         to_month=to_month,
         period_label=period_label(fiscal_year, from_month, to_month),
-        comparison_label=period_label(fiscal_year - 1, from_month, to_month),
         data_as_of=await data_freshness(),
         current=current,
-        previous=previous,
         ratios_current=_build_ratios(current, balances_current),
-        ratios_previous=_build_ratios(previous, balances_previous),
         balances_current=balances_current,
-        balances_previous=balances_previous,
-        expense_natures=_map_natures(_rows_to_dicts(natures_task), budget_lines, budget_factor),
-        sales_mix=_map_sales_mix(current, previous, budget_metrics),
-        average_headcount_current=_headcount(headcount_cur_task),
-        average_headcount_previous=_headcount(headcount_prev_task),
+        expense_natures=_with_unrecorded_expense(_map_natures(_rows_to_dicts(natures_task), budget_lines, budget_factor), unrecorded_expense),
+        manual_inputs=ManualInputsSummary(
+            unrecorded_operating_revenue=unrecorded_revenue,
+            unrecorded_operating_expense=unrecorded_expense,
+            manual_headcount_months=manual_headcount_months,
+        ),
+        sales_mix=_map_sales_mix(current, budget_metrics),
+        average_headcount_current=average_headcount,
         budget_factor=budget_factor,
+        budget_revenue_source=revenue_source,
+        excluded_accounts=excluded,
         budget_version=_budget_version_summary(version) if version else None,
         budget=budget_metrics,
         budget_ratios=budget_ratios,

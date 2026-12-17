@@ -12,7 +12,7 @@ from app.core.database import get_db
 from app.core.dependencies import UserContext, get_current_user_context, require_budget_management_access
 from app.core.exceptions import BadRequestError, ForbiddenError
 from app.features.budget_dashboard import service
-from app.features.budget_dashboard.schemas import BudgetDashboardResponse, BudgetImportRead, FiscalYearOption
+from app.features.budget_dashboard.schemas import BudgetDashboardResponse, BudgetImportRead, FiscalYearOption, PeriodInputRow
 from app.features.auth.models import User
 
 router = APIRouter(prefix="/budget-dashboard", tags=["budget-dashboard"])
@@ -89,3 +89,24 @@ async def approve_budget(
     db: AsyncSession = Depends(get_db),
 ):
     return await service.approve_budget_version(db, version_id, approved_by=context.id)
+
+
+@router.get("/period-inputs", response_model=list[PeriodInputRow])
+async def get_period_inputs(
+    fiscal_year: int = Query(..., ge=1370, le=1500),
+    _: User = Depends(require_budget_management_access),
+    db: AsyncSession = Depends(get_db),
+):
+    """The 12 fiscal months of manual inputs (headcount, unrecorded operating revenue/expense) of a year."""
+    return await service.list_period_inputs(db, fiscal_year)
+
+
+@router.put("/period-inputs", response_model=list[PeriodInputRow])
+async def save_period_inputs(
+    payload: list[PeriodInputRow],
+    fiscal_year: int = Query(..., ge=1370, le=1500),
+    context: User = Depends(require_budget_management_access),
+    db: AsyncSession = Depends(get_db),
+):
+    """Upserts the given months (an all-empty month is removed); amounts in Rial."""
+    return await service.save_period_inputs(db, fiscal_year, payload, updated_by=context.id)

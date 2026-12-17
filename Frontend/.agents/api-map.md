@@ -12,7 +12,7 @@
 | حافظه | features/memory/api/memoryApi.ts | /projects/{id}/memories و عملیات روی حافظه. |
 | مدیریت | features/admin/api/adminApi.ts | /admin/users، role/access/quota/token usage، /admin/documents، /admin/branding، /admin/model-prices، /admin/usage، backup import/export. |
 | مدیریت کاربران | Screen خودش از API مربوطه استفاده می‌کند | /user-management/users, /user-management/users/{id}, /reset-password. |
-| بودجه | features/budget-dashboard/api/budgetDashboardApi.ts | /budget-dashboard؛ عملکرد و بودجه‌ی تعدیل‌شده با from/to fiscal month؛ `/budgets` list/import/approve/delete برای مجوز مدیریت بودجه؛ تاریخ تصویب و سال مالی خودکار از فایل خوانده می‌شود. |
+| بودجه | features/budget-dashboard/api/budgetDashboardApi.ts | /budget-dashboard؛ عملکرد و بودجه‌ی تعدیل‌شده با from/to fiscal month؛ `/budgets` list/import/approve/delete و `/period-inputs` (GET/PUT ورودی‌های دستی ماهانه) برای مجوز مدیریت بودجه؛ تاریخ تصویب و سال مالی خودکار از فایل خوانده می‌شود. |
 | پرداخت روزانه | features/daily-payments/api/dailyPaymentsApi.ts | /daily-payments، batch detail/preview/run/job/cancel، aliases، row update، /settings/project-codes، xlsx export. |
 | دفتر فنی | features/technical-office/api/technicalOfficeApi.ts | contracts/statements/incomes با sort و فیلتر ستونی و `summary` کل-فیلتر، facets، bulk-workflow، grouped statements، import/template، export هم‌فیلتر، PDF نامه درآمد و export هر فهرست. |
 | گزارش حجم | features/volume-reports/api/volumeReportApi.ts | /volume-reports, /catalog، report CRUD/run/continue/recompute/reopen/publish، files، questions/review، results، activity، analytics، insights، weekly packs و settings. |

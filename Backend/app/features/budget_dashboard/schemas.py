@@ -7,25 +7,57 @@ from pydantic import BaseModel, Field
 
 
 class PnlMetrics(BaseModel):
-    """Profit & loss aggregates for the selected fiscal-month range, all amounts in Rial."""
+    """P&L of the selected fiscal-month range in the finance team's chain (all amounts in Rial):
 
-    revenue_total: float = 0.0
-    revenue_operating: float = 0.0
-    revenue_non_operating: float = 0.0
-    # Sales composition slices shown in the revenue pie
-    revenue_contract: float = 0.0  # فروش کالا و خدمات (درآمد پیمان)
-    revenue_asset_sales: float = 0.0  # فروش دارایی/املاک
-    revenue_other_operating: float = 0.0  # سایر درآمدهای عملیاتی
-    revenue_other: float = 0.0  # سایر درآمدها (غیرعملیاتی)
-    expense_total: float = 0.0
-    expense_operating: float = 0.0
-    expense_non_operating: float = 0.0
+    operating revenue (4110) − operating cost (1117+5112+6113+6112) = gross profit;
+    gross − admin (6213) + other operating revenue (4113) = operating profit;
+    operating profit − financial (6211) + non-operating revenue (4114) = profit before tax.
+    """
+
+    revenue_operating: float = 0.0  # 4110
+    revenue_other_operating: float = 0.0  # 4113
+    revenue_non_operating: float = 0.0  # 4114
+    revenue_total: float = 0.0  # sum of the three, used by ratios
+    # Slices of the revenue pie
+    revenue_contract: float = 0.0  # = 4110
+    revenue_asset_sales: float = 0.0  # 4114: فروش دارایی
+    revenue_other: float = 0.0  # 4114: the rest
+    expense_operating: float = 0.0  # 1117 + 5112 + 6113 + 6112
+    expense_admin: float = 0.0  # 6213
+    expense_financial: float = 0.0  # 6211
+    expense_non_operating: float = 0.0  # = expense_financial (ratio input)
+    expense_total: float = 0.0  # operating + admin + financial
     expense_payroll: float = 0.0
     expense_depreciation: float = 0.0
     expense_subcontract: float = 0.0
-    expense_financial: float = 0.0
-    operating_profit: float = 0.0  # درآمد عملیاتی − هزینه عملیاتی
-    profit_before_tax: float = 0.0  # کل درآمد − کل هزینه
+    gross_profit: float = 0.0
+    operating_profit: float = 0.0
+    profit_before_tax: float = 0.0
+
+
+class PeriodInputRow(BaseModel):
+    """Manual inputs of one fiscal month (amounts in Rial; empty month = headcount None and zeros)."""
+
+    fiscal_month: int = Field(ge=1, le=12)
+    headcount: int | None = Field(default=None, ge=0, le=1_000_000)
+    unrecorded_operating_revenue: float = Field(default=0.0, ge=0, le=1e18)
+    unrecorded_operating_expense: float = Field(default=0.0, ge=0, le=1e18)
+
+
+class ManualInputsSummary(BaseModel):
+    """What the manual inputs contributed to the selected range (Rial); 0 / 0 / 0 when none were entered."""
+
+    unrecorded_operating_revenue: float = 0.0
+    unrecorded_operating_expense: float = 0.0
+    manual_headcount_months: int = 0
+
+
+class ExcludedAccount(BaseModel):
+    """A P&L account that is NOT part of the finance formula (e.g. 5110) — shown so nothing vanishes silently."""
+
+    code: str
+    title: str
+    amount: float  # net debit: positive = expense, negative = revenue
 
 
 class ExpenseNature(BaseModel):
@@ -34,7 +66,6 @@ class ExpenseNature(BaseModel):
     key: str
     title: str
     current: float
-    previous: float
     budget: float | None = None
 
 
@@ -42,7 +73,6 @@ class SalesMixSlice(BaseModel):
     key: str
     title: str
     current: float
-    previous: float
     budget: float | None = None
 
 
@@ -110,20 +140,20 @@ class BudgetDashboardResponse(BaseModel):
     from_month: int
     to_month: int
     period_label: str  # مثلا «مهر ۱۴۰۴ تا مرداد ۱۴۰۵»
-    comparison_label: str  # دوره‌ی مقایسه (سال قبل مشابه)
     unit: str = "rial"
     data_as_of: dict[str, str] = Field(default_factory=dict)
     current: PnlMetrics
-    previous: PnlMetrics
     ratios_current: Ratios
-    ratios_previous: Ratios
     balances_current: Balances
-    balances_previous: Balances
     expense_natures: list[ExpenseNature] = Field(default_factory=list)
     sales_mix: list[SalesMixSlice] = Field(default_factory=list)
     average_headcount_current: float | None = None
-    average_headcount_previous: float | None = None
     budget_factor: float | None = None
+    # "schedule": revenue budget = sum of the selected months of the workbook's monthly plan (sheet 9);
+    # "factor": fallback (annual × factor) for versions stored without a monthly plan.
+    budget_revenue_source: str | None = None
+    excluded_accounts: list[ExcludedAccount] = Field(default_factory=list)
+    manual_inputs: ManualInputsSummary = Field(default_factory=ManualInputsSummary)
     budget_version: BudgetVersionSummary | None = None
     budget: PnlMetrics | None = None
     budget_ratios: Ratios | None = None
