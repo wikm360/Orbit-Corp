@@ -1,6 +1,6 @@
 import { getChartSeriesColors, getHostpayColors, getOrbitColors, type OceanThemeMode } from "./tokens";
 
-const VazirFont = "var(--font-vazirmatn), Vazirmatn, Tahoma, sans-serif";
+const VazirFont = "var(--font-fa), var(--font-vazirmatn), Vazirmatn, Tahoma, sans-serif";
 
 /** ECharts theme for one appearance, built from the same palette as tokens.css. */
 export function buildEchartsTheme(mode: OceanThemeMode) {

@@ -2,6 +2,8 @@
 
 import { useEffect, useRef } from "react";
 
+import { useEffects } from "@/shared/lib/uiEffects";
+
 /**
  * Interactive Dot Grid background (madeforaward.com/ui/backgrounds/interactive-dot-grid).
  *
@@ -82,6 +84,7 @@ export function InteractiveDotGrid({
   children,
 }: DotGridProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const { grid: enabled } = useEffects();
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -400,7 +403,10 @@ export function InteractiveDotGrid({
       ripples = [];
       staticPath = null;
     };
-  }, [gap, dotSize, radius, push, color, activeColor, background]);
+  }, [enabled, gap, dotSize, radius, push, color, activeColor, background]);
+
+  // Switched off in the profile (slow machines): no canvas, no pointer listeners, no per-frame work.
+  if (!enabled) return null;
 
   return (
     <div className={`dot-grid-background${className ? ` ${className}` : ""}`} aria-hidden="true">

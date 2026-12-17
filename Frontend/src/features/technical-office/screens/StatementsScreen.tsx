@@ -14,7 +14,6 @@ export function StatementsScreen() {
     <div className="to-page">
       <PageTitle
         title="صورت‌وضعیت‌ها"
-        description="وضعیت، تعدیل و مابه‌التفاوت همهٔ قراردادها با گردش تأیید پیمانکار ← مشاور ← کارفرما."
         crumbs={[{ label: "دفتر فنی", href: "/technical-office/contracts" }, { label: "صورت‌وضعیت‌ها" }]}
         actions={contractId ? <Link className="to-link" href={`/technical-office/contracts/${contractId}`}>بازگشت به قرارداد</Link> : undefined}
       />

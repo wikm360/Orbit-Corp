@@ -20,7 +20,7 @@ import { useListQuery } from "../hooks/useListQuery";
 import { useRemoteList } from "../hooks/useRemoteList";
 import { useToast } from "../hooks/useToast";
 import { formatCompactRial, formatNumber, toFa } from "../lib/format";
-import type { Income } from "../types";
+import type { Income, IncomeTypeSummary } from "../types";
 import { DeleteDialog } from "./dialogs/DeleteDialog";
 import { ImportDialog } from "./dialogs/ImportDialog";
 import { IncomeFormDialog } from "./dialogs/IncomeFormDialog";
@@ -99,19 +99,18 @@ export function IncomesTable({ fixed, embedded = false, onChanged }: { fixed?: R
         title: "نامه",
         ...sortable(query, "letter_no"),
         ...textFilter(query, "letter_no", "شمارهٔ نامه"),
-        width: 130,
+        width: 120,
         render: (_, row) => <TwoLine primary={<span className="to-link-strong" dir="ltr">{row.letter_no || "—"}</span>} secondary={show("date") ? undefined : row.letter_date ? toFa(row.letter_date) : undefined} dirSecondary="ltr" />,
       },
     ];
     if (show("date")) {
-      cols.push({ title: "تاریخ", ...sortable(query, "letter_date"), ...rangeFilter(query, "date_from", "date_to", "date"), width: 100, render: (_, row) => <span dir="ltr">{row.letter_date ? toFa(row.letter_date) : "—"}</span> });
+      cols.push({ title: "تاریخ", ...sortable(query, "letter_date"), ...rangeFilter(query, "date_from", "date_to", "date"), width: 95, render: (_, row) => <span dir="ltr">{row.letter_date ? toFa(row.letter_date) : "—"}</span> });
     }
     if (!embedded) {
       cols.push({
         title: "پروژه / قرارداد",
         ...sortable(query, "project_name"),
         ...textFilter(query, "project_name", "نام پروژه"),
-        width: 200,
         render: (_, row) => (
           <TwoLine
             primary={row.contract_id ? <Link href={`/technical-office/contracts/${row.contract_id}`} className="to-link-strong">{row.project_name || row.contract_display_name}</Link> : "—"}
@@ -125,20 +124,20 @@ export function IncomesTable({ fixed, embedded = false, onChanged }: { fixed?: R
         title: "صورت‌وضعیت",
         ...sortable(query, "statement_type"),
         ...choiceFilter(query, "statement_type", TYPES.map((value) => ({ value, label: value })), true),
-        width: 130,
+        width: 125,
         render: (_, row) => <TwoLine primary={<>{row.statement_type} <span dir="ltr">{row.statement_no}</span></>} secondary={row.statement_period_to ? <>تا {toFa(row.statement_period_to)}</> : undefined} />,
       });
     }
-    cols.push({ title: "ناخالص (ریال)", ...sortable(query, "gross_amount"), ...rangeFilter(query, "gross_min", "gross_max", "amount"), className: "to-num-col", width: 135, render: (_, row) => <span className="to-num">{formatNumber(row.gross_amount)}</span> });
+    cols.push({ title: "ناخالص (ریال)", ...sortable(query, "gross_amount"), ...rangeFilter(query, "gross_min", "gross_max", "amount"), className: "to-num-col", width: 130, render: (_, row) => <span className="to-num">{formatNumber(row.gross_amount)}</span> });
     if (show("net_paid")) cols.push({ title: "خالص پرداختنی", ...sortable(query, "net_paid_amount"), className: "to-num-col", width: 150, render: (_, row) => <span className="to-num">{formatNumber(row.net_paid_amount)}</span> });
     if (show("vat")) cols.push({ title: "ارزش افزوده", ...sortable(query, "vat_amount"), className: "to-num-col", width: 140, render: (_, row) => <span className="to-num">{formatNumber(row.vat_amount)}</span> });
-    cols.push({ title: "خالص بستانکاری", ...sortable(query, "net_receivable_amount"), ...rangeFilter(query, "net_receivable_min", "net_receivable_max", "amount"), className: "to-num-col", width: 140, render: (_, row) => <span className="to-num to-num--strong">{formatNumber(row.net_receivable_amount)}</span> });
+    cols.push({ title: "خالص بستانکاری", ...sortable(query, "net_receivable_amount"), ...rangeFilter(query, "net_receivable_min", "net_receivable_max", "amount"), className: "to-num-col", width: 135, render: (_, row) => <span className="to-num to-num--strong">{formatNumber(row.net_receivable_amount)}</span> });
     if (show("status")) {
       cols.push({
         title: "وضعیت",
         ...sortable(query, "workflow_status"),
         ...choiceFilter(query, "workflow_status", [{ value: "draft", label: "پیش‌نویس" }, { value: "final", label: "تأیید نهایی" }]),
-        width: 105,
+        width: 100,
         render: (_, row) => <WorkflowTag status={row.workflow_status} />,
       });
     }
@@ -180,17 +179,20 @@ export function IncomesTable({ fixed, embedded = false, onChanged }: { fixed?: R
   const gross = formatCompactRial(summary?.gross_total ?? "0");
   const receivable = formatCompactRial(summary?.net_receivable_total ?? "0");
   const finalReceivable = formatCompactRial(summary?.final_net_receivable_total ?? "0");
+  /** One row per statement type (وضعیت / تعدیل / مابه‌التفاوت) under a headline figure. */
+  const byType = (value: (row: IncomeTypeSummary) => string, title?: (row: IncomeTypeSummary) => string) =>
+    (summary?.by_type ?? []).map((row) => ({ label: row.type, value: value(row), title: title?.(row) }));
 
   return (
     <div className="to-block">
       {!embedded && (
         <KpiStrip
           items={[
-            { label: "نامه‌ها", value: toFa((summary?.total_count ?? 0).toLocaleString("en-US")), hint: `${toFa(String(summary?.final_count ?? 0))} نهایی · ${toFa(String(summary?.draft_count ?? 0))} پیش‌نویس` },
-            { label: "جمع ناخالص", value: gross.short, title: gross.full },
-            { label: "جمع خالص بستانکاری", value: receivable.short, title: receivable.full, tone: "good" },
-            { label: "بستانکاری نهایی‌شده", value: finalReceivable.short, title: finalReceivable.full },
-            { label: "در انتظار تأیید نهایی", value: toFa(String(summary?.draft_count ?? 0)), tone: (summary?.draft_count ?? 0) > 0 ? "warn" : "default" },
+            { label: "نامه‌ها", value: toFa((summary?.total_count ?? 0).toLocaleString("en-US")), hint: `${toFa(String(summary?.final_count ?? 0))} نهایی · ${toFa(String(summary?.draft_count ?? 0))} پیش‌نویس`, breakdown: byType((row) => toFa(String(row.total_count))) },
+            { label: "جمع ناخالص", value: gross.short, title: gross.full, breakdown: byType((row) => formatCompactRial(row.gross_total).short, (row) => formatCompactRial(row.gross_total).full) },
+            { label: "جمع خالص بستانکاری", value: receivable.short, title: receivable.full, tone: "good", breakdown: byType((row) => formatCompactRial(row.net_receivable_total).short, (row) => formatCompactRial(row.net_receivable_total).full) },
+            { label: "بستانکاری نهایی‌شده", value: finalReceivable.short, title: finalReceivable.full, breakdown: byType((row) => formatCompactRial(row.final_net_receivable_total).short, (row) => formatCompactRial(row.final_net_receivable_total).full) },
+            { label: "در انتظار تأیید نهایی", value: toFa(String(summary?.draft_count ?? 0)), tone: (summary?.draft_count ?? 0) > 0 ? "warn" : "default", breakdown: byType((row) => toFa(String(row.draft_count))) },
           ]}
         />
       )}
@@ -198,6 +200,7 @@ export function IncomesTable({ fixed, embedded = false, onChanged }: { fixed?: R
         query={query}
         searchPlaceholder="جست‌وجوی شمارهٔ نامه، پروژه، قرارداد یا پیمانکار…"
         chips={chips}
+        sortLabels={{ letter_no: "نامه", letter_date: "تاریخ", project_name: "پروژه", statement_type: "صورت‌وضعیت", gross_amount: "ناخالص", net_paid_amount: "خالص پرداختنی", vat_amount: "ارزش افزوده", net_receivable_amount: "خالص بستانکاری", workflow_status: "وضعیت" }}
         primary={{ label: "ثبت درآمد جدید", onClick: () => setFormOpen(true) }}
         columns={{ choices: OPTIONAL, visible: columnsState.visible, onChange: columnsState.setVisible, onReset: columnsState.reset }}
         actions={[

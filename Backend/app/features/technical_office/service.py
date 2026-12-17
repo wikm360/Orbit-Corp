@@ -181,14 +181,23 @@ _CONTRACT_ORDER_FIELDS = {
 
 
 def _order_clause(fields: dict, order_by: str | None, order: str | None, default: str, tie_breaker) -> tuple:
-    """Whitelisted ORDER BY with NULLs last in both directions and a stable tie-breaker."""
-    column = fields.get(order_by or default)
-    if column is None:
-        raise BadRequestError(f"invalid order_by: {order_by}")
-    direction = order or "desc"
-    if direction not in ("asc", "desc"):
-        raise BadRequestError(f"invalid order: {order}")
-    return ((column.desc() if direction == "desc" else column.asc()).nulls_last(), tie_breaker)
+    """Whitelisted ORDER BY with NULLs last in both directions and a stable tie-breaker.
+
+    Several columns can be sorted at once: `order_by=amount,contract_date&order=desc,asc` (directions pair up
+    with the columns in order; a missing direction means `desc`, the historical default).
+    """
+    keys = [part.strip() for part in (order_by or default).split(",") if part.strip()] or [default]
+    directions = [part.strip() for part in (order or "").split(",")]
+    clauses = []
+    for index, key in enumerate(keys):
+        column = fields.get(key)
+        if column is None:
+            raise BadRequestError(f"invalid order_by: {key}")
+        direction = (directions[index] if index < len(directions) and directions[index] else "desc")
+        if direction not in ("asc", "desc"):
+            raise BadRequestError(f"invalid order: {direction}")
+        clauses.append((column.desc() if direction == "desc" else column.asc()).nulls_last())
+    return (*clauses, tie_breaker)
 
 
 def _contract_conditions(
@@ -530,11 +539,14 @@ async def _statements_summary(db: AsyncSession, conditions: list) -> dict:
             .group_by(ToStatement.type)
         )
     ).all()
-    by_type = {kind: {"type": kind, "count": 0, "amount": Decimal("0")} for kind in StatementType}
+    by_type = {
+        kind: {"type": kind, "count": 0, "amount": Decimal("0"), "final_count": 0, "final_amount": Decimal("0")}
+        for kind in StatementType
+    }
     total_count, total_amount = 0, Decimal("0")
     final_count, final_amount = 0, Decimal("0")
     for kind, count_, amount_, final_count_, final_amount_ in rows:
-        by_type[kind] = {"type": kind, "count": count_, "amount": amount_}
+        by_type[kind] = {"type": kind, "count": count_, "amount": amount_, "final_count": final_count_, "final_amount": final_amount_}
         total_count += count_
         total_amount += amount_
         final_count += final_count_
@@ -972,10 +984,11 @@ def _income_conditions(
 
 
 async def _incomes_summary(db: AsyncSession, conditions: list) -> dict:
-    """Counts and sums over the ENTIRE filtered income set (same shape as the per-contract summary)."""
+    """Counts and sums over the ENTIRE filtered income set, also split by the statement type (وضعیت/تعدیل/مابه‌التفاوت)."""
     rows = (
         await db.execute(
             select(
+                ToStatement.type,
                 ToIncomeRegistration.workflow_status,
                 func.count(),
                 func.coalesce(func.sum(ToIncomeRegistration.gross_amount), Decimal("0")),
@@ -985,22 +998,34 @@ async def _incomes_summary(db: AsyncSession, conditions: list) -> dict:
             .join(ToStatement, ToStatement.id == ToIncomeRegistration.statement_id)
             .join(ToContract, ToContract.id == ToStatement.contract_id)
             .where(*conditions)
-            .group_by(ToIncomeRegistration.workflow_status)
+            .group_by(ToStatement.type, ToIncomeRegistration.workflow_status)
         )
     ).all()
-    summary = {
-        "total_count": 0, "draft_count": 0, "final_count": 0,
-        "gross_total": Decimal("0"), "net_receivable_total": Decimal("0"), "final_net_receivable_total": Decimal("0"),
-    }
-    for workflow, count, gross, receivable in rows:
-        summary["total_count"] += count
-        summary["gross_total"] += gross
-        summary["net_receivable_total"] += receivable
+
+    def empty() -> dict:
+        return {
+            "total_count": 0, "draft_count": 0, "final_count": 0,
+            "gross_total": Decimal("0"), "final_gross_total": Decimal("0"),
+            "net_receivable_total": Decimal("0"), "final_net_receivable_total": Decimal("0"),
+        }
+
+    def add(target: dict, workflow, count: int, gross: Decimal, receivable: Decimal) -> None:
+        target["total_count"] += count
+        target["gross_total"] += gross
+        target["net_receivable_total"] += receivable
         if workflow == IncomeWorkflow.FINAL:
-            summary["final_count"] = count
-            summary["final_net_receivable_total"] = receivable
+            target["final_count"] += count
+            target["final_gross_total"] += gross
+            target["final_net_receivable_total"] += receivable
         else:
-            summary["draft_count"] = count
+            target["draft_count"] += count
+
+    summary = empty()
+    by_type = {kind: {"type": kind, **empty()} for kind in StatementType}
+    for kind, workflow, count, gross, receivable in rows:
+        add(summary, workflow, count, gross, receivable)
+        add(by_type[kind], workflow, count, gross, receivable)
+    summary["by_type"] = [by_type[kind] for kind in StatementType]
     return summary
 
 

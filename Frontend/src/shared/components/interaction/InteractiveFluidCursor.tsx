@@ -2,16 +2,19 @@
 
 import { useEffect, useRef } from "react";
 
+import { useEffects } from "@/shared/lib/uiEffects";
+
 const textTargets = "input:not([type='button']):not([type='submit']):not([type='checkbox']):not([type='radio']), textarea, [contenteditable='true']";
 const interactiveTargets = "a, button, [role='button'], [role='link'], [data-cursor='interactive']";
 
 /** Global cursor that follows the browser's accelerated pointer coordinates without added lag. */
 export function InteractiveFluidCursor() {
   const cursorRef = useRef<HTMLDivElement>(null);
+  const { cursor: enabled } = useEffects();
 
   useEffect(() => {
     const cursor = cursorRef.current;
-    if (!cursor) return;
+    if (!cursor || !enabled) return;
 
     const finePointerQuery = window.matchMedia("(hover: hover) and (pointer: fine)");
     const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -101,7 +104,7 @@ export function InteractiveFluidCursor() {
       reducedMotionQuery.removeEventListener("change", refresh);
       activeCleanup();
     };
-  }, []);
+  }, [enabled]);
 
   return <div ref={cursorRef} className="hp-custom-cursor" aria-hidden="true" />;
 }

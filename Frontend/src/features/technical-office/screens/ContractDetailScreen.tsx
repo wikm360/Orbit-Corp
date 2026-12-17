@@ -18,7 +18,7 @@ import { PageTitle } from "../components/PageTitle";
 import { StatementsTable } from "../components/StatementsTable";
 import { useRemoteList } from "../hooks/useRemoteList";
 import { formatCompactRial, formatJalaliDate, formatNumber, toFa } from "../lib/format";
-import type { ContractDetail, IncomeSummary, Statement } from "../types";
+import type { ContractDetail, IncomeSummary, IncomeTypeSummary, Statement } from "../types";
 
 interface DetailData {
   contract: ContractDetail;
@@ -33,11 +33,13 @@ export function ContractDetailScreen() {
   const router = useRouter();
   const [revision, setRevision] = useState(0);
   const { data, loading, error, reload } = useRemoteList<DetailData>(async () => {
-    const [contract, income, statements] = await Promise.all([
+    const [contract, incomePage, statements] = await Promise.all([
       technicalOfficeApi.getContract(contractId),
-      technicalOfficeApi.contractIncomeSummary(contractId),
+      // The global list's summary also carries the per-statement-type split the headline figures show.
+      technicalOfficeApi.listIncomes({ contract_id: contractId, limit: 1 }),
       technicalOfficeApi.listContractStatements(contractId),
     ]);
+    const income = incomePage.summary ?? (await technicalOfficeApi.contractIncomeSummary(contractId));
     return { contract, income, statements };
   }, `${contractId}:${revision}`);
   const [editOpen, setEditOpen] = useState(false);
@@ -67,6 +69,18 @@ export function ContractDetailScreen() {
   const finalNet = formatCompactRial(contract.final_net_total);
   const receivable = formatCompactRial(income.net_receivable_total);
 
+  // Per statement type (وضعیت / تعدیل / مابه‌التفاوت) rows under the headline figures.
+  const TYPES = ["وضعیت", "تعدیل", "مابه‌التفاوت"] as const;
+  const statementsByType = TYPES.map((type) => {
+    const rows = statements.filter((statement) => statement.type === type);
+    return { type, count: rows.length, amount: rows.reduce((sum, statement) => sum + (Number(statement.amount) || 0), 0) };
+  });
+  const incomeByType = (value: (row: IncomeTypeSummary) => string, title?: (row: IncomeTypeSummary) => string) =>
+    TYPES.map((type) => {
+      const row = income.by_type?.find((item) => item.type === type);
+      return { label: type, value: row ? value(row) : "—", title: row ? title?.(row) : undefined };
+    });
+
   return (
     <div className="to-page">
       <PageTitle
@@ -79,10 +93,16 @@ export function ContractDetailScreen() {
       <KpiStrip
         items={[
           { label: "مبلغ قرارداد", value: amount.short, title: amount.full },
-          { label: "صورت‌وضعیت‌ها", value: toFa(String(contract.statement_count)), hint: progress !== null ? `«وضعیت»: ${toFa(Math.round(progress * 100).toString())}٪ مبلغ قرارداد` : undefined, tone: over ? "warn" : "default" },
-          { label: "ناخالص قطعی‌ها", value: finalGross.short, title: finalGross.full },
-          { label: "خالص بستانکاری قطعی", value: finalNet.short, title: finalNet.full, tone: "good" },
-          { label: "نامه‌های درآمد", value: toFa(String(income.total_count)), hint: `${toFa(String(income.draft_count))} پیش‌نویس · جمع بستانکاری ${receivable.short}`, tone: income.draft_count > 0 ? "warn" : "default" },
+          {
+            label: "صورت‌وضعیت‌ها",
+            value: toFa(String(contract.statement_count)),
+            hint: progress !== null ? `«وضعیت»: ${toFa(Math.round(progress * 100).toString())}٪ مبلغ قرارداد` : undefined,
+            tone: over ? "warn" : "default",
+            breakdown: statementsByType.map((row) => ({ label: `${row.type} (${toFa(String(row.count))})`, value: formatCompactRial(row.amount).short, title: formatCompactRial(row.amount).full })),
+          },
+          { label: "ناخالص قطعی‌ها", value: finalGross.short, title: finalGross.full, breakdown: incomeByType((row) => formatCompactRial(row.final_gross_total ?? "0").short, (row) => formatCompactRial(row.final_gross_total ?? "0").full) },
+          { label: "خالص بستانکاری قطعی", value: finalNet.short, title: finalNet.full, tone: "good", breakdown: incomeByType((row) => formatCompactRial(row.final_net_receivable_total).short, (row) => formatCompactRial(row.final_net_receivable_total).full) },
+          { label: "نامه‌های درآمد", value: toFa(String(income.total_count)), hint: `${toFa(String(income.draft_count))} پیش‌نویس · جمع بستانکاری ${receivable.short}`, tone: income.draft_count > 0 ? "warn" : "default", breakdown: incomeByType((row) => `${toFa(String(row.total_count))}${row.draft_count ? ` (${toFa(String(row.draft_count))} پیش‌نویس)` : ""}`) },
         ]}
       />
       {progress !== null && (

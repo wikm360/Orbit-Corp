@@ -55,26 +55,25 @@ export function ContractsScreen() {
       {
         title: "قرارداد",
         ...sortable(query, "display_name"),
-        width: 260,
         render: (_, row) => (
           <TwoLine primary={<Link href={`/technical-office/contracts/${row.id}`} className="to-link-strong">{row.display_name}</Link>} secondary={row.contract_no} dirSecondary="ltr" />
         ),
       },
     ];
-    if (show("contractor")) cols.push({ title: "پیمانکار", ...sortable(query, "contractor_company"), ...textFilter(query, "contractor_company", "پیمانکار", facets?.contractor_companies), width: 170, render: (_, row) => row.contractor_company });
-    if (show("employer")) cols.push({ title: "کارفرما", ...sortable(query, "employer"), ...textFilter(query, "employer", "کارفرما", facets?.employers), width: 150, render: (_, row) => row.employer ?? <span className="to-muted">—</span> });
-    if (show("province")) cols.push({ title: "استان", ...sortable(query, "province"), ...textFilter(query, "province", "استان", facets?.provinces), width: 100, render: (_, row) => row.province ?? <span className="to-muted">—</span> });
+    if (show("contractor")) cols.push({ title: "پیمانکار", ...sortable(query, "contractor_company"), ...textFilter(query, "contractor_company", "پیمانکار", facets?.contractor_companies), width: 150, render: (_, row) => row.contractor_company });
+    if (show("employer")) cols.push({ title: "کارفرما", ...sortable(query, "employer"), ...textFilter(query, "employer", "کارفرما", facets?.employers), width: 130, render: (_, row) => row.employer ?? <span className="to-muted">—</span> });
+    if (show("province")) cols.push({ title: "استان", ...sortable(query, "province"), ...textFilter(query, "province", "استان", facets?.provinces), width: 90, render: (_, row) => row.province ?? <span className="to-muted">—</span> });
     if (show("discipline")) cols.push({ title: "رشته کار", ...textFilter(query, "discipline", "رشته کار", facets?.disciplines), width: 140, render: (_, row) => row.discipline ?? <span className="to-muted">—</span> });
     if (show("supervisor")) cols.push({ title: "دستگاه نظارت", ...textFilter(query, "supervisor", "دستگاه نظارت", facets?.supervisors), width: 160, render: (_, row) => row.supervisor ?? <span className="to-muted">—</span> });
-    if (show("date")) cols.push({ title: "تاریخ", ...sortable(query, "contract_date"), ...rangeFilter(query, "date_from", "date_to", "date"), width: 110, render: (_, row) => (row.contract_date ? <span dir="ltr">{toFa(row.contract_date)}</span> : <span className="to-muted">—</span>) });
+    if (show("date")) cols.push({ title: "تاریخ", ...sortable(query, "contract_date"), ...rangeFilter(query, "date_from", "date_to", "date"), width: 100, render: (_, row) => (row.contract_date ? <span dir="ltr">{toFa(row.contract_date)}</span> : <span className="to-muted">—</span>) });
     if (show("duration")) cols.push({ title: "مدت", ...sortable(query, "duration_months"), className: "to-num-col", width: 90, render: (_, row) => (row.duration_months != null ? <span className="to-num">{toFa(String(row.duration_months))}</span> : <span className="to-muted">—</span>) });
-    cols.push({ title: "مبلغ (ریال)", ...sortable(query, "amount"), ...rangeFilter(query, "amount_min", "amount_max", "amount"), className: "to-num-col", width: 150, render: (_, row) => (row.amount ? <span className="to-num">{formatNumber(row.amount)}</span> : <span className="to-muted">—</span>) });
+    cols.push({ title: "مبلغ (ریال)", ...sortable(query, "amount"), ...rangeFilter(query, "amount_min", "amount_max", "amount"), className: "to-num-col", width: 140, render: (_, row) => (row.amount ? <span className="to-num">{formatNumber(row.amount)}</span> : <span className="to-muted">—</span>) });
     if (show("status")) {
       cols.push({
         title: "وضعیت",
         ...sortable(query, "status"),
         ...choiceFilter(query, "status", Object.entries(CONTRACT_STATUS_LABEL).map(([value, label]) => ({ value, label })), true),
-        width: 90,
+        width: 120,
         render: (_, row) => <ContractStatusTag status={row.status} />,
       });
     }
@@ -117,7 +116,7 @@ export function ContractsScreen() {
 
   return (
     <div className="to-page">
-      <PageTitle title="قراردادها" description="فهرست قراردادهای شرکت‌های هم‌مجموعه؛ روی سرستون هر ستون فیلتر و مرتب‌سازی دارید." crumbs={[{ label: "دفتر فنی", href: "/technical-office/contracts" }, { label: "قراردادها" }]} />
+      <PageTitle title="قراردادها" crumbs={[{ label: "دفتر فنی", href: "/technical-office/contracts" }, { label: "قراردادها" }]} />
       <KpiStrip
         items={[
           { label: "قراردادها", value: toFa(String(summary?.total_count ?? 0)) },
@@ -131,6 +130,7 @@ export function ContractsScreen() {
         query={query}
         searchPlaceholder="جست‌وجوی نام، شمارهٔ قرارداد یا پیمانکار…"
         chips={visibleChips}
+        sortLabels={{ display_name: "قرارداد", contractor_company: "پیمانکار", employer: "کارفرما", province: "استان", contract_date: "تاریخ", duration_months: "مدت", amount: "مبلغ", status: "وضعیت" }}
         primary={{ label: "قرارداد جدید", onClick: () => setFormTarget(null) }}
         columns={{ choices: OPTIONAL, visible: columnsState.visible, onChange: columnsState.setVisible, onReset: columnsState.reset }}
         actions={[

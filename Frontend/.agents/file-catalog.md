@@ -216,3 +216,5 @@
 - `src/shared/components/layout/ThemeToggle.tsx` — کلید تم (تاریک/روشن) در ریل آیکون سایدبار.
 - `src/shared/theme/useThemeMode.ts` — حالت مؤثر تم (`"dark" | "light"`) برای AntD/ECharts/کد وابسته به پالت.
 - `src/features/chat/hooks/useCalmGrid.ts` — در چتِ دارای پیام، گرید پس‌زمینه را کم‌رنگ و غیرتعاملی می‌کند (`html[data-grid-calm]`).
+
+- src/shared/lib/uiEffects.ts — کلیدهای روشن/خاموش جلوه‌های تصویری (نشانگر، گرید، درخشش) با ذخیره در localStorage و `useEffects()`؛ UI در ProfileScreen.

@@ -34,6 +34,9 @@
   --text-muted: #8a918d;
   --text-on-accent: #fff;
   --text-on-white: #16332b;
+  /* Peyda Regular is thin at UI sizes; a hairline stroke gives it a medium weight (heavier on light paper). */
+  --text-stroke: 0.14px;
+  --text-stroke-medium: 0.3px;
   --cursor-ink: rgba(255, 255, 255, 0.88);
   --grid-dot: rgba(255, 255, 255, 0.07);
 
@@ -138,7 +141,7 @@ html.light {
   --bg-input: #f7f7f4;
   --bg-row-hover: rgba(20, 24, 22, 0.045);
 
-  --accent: #14807e;
+  --accent: #127776;
   --accent-hover: #0f6b69;
   --accent-press: #0b5755;
   --accent-soft: rgba(20, 128, 126, 0.1);
@@ -157,10 +160,12 @@ html.light {
   --danger: #cf3535;
 
   --text-primary: #17181a;
-  --text-secondary: #474c49;
-  --text-muted: #666c68;
+  --text-secondary: #3d4240;
+  --text-muted: #565c58;
   --text-on-accent: #fff;
   --text-on-white: #fff;
+  --text-stroke: 0.26px;
+  --text-stroke-medium: 0.42px;
   --cursor-ink: rgba(23, 24, 26, 0.8);
   --grid-dot: rgba(23, 24, 26, 0.13);
 

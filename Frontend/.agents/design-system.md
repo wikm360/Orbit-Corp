@@ -88,3 +88,8 @@ Storybook در repo وجود ندارد. ظاهر shell با tokenها و compat
 - `InteractiveDotGrid` با تغییر کلاس `<html>` پالت را دوباره می‌خواند.
 
 - Badgeهای وضعیت (`Badge` مشترک: success/warning/error) در هر دو تم با توکن‌های پالت رنگ می‌گیرند (انتهای `hostpay.css`)، نه رنگ‌های مشتق AntD که در تم روشن گل‌آلود می‌شد.
+
+- جلوه‌های تصویری قابل خاموش‌شدن (پروفایل ← «جلوه‌های تصویری»): `shared/lib/uiEffects.ts` سه کلید `cursor` (نشانگر سفارشی)، `grid` (گرید نقطه‌ای؛ کامپوننت `null` برمی‌گرداند و canvas/listenerها حذف می‌شوند) و `glow` (دو لکهٔ blur شدهٔ `body::before/::after`) را در localStorage کلید `orbit-fx` نگه می‌دارد و روی `<html>` به‌صورت `data-fx-<name>="off"` منعکس می‌کند؛ اسکریپت inline در `<head>` ریشه قبل از اولین paint همین attributeها را می‌گذارد. انتخاب **per-browser** است (کندی به دستگاه وابسته است). جلوهٔ جدید سنگین بسازی، همین‌جا یک کلید برایش اضافه کن.
+
+- فونت فارسی: **Peyda** (`public/fonts/Peyda-{Regular,Bold,Black}.ttf` با `next/font/local` در `app/layout.tsx`، متغیر `--font-peyda`)؛ همهٔ مصرف‌کننده‌ها (Tailwind `font-sans`، AntD، ECharts، دکمه/ورودی‌ها) از توکن واحد `--font-fa` در `globals.css` می‌خوانند — برای امتحان فونت دیگر فقط همان یک خط را عوض کن. Vazirmatn فقط fallback است (`preload: false`)؛ Peyda وزن medium ندارد (۵۰۰–۵۹۹ → Regular). Kalameh و Vazir.ttf هم در `public/fonts` هستند ولی وصل نشده‌اند. خروجی‌های Word/ارائه همچنان Vazirmatn را صریح استفاده می‌کنند.
+- وزن Peyda: Regular در اندازهٔ UI نازک است؛ `body.orbit-body` یک `-webkit-text-stroke` مویی (توکن‌های `--text-stroke` / `--text-stroke-medium` در tokens.css؛ در تم روشن ضخیم‌تر) می‌گیرد تا وزن «medium» شبیه‌سازی شود. `.font-medium` و `.to-link-strong` استروک بیشتر دارند؛ تیترهای پاسخ چت Bold‌اند. اگر فونت عوض شد (مثلاً Vazirmatn) این استروک را صفر کن.

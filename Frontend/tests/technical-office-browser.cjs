@@ -38,7 +38,7 @@ const income = (i) => ({ id: `i${i}`, statement_id: 's0', letter_no: `L-${i}`, l
     if (ep === '/technical-office/contracts/c0' && method === 'GET') return json({ ...contracts[0], statement_count: 5, final_gross_total: '0', final_net_total: '0' });
     if (ep === '/technical-office/contracts/c0/income-summary') return json({ total_count: 3, draft_count: 3, final_count: 0, gross_total: '0', net_receivable_total: '0', final_net_receivable_total: '0' });
     if (ep === '/technical-office/contracts/c0' && method === 'DELETE') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
-    if (ep === '/technical-office/statements') return json({ items: [stmt(1), stmt(2)], total: 2, summary: { total_count: 2, total_amount: '2000000000', final_count: 0, final_amount: '0', non_final_count: 2, non_final_amount: '2000000000', by_type: [{ type: 'وضعیت', count: 2, amount: '2000000000' }] } });
+    if (ep === '/technical-office/statements') return json({ items: [stmt(1), stmt(2)], total: 2, summary: { total_count: 2, total_amount: '2000000000', final_count: 0, final_amount: '0', non_final_count: 2, non_final_amount: '2000000000', by_type: [{ type: 'وضعیت', count: 2, amount: '2000000000', final_count: 0, final_amount: '0' }, { type: 'تعدیل', count: 0, amount: '0', final_count: 0, final_amount: '0' }, { type: 'مابه‌التفاوت', count: 0, amount: '0', final_count: 0, final_amount: '0' }] } });
     if (ep === '/technical-office/incomes') return json({ items: [income(1), income(2), income(3)], total: 3, summary: { total_count: 3, draft_count: 3, final_count: 0, gross_total: '3000000000', net_receivable_total: '2970000000', final_net_receivable_total: '0' } });
     if (ep === '/technical-office/incomes/bulk-workflow') return json({ updated: 2, missing: [] });
     if (/^\/technical-office\/statements\/[^/]+\/incomes$/.test(ep) && method === 'GET') return json([income(1), income(2)]);
@@ -74,6 +74,25 @@ const income = (i) => ({ id: `i${i}`, statement_id: 's0', letter_no: `L-${i}`, l
   assert.equal(call.query.get('order'), 'asc');
   assert.match(page.url(), /sort=amount%3Aasc|sort=amount:asc/);
   console.log('PASS: clicking a header sorts on the server and is kept in the URL');
+
+  // third state + several columns at once
+  await header('مبلغ').click();
+  call = await waitList('/technical-office/contracts', (q) => q.get('order_by') === 'amount' && q.get('order') === 'desc', 'second click = descending');
+  await header('مبلغ').click();
+  call = await waitList('/technical-office/contracts', (q) => q.get('order_by') === 'created_at', 'third click clears the sort');
+  assert.doesNotMatch(page.url(), /sort=/);
+  await header('استان').click();
+  await header('مبلغ').click();
+  call = await waitList('/technical-office/contracts', (q) => q.get('order_by') === 'province,amount', 'two columns sorted together');
+  assert.equal(call.query.get('order'), 'asc,asc');
+  await page.getByRole('button', { name: 'حذف مرتب‌سازی استان' }).click();
+  await waitList('/technical-office/contracts', (q) => q.get('order_by') === 'amount', 'sort chip removed');
+  await header('مبلغ').click();
+  await header('مبلغ').click();
+  await waitList('/technical-office/contracts', (q) => q.get('order_by') === 'created_at', 'cleared again');
+  await header('مبلغ').click();
+  await waitList('/technical-office/contracts', (q) => q.get('order_by') === 'amount' && q.get('order') === 'asc', 'sorting works again after clearing');
+  console.log('PASS: a column cycles ascending → descending → off, and several columns can be sorted together');
 
   await page.getByRole('textbox', { name: /جست‌وجوی نام/ }).fill('الف');
   call = await waitList('/technical-office/contracts', (q) => q.get('q') === 'الف', 'debounced search');
@@ -138,6 +157,8 @@ const income = (i) => ({ id: `i${i}`, statement_id: 's0', letter_no: `L-${i}`, l
   // ------------------------------------------------------------------ statements
   await page.goto(`${BASE}/technical-office/statements`, { waitUntil: 'load' });
   await page.getByText('پروژه 0').first().waitFor({ timeout: 60000 });
+  assert.equal(await page.locator('.to-kpi__breakdown').first().locator('> span').count(), 3, 'each statements KPI lists the three types');
+  assert.ok((await page.locator('.to-kpi__breakdown').count()) >= 4);
   await page.locator('.to-quick').getByText('تعدیل').click();
   await waitList('/technical-office/statements', (q) => q.get('type') === 'تعدیل', 'quick type filter');
   console.log('PASS: statements quick type switch filters on the server');

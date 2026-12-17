@@ -21,7 +21,7 @@ import { useListQuery } from "../hooks/useListQuery";
 import { useRemoteList } from "../hooks/useRemoteList";
 import { useToast } from "../hooks/useToast";
 import { APPROVAL_STAGE_LABEL, formatCompactRial, formatNumber, toFa } from "../lib/format";
-import type { ApprovalStage, Income, Statement } from "../types";
+import type { ApprovalStage, Income, Statement, StatementTypeTotal } from "../types";
 import { DeleteDialog } from "./dialogs/DeleteDialog";
 import { ImportDialog } from "./dialogs/ImportDialog";
 import { IncomeFormDialog } from "./dialogs/IncomeFormDialog";
@@ -166,7 +166,6 @@ export function StatementsTable({ fixed, embedded = false, onChanged }: { fixed?
         title: "پروژه / قرارداد",
         ...sortable(query, "project_name"),
         ...textFilter(query, "project_name", "نام پروژه"),
-        width: 250,
         render: (_, row) => (
           <TwoLine
             primary={<Link href={`/technical-office/contracts/${row.contract_id}`} className="to-link-strong">{row.project_name || row.contract_display_name || "—"}</Link>}
@@ -176,21 +175,21 @@ export function StatementsTable({ fixed, embedded = false, onChanged }: { fixed?
       });
     }
     if (show("type")) {
-      cols.push({ title: "نوع", ...sortable(query, "type"), ...choiceFilter(query, "type", TYPES.map((value) => ({ value, label: value })), true), width: 100, render: (_, row) => row.type });
+      cols.push({ title: "نوع", ...sortable(query, "type"), ...choiceFilter(query, "type", TYPES.map((value) => ({ value, label: value })), true), width: 90, render: (_, row) => row.type });
     }
     if (show("section")) {
-      cols.push({ title: "بخش", ...choiceFilter(query, "section", SECTIONS.map((value) => ({ value, label: value })), true), width: 110, render: (_, row) => row.section });
+      cols.push({ title: "بخش", ...choiceFilter(query, "section", SECTIONS.map((value) => ({ value, label: value })), true), width: 100, render: (_, row) => row.section });
     }
     if (show("statement_no")) {
-      cols.push({ title: "شماره", ...sortable(query, "statement_no"), ...textFilter(query, "statement_no", "شمارهٔ صورت‌وضعیت"), width: 80, render: (_, row) => <span dir="ltr">{row.statement_no}</span> });
+      cols.push({ title: "شماره", ...sortable(query, "statement_no"), ...textFilter(query, "statement_no", "شمارهٔ صورت‌وضعیت"), width: 70, render: (_, row) => <span dir="ltr">{row.statement_no}</span> });
     }
     if (show("period")) {
       cols.push({
         title: "دوره",
         ...sortable(query, "period_to"),
         ...rangeFilter(query, "period_from", "period_to", "date"),
-        width: 180,
-        render: (_, row) => (row.period_from || row.period_to ? <span className="to-period" dir="ltr">{row.period_from || "…"} ← {row.period_to || "…"}</span> : <span className="to-muted">—</span>),
+        width: 165,
+        render: (_, row) => (row.period_from || row.period_to ? <span className="to-period"><bdi dir="ltr">{row.period_from || "…"}</bdi> ← <bdi dir="ltr">{row.period_to || "…"}</bdi></span> : <span className="to-muted">—</span>),
       });
     }
     cols.push({
@@ -198,7 +197,7 @@ export function StatementsTable({ fixed, embedded = false, onChanged }: { fixed?
       ...sortable(query, "amount"),
       ...rangeFilter(query, "amount_min", "amount_max", "amount"),
       className: "to-num-col",
-      width: 150,
+      width: 135,
       render: (_, row) => <span className="to-num">{formatNumber(row.amount)}</span>,
     });
     if (show("final")) {
@@ -206,7 +205,7 @@ export function StatementsTable({ fixed, embedded = false, onChanged }: { fixed?
         title: "قطعی",
         ...sortable(query, "is_final"),
         ...choiceFilter(query, "is_final", [{ value: "true", label: "قطعی" }, { value: "false", label: "غیرقطعی" }]),
-        width: 100,
+        width: 95,
         render: (_, row) => <FinalTag isFinal={row.is_final} />,
       });
     }
@@ -220,7 +219,7 @@ export function StatementsTable({ fixed, embedded = false, onChanged }: { fixed?
           { value: "pending_employer", label: "منتظر کارفرما" },
           { value: "approved", label: "تأیید کامل" },
         ]),
-        width: 170,
+        width: 150,
         render: (_, row) => <ApprovalStages statement={row} />,
       });
     }
@@ -266,16 +265,19 @@ export function StatementsTable({ fixed, embedded = false, onChanged }: { fixed?
   const total = formatCompactRial(summary?.total_amount ?? "0");
   const final = formatCompactRial(summary?.final_amount ?? "0");
   const nonFinal = formatCompactRial(summary?.non_final_amount ?? "0");
+  /** One row per statement type (وضعیت / تعدیل / مابه‌التفاوت) under a headline figure. */
+  const byType = (value: (row: StatementTypeTotal) => string, title?: (row: StatementTypeTotal) => string) =>
+    (summary?.by_type ?? []).map((row) => ({ label: row.type, value: value(row), title: title?.(row) }));
 
   return (
     <div className="to-block">
       {!embedded && (
         <KpiStrip
           items={[
-            { label: "صورت‌وضعیت‌ها", value: toFa((summary?.total_count ?? 0).toLocaleString("en-US")), hint: summary?.by_type.filter((row) => row.count > 0).map((row) => `${row.type} ${toFa(String(row.count))}`).join(" · ") },
-            { label: "جمع مبالغ", value: total.short, title: total.full },
-            { label: "قطعی", value: final.short, title: final.full, tone: "good", hint: `${toFa(String(summary?.final_count ?? 0))} مورد` },
-            { label: "غیرقطعی", value: nonFinal.short, title: nonFinal.full, tone: "warn", hint: `${toFa(String(summary?.non_final_count ?? 0))} مورد` },
+            { label: "صورت‌وضعیت‌ها", value: toFa((summary?.total_count ?? 0).toLocaleString("en-US")), breakdown: byType((row) => toFa(String(row.count))) },
+            { label: "جمع مبالغ", value: total.short, title: total.full, breakdown: byType((row) => formatCompactRial(row.amount).short, (row) => formatCompactRial(row.amount).full) },
+            { label: "قطعی", value: final.short, title: final.full, tone: "good", hint: `${toFa(String(summary?.final_count ?? 0))} مورد`, breakdown: byType((row) => formatCompactRial(row.final_amount).short, (row) => formatCompactRial(row.final_amount).full) },
+            { label: "غیرقطعی", value: nonFinal.short, title: nonFinal.full, tone: "warn", hint: `${toFa(String(summary?.non_final_count ?? 0))} مورد`, breakdown: byType((row) => formatCompactRial(Number(row.amount) - Number(row.final_amount)).short, (row) => formatCompactRial(Number(row.amount) - Number(row.final_amount)).full) },
           ]}
         />
       )}
@@ -283,6 +285,7 @@ export function StatementsTable({ fixed, embedded = false, onChanged }: { fixed?
         query={query}
         searchPlaceholder="جست‌وجوی پروژه، شمارهٔ قرارداد یا صورت‌وضعیت…"
         chips={chips}
+        sortLabels={{ project_name: "پروژه", type: "نوع", statement_no: "شماره", period_to: "دوره", amount: "مبلغ", is_final: "قطعی" }}
         primary={{ label: "صورت‌وضعیت جدید", onClick: () => setFormTarget({ contractId: fixed?.contract_id }) }}
         columns={{ choices: OPTIONAL, visible: columnsState.visible, onChange: columnsState.setVisible, onReset: columnsState.reset }}
         actions={[

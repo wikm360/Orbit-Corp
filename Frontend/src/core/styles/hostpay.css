@@ -412,7 +412,7 @@ html.hp-custom-cursor-enabled * { cursor: none !important; }
 
 /* Hostpay type, scrollbars, and shared dark surfaces. */
 body.orbit-body,
-body.orbit-body :is(button, input, select, textarea) { font-family: var(--font-latin), var(--font-vazirmatn), Tahoma, sans-serif; }
+body.orbit-body :is(button, input, select, textarea) { font-family: var(--font-latin), var(--font-fa), var(--font-vazirmatn), Tahoma, sans-serif; }
 body.orbit-body { background: var(--bg-base); }
 .orbit-loading-screen { display: flex; min-height: 100%; align-items: center; justify-content: center; gap: 12px; color: var(--text-secondary); background: var(--bg-frame); font-size: 13px; }
 .orbit-loading-screen__spinner { width: 18px; height: 18px; border: 2px solid var(--border-soft); border-top-color: var(--accent); border-radius: 50%; animation: hp-spin .8s linear infinite; }
@@ -611,3 +611,13 @@ body.orbit-body ::-webkit-scrollbar-track { background: transparent; }
 .orbit-badge.orbit-badge.ant-tag-filled.ant-tag-success:not(.ant-tag-disabled) { border-color: var(--accent-border); background: var(--status-invoice-bg); color: var(--status-invoice-text); }
 .orbit-badge.orbit-badge.ant-tag-filled.ant-tag-warning:not(.ant-tag-disabled) { border-color: transparent; background: var(--violet-soft); color: var(--violet-text); }
 .orbit-badge.orbit-badge.ant-tag-filled.ant-tag-error:not(.ant-tag-disabled) { border-color: color-mix(in srgb, var(--danger) 40%, transparent); background: color-mix(in srgb, var(--danger) 10%, transparent); color: var(--danger); }
+
+/* Effect switches (profile → «جلوه‌های تصویری»): the big blurred ambient glows are among the costliest layers on old GPUs. */
+html[data-fx-glow="off"] body.orbit-body::before,
+html[data-fx-glow="off"] body.orbit-body::after { display: none; }
+
+/* Faux medium weight for the thin Persian font (see --text-stroke in tokens.css). Bold/Black faces keep their own weight. */
+body.orbit-body { -webkit-text-stroke: var(--text-stroke) currentColor; }
+.font-medium, [class*="font-medium"], .to-link-strong, .to-two-line__primary { -webkit-text-stroke: var(--text-stroke-medium) currentColor; }
+.hp-custom-cursor, .dot-grid-background { -webkit-text-stroke: 0; }
+.assistant-answer-card :is(h1, h2, h3, h4, h5) { font-weight: 700; }

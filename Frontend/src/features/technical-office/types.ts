@@ -61,6 +61,8 @@ export interface StatementTypeTotal {
   type: StatementType;
   count: number;
   amount: string;
+  final_count: number;
+  final_amount: string;
 }
 
 /** Aggregates over the ENTIRE filtered set — independent of pagination (page-end totals). */
@@ -162,13 +164,28 @@ export interface BulkWorkflowResult {
   missing: string[];
 }
 
+/** The same income totals for one statement type (وضعیت / تعدیل / مابه‌التفاوت). */
+export interface IncomeTypeSummary {
+  type: StatementType;
+  total_count: number;
+  draft_count: number;
+  final_count: number;
+  gross_total: string;
+  final_gross_total?: string;
+  net_receivable_total: string;
+  final_net_receivable_total: string;
+}
+
 export interface IncomeSummary {
   total_count: number;
   draft_count: number;
   final_count: number;
   gross_total: string;
+  final_gross_total?: string;
   net_receivable_total: string;
   final_net_receivable_total: string;
+  /** Present on the global income list only. */
+  by_type?: IncomeTypeSummary[];
 }
 
 export interface ProjectMatch {

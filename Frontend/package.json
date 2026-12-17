@@ -12,6 +12,7 @@
     "test:browser:batch": "node tests/batch-upload-browser.cjs",
     "test:browser:files": "node tests/file-manager-browser.cjs",
     "test:browser:technical-office": "node tests/technical-office-browser.cjs",
+    "test:browser:profile-effects": "node tests/profile-effects-browser.cjs",
     "test:browser:resume": "node tests/chat-resume-browser.cjs"
   },
   "dependencies": {

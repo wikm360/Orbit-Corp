@@ -43,6 +43,12 @@ async def test_contracts_sort_filters_summary_and_facets(client):
     filtered = (await client.get(f"{BASE}/contracts?province=کرمان&limit=1", headers=root)).json()
     assert filtered["summary"]["total_count"] == 2 and filtered["summary"]["amount_total"] == "500.00"
 
+    # Several columns at once: company first, then amount inside each company.
+    asc_asc = (await client.get(f"{BASE}/contracts?order_by=contractor_company,amount&order=asc,asc", headers=root)).json()
+    assert [i["contract_no"] for i in asc_asc["items"]] == ["C-3", "A-1", "B-2"]
+    asc_desc = (await client.get(f"{BASE}/contracts?order_by=contractor_company,amount&order=asc,desc", headers=root)).json()
+    assert [i["contract_no"] for i in asc_desc["items"]] == ["A-1", "C-3", "B-2"]
+    assert (await client.get(f"{BASE}/contracts?order_by=amount,nope", headers=root)).status_code == 400
     assert (await client.get(f"{BASE}/contracts?order_by=nope", headers=root)).status_code == 400
     assert (await client.get(f"{BASE}/contracts?date_from=garbage", headers=root)).status_code == 400
 
@@ -68,6 +74,9 @@ async def test_statements_filters_sort_and_whole_set_summary(client):
     page = (await client.get(f"{BASE}/statements?order_by=amount&order=desc&limit=2", headers=root)).json()
     assert [i["id"] for i in page["items"]] == [s2["id"], s3["id"]] and page["total"] == 3
     assert page["summary"]["total_count"] == 3 and page["summary"]["total_amount"] == "900.00"
+    typed = {row["type"]: row for row in page["summary"]["by_type"]}
+    assert typed["تعدیل"]["final_count"] == 1 and typed["تعدیل"]["final_amount"] == "500.00"
+    assert typed["وضعیت"]["count"] == 2 and typed["وضعیت"]["final_count"] == 0
 
     assert (await client.get(f"{BASE}/statements?type=وضعیت,تعدیل", headers=root)).json()["total"] == 3
     assert (await client.get(f"{BASE}/statements?amount_min=200&amount_max=400", headers=root)).json()["items"][0]["id"] == s3["id"]
@@ -107,6 +116,10 @@ async def test_incomes_filters_sort_summary_and_bulk_workflow(client):
     assert [i["id"] for i in page["items"]] == [i2["id"], i3["id"]] and page["total"] == 3
     assert page["summary"]["total_count"] == 3 and page["summary"]["gross_total"] == "6000.00"
     assert page["summary"]["draft_count"] == 3 and page["summary"]["final_count"] == 0
+    by_type = {row["type"]: row for row in page["summary"]["by_type"]}
+    assert by_type["وضعیت"]["total_count"] == 2 and by_type["وضعیت"]["gross_total"] == "4000.00"
+    assert by_type["تعدیل"]["total_count"] == 1 and by_type["مابه‌التفاوت"]["total_count"] == 0
+    assert page["summary"]["final_gross_total"] == "0" or page["summary"]["final_gross_total"] == "0.00"
 
     assert (await client.get(f"{BASE}/incomes?contract_id={b['id']}", headers=root)).json()["total"] == 1
     assert (await client.get(f"{BASE}/incomes?statement_id={sa['id']}", headers=root)).json()["total"] == 2
@@ -122,6 +135,8 @@ async def test_incomes_filters_sort_summary_and_bulk_workflow(client):
     assert (await client.get(f"{BASE}/incomes?workflow_status=final", headers=root)).json()["total"] == 2
     summary = (await client.get(f"{BASE}/incomes", headers=root)).json()["summary"]
     assert summary["final_count"] == 2 and summary["draft_count"] == 1
+    assert summary["final_gross_total"] == "4000.00"  # i1 (1000) + i2 (3000) were finalized
+    assert {row["type"]: row["final_gross_total"] for row in summary["by_type"]}["وضعیت"] == "4000.00"
 
     ghost = "00000000-0000-0000-0000-000000000001"
     undone = await client.post(f"{BASE}/incomes/bulk-workflow", json={"income_ids": [i1["id"], ghost], "action": "unfinalize"}, headers=root)

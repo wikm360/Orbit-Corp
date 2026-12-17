@@ -51,3 +51,8 @@
 .pf-note { margin: 0; padding: 10px 12px; border: 1px solid var(--divider); border-radius: var(--r-md); background: var(--bg-panel-2); color: var(--text-secondary); font-size: 0.78rem; line-height: 1.8; }
 .pf-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent); border-radius: var(--r-md); background: color-mix(in srgb, var(--danger) 8%, transparent); color: var(--text-primary); font-size: 0.82rem; }
 .pf-skeleton { height: 220px; border-radius: var(--r-card); background: linear-gradient(90deg, var(--bg-panel-2), var(--border-soft), var(--bg-panel-2)); background-size: 200% 100%; animation: ocean-shimmer 2.4s linear infinite; }
+
+.pf-effects { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.pf-effects li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; border-top: 1px solid var(--divider); }
+.pf-effects label { color: var(--text-primary); font-size: 0.85rem; font-weight: 560; cursor: pointer; }
+.pf-effects p { margin: 2px 0 0; color: var(--text-muted); font-size: 0.74rem; line-height: 1.7; }

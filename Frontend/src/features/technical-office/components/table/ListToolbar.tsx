@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/shared/components/ui/Button";
 
 import type { ListQuery } from "../../hooks/useListQuery";
+import { toFa } from "../../lib/format";
 
 export interface ChipDef {
   /** API parameter names this chip stands for (a range uses two). */
@@ -16,11 +17,11 @@ export interface ChipDef {
   format?: (filters: Record<string, string>) => string;
 }
 
-function ChipRow({ defs, query }: { defs: ChipDef[]; query: ListQuery }) {
+function ChipRow({ defs, query, sortLabels }: { defs: ChipDef[]; query: ListQuery; sortLabels: Record<string, string> }) {
   const active = defs.filter((def) => def.keys.some((key) => query.filters[key]));
-  if (active.length === 0) return null;
+  if (active.length === 0 && query.sort.length === 0) return null;
   return (
-    <div className="to-chips" role="list" aria-label="فیلترهای فعال">
+    <div className="to-chips" role="list" aria-label="فیلترها و مرتب‌سازی فعال">
       {active.map((def) => (
         <span key={def.keys.join("|")} role="listitem" className="to-chip">
           <span className="to-chip__label">{def.label}:</span>
@@ -30,7 +31,19 @@ function ChipRow({ defs, query }: { defs: ChipDef[]; query: ListQuery }) {
           </button>
         </span>
       ))}
-      <button type="button" className="to-chips__clear" onClick={() => query.clearFilters()}>پاک کردن همه</button>
+      {active.length > 0 && <button type="button" className="to-chips__clear" onClick={() => query.clearFilters()}>پاک کردن همه</button>}
+      {query.sort.map((item, index) => {
+        const label = sortLabels[item.orderBy] ?? item.orderBy;
+        return (
+          <span key={`sort-${item.orderBy}`} role="listitem" className="to-chip to-chip--sort">
+            <span className="to-chip__label">{query.sort.length > 1 ? `مرتب‌سازی ${toFa(String(index + 1))}:` : "مرتب‌سازی:"}</span>
+            <span className="to-chip__value">{label} {item.order === "asc" ? "↑" : "↓"}</span>
+            <button type="button" className="to-chip__remove" onClick={() => query.clearSort(item.orderBy)} aria-label={`حذف مرتب‌سازی ${label}`}>
+              <X className="h-3 w-3" aria-hidden="true" />
+            </button>
+          </span>
+        );
+      })}
     </div>
   );
 }
@@ -88,6 +101,8 @@ interface ListToolbarProps {
   query: ListQuery;
   searchPlaceholder: string;
   chips: ChipDef[];
+  /** Column titles for the active-sort chips, keyed by the API's `order_by` value. */
+  sortLabels?: Record<string, string>;
   primary?: { label: string; onClick: () => void };
   /** Import / export entries of the «بیشتر» menu. */
   actions?: MenuAction[];
@@ -96,7 +111,7 @@ interface ListToolbarProps {
   children?: React.ReactNode;
 }
 
-export function ListToolbar({ query, searchPlaceholder, chips, primary, actions = [], columns, children }: ListToolbarProps) {
+export function ListToolbar({ query, searchPlaceholder, chips, sortLabels = {}, primary, actions = [], columns, children }: ListToolbarProps) {
   const imports = actions.filter((action) => action.group === "import");
   const exports = actions.filter((action) => action.group === "export");
   const menu: MenuProps["items"] = [
@@ -141,7 +156,7 @@ export function ListToolbar({ query, searchPlaceholder, chips, primary, actions 
           <Button size="md" onClick={primary.onClick}><Plus className="h-4 w-4" aria-hidden="true" />{primary.label}</Button>
         )}
       </div>
-      <ChipRow defs={chips} query={query} />
+      <ChipRow defs={chips} query={query} sortLabels={sortLabels} />
     </div>
   );
 }

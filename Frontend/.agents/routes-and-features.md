@@ -62,6 +62,6 @@
 - documents: selection بین folder/document، آپلود batch، وضعیت پردازش/خطا، عملیات retry/move/copy/delete، preview و permission project به یک ظاهر صرفاً جدولی محدود نیست.
 - volume-reports: wizard و query string برای شروع از File Manager، اجرای در حال پردازش، polling، منطق review، تنظیمات و modalهای فایل تعامل نزدیک دارند. انواع و helperهای lib قبل از بازنویسی screen بخوان.
 - management-presentation: canvas اسلاید با نسبت 16:9 ثابت و scale responsive، چاپ/PDF، export مستقل HTML و CSS چاپ در globals.css دارد.
-- technical-office: همهٔ sort/فیلتر/جمع‌ها سمت سرور است و export همان پارامترهای جدول را می‌گیرد (`useListQuery().params`)؛ فهرست‌های صفحه‌بندی‌شده و sortable، import پیش‌نمایش، export، داده‌های قرارداد/صورت وضعیت/درآمد و حالت finalized را در API و dialogs حفظ کن.
+- technical-office: مرتب‌سازی چندستونه (کلیک ← صعودی ← نزولی ← خاموش؛ ستون‌ها به ترتیب کلیک اولویت می‌گیرند و به‌صورت چیپ دیده/حذف می‌شوند)؛ همهٔ sort/فیلتر/جمع‌ها سمت سرور است و export همان پارامترهای جدول را می‌گیرد (`useListQuery().params`)؛ فهرست‌های صفحه‌بندی‌شده و sortable، import پیش‌نمایش، export، داده‌های قرارداد/صورت وضعیت/درآمد و حالت finalized را در API و dialogs حفظ کن.
 - daily-payments: حالات batch، preview، flags، job progress، unresolved matches و ویرایش ردیف‌ها بخش اصلی UX هستند.
 - admin و workspace: کنترل‌های UI بر role و permission بنا شده‌اند؛ در ریفکتور، نمایش/مخفی‌کردن کنترل‌های مجاز و در حال تغییر را با حذف قابلیت اشتباه نگیر.

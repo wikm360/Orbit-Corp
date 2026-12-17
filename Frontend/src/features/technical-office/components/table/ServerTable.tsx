@@ -84,9 +84,9 @@ export function ServerTable<T extends object>({ columns, rows, total, loading, e
         onChange={(pagination, _filters, sorter, extra) => {
           if (extra.action === "paginate") query.setPage(pagination.current ?? 1, pagination.pageSize);
           if (extra.action === "sort") {
-            const single = Array.isArray(sorter) ? sorter[0] : sorter;
-            const key = single?.columnKey ?? single?.field;
-            if (key && single?.order) query.setSort({ orderBy: String(key), order: single.order === "ascend" ? "asc" : "desc" });
+            // AntD hands back every sorted column in priority order; clicking cycles a column ascending → descending → off.
+            const list = (Array.isArray(sorter) ? sorter : [sorter]).filter((item) => item?.order && (item.columnKey ?? item.field));
+            query.setSort(list.map((item) => ({ orderBy: String(item.columnKey ?? item.field), order: item.order === "ascend" ? ("asc" as const) : ("desc" as const) })));
           }
         }}
       />
@@ -96,10 +96,12 @@ export function ServerTable<T extends object>({ columns, rows, total, loading, e
 
 /** Column props for a server-sorted column: `key` is the API's `order_by` value. */
 export function sortable(query: ListQuery, key: string) {
+  const index = query.sort.findIndex((item) => item.orderBy === key);
+  const active = index >= 0 ? query.sort[index] : undefined;
   return {
     key,
-    sorter: true as const,
-    sortOrder: query.sort.orderBy === key ? ((query.sort.order === "asc" ? "ascend" : "descend") as "ascend" | "descend") : null,
-    sortDirections: ["ascend", "descend"] as ("ascend" | "descend")[],
+    // Several columns can be sorted at once: sorted ones keep their click order, a newly sorted column goes last.
+    sorter: { multiple: active ? 100 - index : 1 },
+    sortOrder: active ? ((active.order === "asc" ? "ascend" : "descend") as "ascend" | "descend") : null,
   };
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { Switch } from "antd";
 import { LogOut, RefreshCw } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -9,6 +10,7 @@ import { useAuthStore } from "@/features/auth/hooks/useAuthStore";
 import { Badge } from "@/shared/components/ui/Badge";
 import { Button } from "@/shared/components/ui/Button";
 import { formatQuotaReset, friendlyErrorMessage } from "@/shared/lib/errorMessages";
+import { EFFECT_NAMES, setEffects, useEffects, type EffectName } from "@/shared/lib/uiEffects";
 import type { MyUsage, QuotaWindow, UserQuota } from "@/shared/types";
 
 import "../profile.css";
@@ -32,6 +34,12 @@ const ACCESS_LABEL: [keyof NonNullable<ReturnType<typeof useAuthStore.getState>[
   ["workspace_access", "مدیریت پروژه‌ها و تیم‌ها"],
   ["user_management_access", "مدیریت کاربران"],
 ];
+
+const EFFECT_COPY: Record<EffectName, { title: string; hint: string }> = {
+  cursor: { title: "نشانگر سفارشی ماوس", hint: "حلقه‌ای که ماوس را دنبال می‌کند. خاموش باشد نشانگر معمولی سیستم دیده می‌شود." },
+  grid: { title: "پس‌زمینهٔ نقطه‌ای تعاملی", hint: "شبکهٔ نقطه‌هایی که با حرکت ماوس و کلیک واکنش نشان می‌دهد." },
+  glow: { title: "درخشش پس‌زمینه", hint: "لکه‌های نورانی محو و متحرک پشت صفحه." },
+};
 
 const usd = (value: number) =>
   `${value.toLocaleString("fa-IR", { minimumFractionDigits: 2, maximumFractionDigits: Math.abs(value) < 1 && value !== 0 ? 4 : 2 })} دلار`;
@@ -67,6 +75,40 @@ function QuotaWindowCell({ window: quotaWindow }: { window: QuotaWindow }) {
         <p className="pf-window__detail">بدون سقف</p>
       )}
     </div>
+  );
+}
+
+/** On/off switches for the decorative effects; remembered per browser, applied on every visit. */
+function EffectsCard() {
+  const effects = useEffects();
+  const allOff = EFFECT_NAMES.every((name) => !effects[name]);
+  return (
+    <section className="pf-card" aria-labelledby="pf-fx">
+      <div className="pf-card__head">
+        <div>
+          <h2 id="pf-fx">جلوه‌های تصویری</h2>
+          <p>اگر سایت روی سیستم شما کند است، این‌ها را خاموش کنید. انتخاب شما روی همین مرورگر ذخیره می‌شود.</p>
+        </div>
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => setEffects({ cursor: allOff, grid: allOff, glow: allOff })}
+        >
+          {allOff ? "فعال‌سازی همه" : "حالت سبک (خاموش‌کردن همه)"}
+        </Button>
+      </div>
+      <ul className="pf-effects">
+        {EFFECT_NAMES.map((name) => (
+          <li key={name}>
+            <div>
+              <label htmlFor={`fx-${name}`}>{EFFECT_COPY[name].title}</label>
+              <p>{EFFECT_COPY[name].hint}</p>
+            </div>
+            <Switch id={`fx-${name}`} checked={effects[name]} onChange={(checked) => setEffects({ [name]: checked })} />
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -131,6 +173,8 @@ export function ProfileScreen() {
           {accesses.map(([key, label]) => <Badge key={String(key)} tone="gray">{label}</Badge>)}
         </p>
       )}
+
+      <EffectsCard />
 
       {error && (
         <div className="pf-error" role="alert">

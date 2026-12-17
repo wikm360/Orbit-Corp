@@ -13,11 +13,25 @@ import "@/core/styles/hostpay.css";
 
 // Fallback for B Nazanin (see globals.css). Self-hosted (OFL licence) so the
 // app never depends on Google Fonts — which is unreliable from inside Iran.
+// Persian UI font (Peyda: Regular / Bold / Black — no medium weight, so 500–599 renders as Regular).
+// To try another font, change the one `--font-fa` line in globals.css (e.g. to var(--font-vazirmatn)).
+const peyda = localFont({
+  src: [
+    { path: "../../public/fonts/Peyda-Regular.ttf", weight: "400", style: "normal" },
+    { path: "../../public/fonts/Peyda-Bold.ttf", weight: "700", style: "normal" },
+    { path: "../../public/fonts/Peyda-Black.ttf", weight: "900", style: "normal" },
+  ],
+  variable: "--font-peyda",
+  display: "swap",
+});
+
+// Previous Persian font, kept as the fallback for glyphs Peyda lacks (loaded only when needed).
 const vazirmatn = localFont({
   src: "../../public/fonts/Vazirmatn-Variable.woff2",
   weight: "100 900",
   variable: "--font-vazirmatn",
   display: "swap",
+  preload: false,
 });
 
 const plusJakarta = localFont({
@@ -41,7 +55,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const branding = await getBranding();
   return (
     // next-themes flips the class before hydration; suppress React's mismatch warning.
-    <html lang="fa" dir="rtl" data-scroll-behavior="smooth" className={`${vazirmatn.variable} ${plusJakarta.variable}`} suppressHydrationWarning>
+    <html lang="fa" dir="rtl" data-scroll-behavior="smooth" className={`${peyda.variable} ${vazirmatn.variable} ${plusJakarta.variable}`} suppressHydrationWarning>
+      <head>
+        {/* Apply the saved effect switches (profile → «جلوه‌های تصویری») before first paint. */}
+        <script dangerouslySetInnerHTML={{ __html: "try{var f=JSON.parse(localStorage.getItem('orbit-fx')||'{}'),d=document.documentElement;['cursor','grid','glow'].forEach(function(k){if(f[k]===false)d.setAttribute('data-fx-'+k,'off')})}catch(e){}" }} />
+      </head>
       <body className="orbit-body">
         <BrandingProvider branding={branding}>
           <AntdRegistry>

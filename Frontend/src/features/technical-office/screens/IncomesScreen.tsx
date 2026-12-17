@@ -10,7 +10,6 @@ export function IncomesScreen() {
     <div className="to-page">
       <PageTitle
         title="ثبت درآمد"
-        description="نامه‌های ثبت درآمد ذیل صورت‌وضعیت‌ها؛ کاربرگ PDF و تأیید نهایی از همین‌جا."
         crumbs={[{ label: "دفتر فنی", href: "/technical-office/contracts" }, { label: "ثبت درآمد" }]}
       />
       <IncomesTable />

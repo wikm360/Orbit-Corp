@@ -19,6 +19,8 @@ export interface KpiItem {
   title?: string;
   tone?: "default" | "good" | "warn" | "bad";
   hint?: ReactNode;
+  /** Small per-type rows under the figure (وضعیت / تعدیل / مابه‌التفاوت). */
+  breakdown?: { label: string; value: string; title?: string }[];
 }
 
 /** One quiet bar of headline numbers instead of a row of big cards. */
@@ -30,6 +32,13 @@ export function KpiStrip({ items }: { items: KpiItem[] }) {
           <dt className="to-kpi__label">{item.label}</dt>
           <dd className="to-kpi__value">{item.value}</dd>
           {item.hint && <dd className="to-kpi__hint">{item.hint}</dd>}
+          {item.breakdown && item.breakdown.length > 0 && (
+            <dd className="to-kpi__breakdown">
+              {item.breakdown.map((row) => (
+                <span key={row.label} title={row.title}><span>{row.label}</span><bdi>{row.value}</bdi></span>
+              ))}
+            </dd>
+          )}
         </div>
       ))}
     </dl>

@@ -26,6 +26,9 @@
 .to-kpi + .to-kpi { border-inline-start: 1px solid var(--divider); }
 .to-kpi__label { color: var(--text-muted); font-size: 0.72rem; }
 .to-kpi__value { margin: 2px 0 0; color: var(--text-primary); font-size: 1.15rem; font-weight: 650; line-height: 1.5; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.to-kpi__breakdown { display: flex; flex-direction: column; gap: 1px; margin: 6px 0 0; padding-top: 6px; border-top: 1px dashed var(--divider); }
+.to-kpi__breakdown > span { display: flex; justify-content: space-between; gap: 10px; color: var(--text-muted); font-size: 0.7rem; line-height: 1.6; }
+.to-kpi__breakdown bdi { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .to-kpi__hint { margin: 2px 0 0; color: var(--text-muted); font-size: 0.7rem; line-height: 1.5; }
 .to-kpi[data-tone="good"] .to-kpi__value { color: var(--status-invoice-text); }
 .to-kpi[data-tone="warn"] .to-kpi__value { color: var(--violet-text); }
@@ -46,6 +49,7 @@
 @media (max-width: 640px) { .to-toolbar__btn-text { display: none; } }
 .to-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .to-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 8px; border: 1px solid var(--border-soft); border-radius: 8px; background: var(--bg-panel-2); font-size: 0.75rem; }
+.to-chip--sort { border-style: dashed; }
 .to-chip__label { color: var(--text-muted); }
 .to-chip__value { color: var(--text-primary); max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .to-chip__remove { display: grid; place-items: center; width: 18px; height: 18px; border: 0; border-radius: 6px; background: transparent; color: var(--text-muted); cursor: pointer; }
@@ -70,7 +74,7 @@
 .to-num--strong { color: var(--text-primary); font-weight: 650; }
 .to-period { font-size: 0.75rem; color: var(--text-secondary); white-space: nowrap; }
 .to-two-line { min-width: 0; line-height: 1.5; }
-.to-two-line__primary { overflow: hidden; text-overflow: ellipsis; font-weight: 560; }
+.to-two-line__primary { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-weight: 560; overflow-wrap: anywhere; }
 .to-two-line__secondary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font-size: 0.72rem; }
 .to-row-menu { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent; color: var(--text-muted); cursor: pointer; }
 .to-row-menu:hover { background: var(--bg-row-hover); color: var(--text-primary); }

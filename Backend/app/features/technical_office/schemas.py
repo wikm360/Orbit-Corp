@@ -173,6 +173,8 @@ class StatementTypeTotal(BaseModel):
     type: StatementType
     count: int = 0
     amount: Decimal = Decimal("0")
+    final_count: int = 0
+    final_amount: Decimal = Decimal("0")
 
 
 class StatementsSummary(BaseModel):
@@ -276,13 +278,30 @@ class IncomeRead(BaseModel):
 
 
 class IncomeSummary(BaseModel):
-    """Per-contract roll-up of income registrations, split by workflow status."""
+    """Roll-up of income registrations, split by workflow status (and, on the global list, by statement type)."""
     total_count: int = 0
     draft_count: int = 0
     final_count: int = 0
     gross_total: Decimal = Decimal("0")
+    final_gross_total: Decimal = Decimal("0")
     net_receivable_total: Decimal = Decimal("0")
     final_net_receivable_total: Decimal = Decimal("0")
+    by_type: list["IncomeTypeSummary"] = Field(default_factory=list)
+
+
+class IncomeTypeSummary(BaseModel):
+    """The same totals for one statement type."""
+    type: StatementType
+    total_count: int = 0
+    draft_count: int = 0
+    final_count: int = 0
+    gross_total: Decimal = Decimal("0")
+    final_gross_total: Decimal = Decimal("0")
+    net_receivable_total: Decimal = Decimal("0")
+    final_net_receivable_total: Decimal = Decimal("0")
+
+
+IncomeSummary.model_rebuild()
 
 
 class IncomePage(BaseModel):

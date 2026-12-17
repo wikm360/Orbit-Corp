@@ -53,6 +53,7 @@ const config = {
       fontFamily: {
         sans: [
           "var(--font-latin)",
+          "var(--font-fa)",
           "var(--font-vazirmatn)",
           "Vazirmatn",
           "Tahoma",
