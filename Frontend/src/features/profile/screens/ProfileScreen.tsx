@@ -5,13 +5,15 @@ import { LogOut, RefreshCw } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
+import { adminApi } from "@/features/admin/api/adminApi";
 import { authApi } from "@/features/auth/api/authApi";
 import { useAuthStore } from "@/features/auth/hooks/useAuthStore";
 import { Badge } from "@/shared/components/ui/Badge";
 import { Button } from "@/shared/components/ui/Button";
 import { formatQuotaReset, friendlyErrorMessage } from "@/shared/lib/errorMessages";
 import { EFFECT_NAMES, setEffects, useEffects, type EffectName } from "@/shared/lib/uiEffects";
-import type { MyUsage, QuotaWindow, UserQuota } from "@/shared/types";
+import type { MyUsage, QuotaWindow, User, UserQuota } from "@/shared/types";
+import { cn } from "@/shared/lib/utils";
 
 import "../profile.css";
 
@@ -112,6 +114,165 @@ function EffectsCard() {
   );
 }
 
+/** سوییچ حساب: مدیر ارشد بدون رمز عبور وارد حساب هر کاربر می‌شود (impersonate) و هر زمان می‌خروج.
+ *  backend فقط به super_admin اجازه می‌دهد؛ بنر «بازگشت» تا وقتی نشست سوییچ فعال است دیده می‌شود. */
+function UserSwitcherCard() {
+  const router = useRouter();
+  const user = useAuthStore((state) => state.user);
+  const originalSession = useAuthStore((state) => state.originalSession);
+  const startImpersonation = useAuthStore((state) => state.startImpersonation);
+  const stopImpersonationSession = useAuthStore((state) => state.stopImpersonationSession);
+  const [users, setUsers] = useState<User[]>([]);
+  const [listState, setListState] = useState<"idle" | "loading" | "error">("idle");
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const [busyUserId, setBusyUserId] = useState<string | null>(null);
+  const [stopping, setStopping] = useState(false);
+  const [switchError, setSwitchError] = useState<string | null>(null);
+
+  const isImpersonating = Boolean(originalSession || user?.is_impersonated);
+  const isSuperAdmin = user?.role === "super_admin" || originalSession?.user?.role === "super_admin";
+
+  const loadUsers = useCallback(async () => {
+    setListState("loading");
+    try {
+      setUsers(await adminApi.listUsers());
+      setListState("idle");
+    } catch {
+      setListState("error");
+    }
+  }, []);
+
+  function openPicker() {
+    setPickerOpen((current) => !current);
+    if (!pickerOpen && users.length === 0) void loadUsers();
+  }
+
+  async function switchTo(target: User) {
+    if (target.id === user?.id) return;
+    setBusyUserId(target.id);
+    setSwitchError(null);
+    try {
+      const session = await adminApi.impersonateUser(target.id);
+      startImpersonation(session.access_token, session.refresh_token, session.user);
+      router.push("/chat");
+      router.refresh();
+    } catch (err) {
+      setSwitchError(friendlyErrorMessage(err, "تغییر حساب کاربری ناموفق بود."));
+      setBusyUserId(null);
+    }
+  }
+
+  async function stopSession() {
+    setStopping(true);
+    try {
+      // اگر فراخوانی خروج شکست خورد هم نشست محلی را می‌بندیم؛ خطای ۴۰۱ یعنی نشست سمت سرور تمام شده.
+      const session = await adminApi.stopImpersonation().catch(() => null);
+      if (session) stopImpersonationSession(session.access_token, session.refresh_token, session.user);
+      else stopImpersonationSession();
+      router.push("/profile");
+      router.refresh();
+    } finally {
+      setStopping(false);
+    }
+  }
+
+  if (!isSuperAdmin && !isImpersonating) return null;
+
+  const filtered = (() => {
+    const query = search.trim().toLocaleLowerCase("fa-IR");
+    if (!query) return users;
+    return users.filter(
+      (candidate) =>
+        candidate.email.toLocaleLowerCase("fa-IR").includes(query) ||
+        (candidate.full_name ?? "").toLocaleLowerCase("fa-IR").includes(query) ||
+        (ROLE_LABEL[candidate.role] ?? "").includes(query)
+    );
+  })();
+  const impersonatorEmail = user?.impersonator_email || originalSession?.user?.email || "مدیر ارشد";
+
+  return (
+    <section className="pf-card" aria-labelledby="pf-imp">
+      <div className="pf-card__head">
+        <div>
+          <h2 id="pf-imp">سوییچ حساب کاربری</h2>
+          <p>ورود مستقیم به حساب هر کاربر بدون رمز عبور؛ برای پشتیبانی و بررسی مشکلات کاربران.</p>
+        </div>
+        {!isImpersonating && (
+          <Button variant="secondary" size="sm" aria-expanded={pickerOpen} onClick={openPicker}>
+            {pickerOpen ? "بستن فهرست" : "انتخاب کاربر"}
+          </Button>
+        )}
+      </div>
+
+      {isImpersonating ? (
+        <div className="pf-imp-banner">
+          <span>
+            در حال مشاهده با حساب <b>{user?.full_name?.trim() || user?.email}</b>
+            {user?.full_name && user.email ? <> (<span dir="ltr">{user.email}</span>)</> : null}
+            {" · "}
+            حساب مدیریت اصلی: <b dir="ltr">{impersonatorEmail}</b>
+          </span>
+          <Button variant="secondary" size="sm" onClick={() => void stopSession()} isLoading={stopping}>
+            بازگشت به حساب مدیریت
+          </Button>
+        </div>
+      ) : (
+        pickerOpen && (
+          <>
+            <input
+              type="text"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="جست‌وجوی نام، ایمیل یا نقش…"
+              className="pf-imp-search"
+              aria-label="جست‌وجوی کاربر"
+            />
+            {switchError && <p className="pf-imp-error" role="alert">{switchError}</p>}
+            <div className="pf-imp-list">
+              {listState === "loading" && users.length === 0 ? (
+                <p className="pf-note">در حال دریافت فهرست کاربران…</p>
+              ) : listState === "error" ? (
+                <p className="pf-imp-error" role="alert">
+                  خطا در دریافت فهرست کاربران.
+                  <Button variant="ghost" size="sm" onClick={() => void loadUsers()}>تلاش دوباره</Button>
+                </p>
+              ) : filtered.length === 0 ? (
+                <p className="pf-note">کاربری با این مشخصات پیدا نشد.</p>
+              ) : (
+                filtered.map((candidate) => {
+                  const isCurrent = candidate.id === user?.id;
+                  const isBusy = busyUserId === candidate.id;
+                  return (
+                    <button
+                      key={candidate.id}
+                      type="button"
+                      disabled={isCurrent || isBusy}
+                      onClick={() => void switchTo(candidate)}
+                      className={cn("pf-imp-user", isCurrent && "pf-imp-user--current")}
+                    >
+                      <span className="pf-imp-avatar" aria-hidden="true">
+                        {(candidate.full_name || candidate.email).slice(0, 1).toLocaleUpperCase("fa-IR")}
+                      </span>
+                      <span className="pf-imp-copy">
+                        <span className="pf-imp-name">{candidate.full_name?.trim() || candidate.email}</span>
+                        {candidate.full_name && <span className="pf-imp-email" dir="ltr">{candidate.email}</span>}
+                      </span>
+                      <span className="pf-imp-role">{ROLE_LABEL[candidate.role] ?? candidate.role}</span>
+                      {isCurrent && <Badge tone="green">شما</Badge>}
+                      {isBusy && <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-label="در حال تغییر حساب" />}
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </>
+        )
+      )}
+    </section>
+  );
+}
+
 /** The signed-in user's identity, quota windows and personal usage history. */
 export function ProfileScreen() {
   const router = useRouter();
@@ -175,6 +336,8 @@ export function ProfileScreen() {
       )}
 
       <EffectsCard />
+
+      <UserSwitcherCard />
 
       {error && (
         <div className="pf-error" role="alert">

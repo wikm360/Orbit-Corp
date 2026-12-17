@@ -56,3 +56,22 @@
 .pf-effects li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; border-top: 1px solid var(--divider); }
 .pf-effects label { color: var(--text-primary); font-size: 0.85rem; font-weight: 560; cursor: pointer; }
 .pf-effects p { margin: 2px 0 0; color: var(--text-muted); font-size: 0.74rem; line-height: 1.7; }
+
+/* سوییچ حساب کاربری (فقط مدیر ارشد) */
+.pf-imp-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--violet) 35%, transparent); border-radius: var(--r-md); background: var(--violet-soft); color: var(--violet-text); font-size: 0.8rem; line-height: 1.8; }
+.pf-imp-banner b { color: var(--text-primary); }
+.pf-imp-banner [dir="ltr"] { unicode-bidi: isolate; }
+.pf-imp-error { margin: 0; padding: 8px 12px; border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent); border-radius: var(--r-md); background: color-mix(in srgb, var(--danger) 8%, transparent); color: var(--danger); font-size: 0.76rem; }
+.pf-imp-search { height: 34px; width: 100%; padding-inline: 10px; border: 1px solid var(--border-soft); border-radius: var(--r-md); color: var(--text-primary); background: var(--bg-input); font: inherit; font-size: 0.78rem; outline: 0; transition: border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease; }
+.pf-imp-search:focus { border-color: var(--accent-border); box-shadow: 0 0 0 3px var(--accent-soft); }
+.pf-imp-list { display: flex; max-height: 300px; flex-direction: column; gap: 4px; overflow-y: auto; }
+.pf-imp-user { display: flex; width: 100%; align-items: center; gap: 10px; padding: 7px 10px; border: 1px solid transparent; border-radius: var(--r-md); color: var(--text-secondary); background: transparent; font: inherit; font-size: 0.78rem; text-align: start; cursor: pointer; transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease, color var(--dur-fast) ease; }
+.pf-imp-user:hover:enabled { border-color: var(--border-soft); background: var(--bg-row-hover); color: var(--text-primary); }
+.pf-imp-user:disabled { cursor: default; opacity: 0.55; }
+.pf-imp-user--current { border-color: var(--accent-border); background: var(--accent-soft); }
+.pf-imp-avatar { display: grid; width: 30px; height: 30px; flex: none; place-items: center; border-radius: var(--r-md); background: var(--bg-panel-2); color: var(--text-secondary); font-size: 0.75rem; font-weight: 650; }
+.pf-imp-user--current .pf-imp-avatar { background: var(--accent); color: var(--text-on-accent); }
+.pf-imp-copy { display: grid; flex: 1; min-width: 0; gap: 1px; }
+.pf-imp-name { overflow: hidden; color: var(--text-primary); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.pf-imp-email { overflow: hidden; color: var(--text-muted); font-size: 0.68rem; text-overflow: ellipsis; white-space: nowrap; }
+.pf-imp-role { flex: none; color: var(--text-muted); font-size: 0.68rem; }
