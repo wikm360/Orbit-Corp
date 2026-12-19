@@ -1,0 +1,69 @@
+/* Per-project revenue & cost dashboard. Builds on the budget dashboard's `bd-*` classes (imported by the screen);
+   only tokens.css variables are used, so light/dark follow the theme. */
+
+.pd-pos { color: var(--status-invoice-text); }
+.pd-neg { color: var(--danger); }
+.pd-strong { font-weight: 650; }
+
+.pd-layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: var(--sp-4); align-items: start; }
+.pd-aside { position: sticky; inset-block-start: var(--sp-4); display: flex; min-width: 0; max-height: calc(100vh - var(--sp-8)); flex-direction: column; gap: var(--sp-3); overflow-y: auto; scroll-margin-block-start: var(--sp-4); }
+.pd-placeholder { text-align: start; }
+
+/* list */
+.pd-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.pd-search { display: inline-flex; height: 34px; min-width: 200px; align-items: center; gap: 6px; padding-inline: var(--sp-3); border: 1px solid var(--border-soft); border-radius: var(--r-md); color: var(--text-muted); background: var(--bg-panel); }
+.pd-search:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.pd-search input { width: 100%; min-width: 0; border: 0; outline: 0; color: var(--text-primary); background: transparent; font: inherit; font-size: .8125rem; }
+.pd-sort { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; color: inherit; background: transparent; font: inherit; font-weight: inherit; cursor: pointer; }
+.pd-sort:hover, .pd-sort--active { color: var(--text-primary); }
+.pd-sort:focus-visible, .pd-row__btn:focus-visible, .pd-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pd-sort span { font-size: .625rem; }
+.pd-table tbody th[scope="row"] { max-width: 340px; font-weight: 500; }
+.pd-row { cursor: pointer; }
+.pd-row--active, .pd-row--active:hover { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+.pd-row__btn { display: flex; width: 100%; flex-direction: column; gap: 3px; padding: 0; border: 0; color: inherit; background: transparent; font: inherit; text-align: start; cursor: pointer; }
+.pd-row__name { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; color: var(--text-primary); line-height: 1.6; }
+.pd-row__meta { display: flex; align-items: center; gap: var(--sp-2); color: var(--text-muted); font-size: .6875rem; }
+.pd-row__share { display: block; flex: 1 1 auto; max-width: 120px; height: 4px; overflow: hidden; border-radius: var(--r-pill); background: var(--bg-panel-2); }
+.pd-row__share i { display: block; height: 100%; border-radius: inherit; background: var(--accent); opacity: .75; }
+.pd-col-trend { width: 96px; }
+.pd-spark { display: block; }
+.pd-spark polyline { stroke: currentColor; }
+.pd-spark--pos { color: var(--status-invoice-text); }
+.pd-spark--neg { color: var(--danger); }
+.pd-spark__zero { stroke: var(--border-soft); stroke-dasharray: 2 3; stroke-width: 1; }
+.pd-recon th, .pd-recon td { color: var(--text-secondary); font-weight: 400; }
+.pd-table tfoot .pd-recon th, .pd-table tfoot .pd-recon td { border-block-start: 0; border-block-end: 1px solid var(--divider); font-weight: 400; }
+.pd-total th, .pd-total td { background: var(--bg-panel-2); }
+
+/* detail */
+.pd-detail { display: flex; flex-direction: column; }
+.pd-detail--stale { opacity: .55; }
+.pd-detail__title { line-height: 1.7; overflow-wrap: anywhere; }
+.pd-close { display: grid; width: 30px; height: 30px; flex: 0 0 auto; place-items: center; border: 1px solid var(--border-soft); border-radius: var(--r-md); color: var(--text-secondary); background: transparent; cursor: pointer; }
+.pd-close:hover { background: var(--bg-row-hover); }
+.pd-figures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); margin: 0; }
+.pd-figure { padding: var(--sp-3); border: 1px solid var(--border-subtle); border-radius: var(--r-card); background: var(--bg-panel-solid); }
+.pd-figure dt { color: var(--text-secondary); font-size: .75rem; font-weight: 600; }
+.pd-figure dd { margin: 2px 0 0; color: var(--text-primary); font-size: 1.2rem; font-weight: 700; }
+.pd-share { margin: var(--sp-3) 0 0; color: var(--text-secondary); font-size: .8125rem; }
+.pd-share b { color: var(--text-primary); }
+.pd-sub { margin: var(--sp-5) 0 var(--sp-1); color: var(--text-primary); font-size: .9375rem; font-weight: 650; }
+.pd-natures { display: flex; flex-direction: column; margin: var(--sp-2) 0 0; padding: 0; list-style: none; }
+.pd-natures li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 2px var(--sp-3); padding: 8px 0; border-block-end: 1px solid var(--divider); font-size: .8125rem; }
+.pd-natures li:last-child { border-block-end: 0; }
+.pd-natures__name { overflow: hidden; color: var(--text-secondary); text-overflow: ellipsis; white-space: nowrap; }
+.pd-natures__amount { color: var(--text-primary); font-weight: 600; }
+.pd-natures__pct { min-width: 3.2em; color: var(--text-muted); text-align: end; }
+.pd-natures__bar { grid-column: 1 / -1; display: block; height: 4px; overflow: hidden; border-radius: var(--r-pill); background: var(--bg-panel-2); }
+.pd-natures__bar i { display: block; height: 100%; border-radius: inherit; background: var(--violet); opacity: .8; }
+.pd-year--current th, .pd-year--current td { background: var(--accent-soft); }
+
+@media (max-width: 1100px) {
+  .pd-layout { grid-template-columns: minmax(0, 1fr); }
+  .pd-aside { position: static; max-height: none; overflow: visible; }
+  .pd-col-trend { display: none; }
+}
+@media (max-width: 640px) {
+  .pd-search { min-width: 0; flex: 1 1 100%; }
+}

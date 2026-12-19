@@ -33,7 +33,7 @@ export function OrbitTopBar({ onOpenSidebar }: { onOpenSidebar: () => void }) {
 
   const items = useMemo(() => {
     const list = SEARCH_ITEMS.filter((item) => item.access(user));
-    if (user?.accounting_access) list.push({ href: "/budget-dashboard", label: "داشبورد بودجه", access: () => true });
+    if (user?.accounting_access) list.push({ href: "/budget-dashboard", label: "داشبورد بودجه", access: () => true }, { href: "/project-dashboard", label: "درآمد و هزینه پروژه‌ها", access: () => true });
     if (user?.daily_payments_access) list.push({ href: "/daily-payments", label: "پرداختی‌های روزانه", access: () => true });
     if (user?.technical_office_access && technicalOfficeEnabled === true) list.push({ href: "/technical-office/contracts", label: "دفتر فنی", access: () => true });
     if (volumeEnabled === true) list.push({ href: "/volume-reports", label: "گزارش حجم عملیات", access: () => true });

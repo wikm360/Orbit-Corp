@@ -42,7 +42,7 @@ const isAdmin = (user: User | null) => user?.role === "admin" || user?.role === 
 
 export function sectionForPath(pathname: string): SidebarSection {
   if (pathname.startsWith("/technical-office")) return "technical";
-  if (pathname.startsWith("/daily-payments") || pathname.startsWith("/budget-dashboard")) return "finance";
+  if (pathname.startsWith("/daily-payments") || pathname.startsWith("/budget-dashboard") || pathname.startsWith("/project-dashboard")) return "finance";
   if (pathname.startsWith("/volume-reports")) return "reports";
   if (pathname.startsWith("/documents")) return "documents";
   if (pathname.startsWith("/workspace") || pathname.startsWith("/memories")) return "workspace";
@@ -72,6 +72,7 @@ const SUB_NAV_ITEMS: SubNavItem[] = [
   { href: "/technical-office/incomes", label: "ثبت درآمد", icon: "chart", section: "technical", visible: technicalOfficeVisible },
 
   { href: "/budget-dashboard", label: "داشبورد بودجه", icon: "chart", section: "finance", visible: (ctx) => ctx.user?.accounting_access === true },
+  { href: "/project-dashboard", label: "درآمد و هزینه پروژه‌ها", icon: "folder", section: "finance", visible: (ctx) => ctx.user?.accounting_access === true },
   { href: "/daily-payments", label: "پرداختی‌های روزانه", icon: "document", section: "finance", visible: (ctx) => ctx.user?.daily_payments_access === true && ctx.dailyPaymentsEnabled === true },
 
   {

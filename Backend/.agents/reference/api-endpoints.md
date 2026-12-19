@@ -117,7 +117,7 @@
 ## Rahkaran backup sync (`/admin/rahkaran-backups`)
 | endpoint | دسترسی |
 |---|---|
-| `GET /sync-status` | admin؛ آخرین بررسی و آخرین restore موفق (`backup_timestamp` = timestamp محلی درج‌شده در نام فایل) |
+| `GET /sync-status` | admin؛ آخرین بررسی، آخرین restore و آخرین بررسی موفق، `config` زمان‌بندی، `next_check_at` (تخمینی)، `overdue`، `data_as_of` (کارت پنل مدیریت؛ جزئیات در [flows/rahkaran-backup-sync.md](../flows/rahkaran-backup-sync.md)) |
 | `GET /sync-runs?limit=&offset=` | admin؛ تاریخچه‌ی صفحه‌بندی‌شده‌ی کشف/انتقال/restore بکاپ‌ها |
 
 ## Budget Dashboard (`/budget-dashboard`) ← [flows/budget-dashboard.md](../flows/budget-dashboard.md)
@@ -130,6 +130,12 @@
 | `POST /budget-dashboard/budgets/{id}/approve` | تأیید baseline یا ثبت نسخه‌ی اصلاحی؛ مجوز مدیریت بودجه |
 | `GET/PUT /budget-dashboard/period-inputs?fiscal_year=` | ورودی‌های دستی ماهانه (تعداد نفرات، درآمد/هزینه‌ی عملیاتی ثبت‌نشده)؛ مجوز مدیریت بودجه. جزئیات: flows/budget-dashboard.md |
 | `DELETE /budget-dashboard/budgets/{id}` | حذف نسخه در هر وضعیتی (به‌همراه ردیف‌ها؛ حذف baseline یعنی داشبورد موقتاً بدون بودجه‌ی مبنا)؛ مجوز مدیریت بودجه |
+
+## Project Dashboard (`/project-dashboard`) ← [flows/project-dashboard.md](../flows/project-dashboard.md)
+| endpoint | دسترسی |
+|---|---|
+| `GET /project-dashboard?fiscal_year=&from_month=1..12&to_month=1..12` | دسترسی مالی؛ درآمد/هزینه/سود ناخالص هر پروژه‌ی (قرارداد `66xxxx`) بازه + ردیف‌های تطبیق با داشبورد بودجه + جمع کل |
+| `GET /project-dashboard/{code}?fiscal_year=&from_month=&to_month=` | دسترسی مالی؛ جزئیات یک پروژه (`code` = `^66\d{4}$`): ارقام بازه، روند ۱۲ ماه، ترکیب هزینه، سابقه‌ی سال‌ها؛ 404 اگر دیتایی نباشد |
 
 ## Admin (`require_admin`)
 `GET /admin/users` · `POST /admin/users` · `PATCH /admin/users/{id}/role` `{role}` (super_admin) · `POST /admin/impersonate/{user_id}` (super_admin؛ ورود بدون پسورد به حساب هر کاربر با ثبت impersonator در JWT) · `POST /admin/stop-impersonation` (بازگشت به حساب مدیریت اصلی و صدور توکن‌های مجدد super_admin) · `PUT /admin/users/{id}/accounting-access` `{enabled}` (super_admin) · `PUT /admin/users/{id}/budget-management-access` `{enabled}` (super_admin؛ هدف super_admin → 400؛ نیازمند accounting access) · `PUT /admin/users/{id}/technical-office-access` `{enabled}` (super_admin) · `PUT /admin/users/{id}/daily-payments-access` `{enabled}` (super_admin) · `POST /admin/users` فیلد اختیاری `accounting_access` (فقط super_admin) · `PUT /admin/users/{id}/workspace-access` `{enabled}` (super_admin) · `GET /teams/directory/users` (admin یا دارنده‌ی workspace_access) · `PUT /admin/users/{id}/user-management-access` `{enabled}` (super_admin) · `GET /admin/documents?limit=&offset=&q=` (صفحه‌بندی سمت سرور + جست‌وجوی نام فایل؛ پاسخ `{items,total}`).

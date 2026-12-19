@@ -18,6 +18,7 @@ from app.features.admin.panel import setup_admin_panel
 from app.features.admin.router import inspector_router, router as admin_router
 from app.features.auth.router import router as auth_router
 from app.features.budget_dashboard.router import router as budget_dashboard_router
+from app.features.project_dashboard.router import router as project_dashboard_router
 from app.features.branding.router import admin_router as branding_admin_router, public_router as branding_public_router
 from app.features.chat import turns as chat_turns
 from app.features.chat.router import router as chat_router
@@ -141,6 +142,7 @@ app.include_router(memory_router, prefix=settings.api_prefix)
 app.include_router(chat_router, prefix=settings.api_prefix)
 app.include_router(accounting_db_router, prefix=settings.api_prefix)
 app.include_router(budget_dashboard_router, prefix=settings.api_prefix)
+app.include_router(project_dashboard_router, prefix=settings.api_prefix)
 app.include_router(branding_public_router, prefix=settings.api_prefix)
 app.include_router(branding_admin_router, prefix=settings.api_prefix)
 app.include_router(admin_router, prefix=settings.api_prefix)

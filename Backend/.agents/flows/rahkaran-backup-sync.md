@@ -24,10 +24,10 @@
 
 هر poll در جدول Postgres `rahkaran_backup_sync_runs` ثبت می‌شود. وضعیت‌ها: `running`, `restored`, `up_to_date`, `no_backups`, `failed`. رکورد شامل نام FULL/DIFF کشف‌شده و انتخاب‌شده، `backup_timestamp` استخراج‌شده از نام فایل، فایل‌های دریافت‌شده، زمان/مدت اجرا، خطای پاک‌سازی‌شده و `restored_at` است. `restored_at` تنها در صورت swap واقعی مقدار می‌گیرد؛ `backup_timestamp` زمان محلی نوشته‌شده در نام بکاپ است و timezone مستقل ندارد.
 
-- `GET /api/v1/admin/rahkaran-backups/sync-status` آخرین poll و آخرین restore موفق را برمی‌گرداند.
+- `GET /api/v1/admin/rahkaran-backups/sync-status` آخرین poll، آخرین restore موفق (`latest_successful_restore`)، آخرین poll بدون خطای عملیاتی (`latest_successful_check`: restored/up_to_date/no_backups)، زمان‌بندی (`config`: فعال بودن، سرور/share، بازه‌ی FULL و DIFF، تلاش مجدد ۳۰۰ث بدون اعتبارنامه)، `next_check_at` (**تخمین**: زمان‌بند worker فقط در حافظه‌اش است؛ = شروع آخرین poll + کوتاه‌ترین بازه، یا `min(بازه، ۳۰۰ث)` بعد از خطا؛ هنگام `running` یا غیرفعال بودن null)، `overdue` (true وقتی از تخمین بیش از ۱۰ دقیقه گذشته و poll تازه‌ای ثبت نشده، یعنی سرویس احتمالاً متوقف است) و `data_as_of` (تازگی داده از خود دیتابیس راهکاران؛ اگر در دسترس نباشد خالی) را برمی‌گرداند.
 - `GET /api/v1/admin/rahkaran-backups/sync-runs?limit=50&offset=0` تاریخچه‌ی صفحه‌بندی‌شده است.
 
-هر دو endpoint فقط `admin`/`super_admin` هستند. این API برای اتصال پنل ادمین آماده است؛ پنل فرانت در این تغییر ساخته نشده.
+هر دو endpoint فقط `admin`/`super_admin` هستند. فرانت: کارت «دیتابیس حسابداری راهکاران» بالای صفحه‌ی مدیریت (`Frontend/src/features/admin/components/RahkaranDbPanel.tsx`) هر ۶۰ ثانیه وضعیت را می‌گیرد و نشان می‌دهد: وضعیت کلی (سالم/تأخیر/خطا/غیرفعال)، آخرین دریافت نسخه‌ی جدید، تاریخ ساخت FULL فعال (ساعت wall-clock سرور حسابداری که از نام فایل خوانده می‌شود، بدون تبدیل منطقه‌ی زمانی)، آخرین سند حسابداری، آخرین بررسی/تلاش، بررسی بعدی (تقریبی)، نام فایل‌های FULL/DIFF فعال، بازه‌ها و تاریخچه‌ی ۸ بررسی اخیر.
 
 ## تنظیم و استقرار
 

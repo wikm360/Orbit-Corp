@@ -84,6 +84,14 @@
 | `router.py` | عملکرد/سال‌های مالی و مسیرهای list/import/approve با permissionهای مالی و مدیریت بودجه |
 
 ← جریان کامل و فرمول‌ها: [flows/budget-dashboard.md](../flows/budget-dashboard.md)
+### project_dashboard
+| فایل | کار |
+|---|---|
+| `schemas.py` | پاسخ فهرست پروژه‌ها (جمع‌ها، ردیف‌های تطبیق) و جزئیات پروژه |
+| `service.py` | SQL های ثابت روی `ai.ledger_lines` با ثابت‌های **import‌شده** از `budget_dashboard.service`؛ تجمیع در پایتون |
+| `router.py` | `GET /project-dashboard` و `GET /project-dashboard/{code}` با دسترسی مالی |
+
+← جریان کامل: [flows/project-dashboard.md](../flows/project-dashboard.md)
 ### db_connector
 | فایل | کار |
 |---|---|

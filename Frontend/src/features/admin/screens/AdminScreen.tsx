@@ -11,6 +11,7 @@ import { User, UserRole } from "@/shared/types";
 import { TokenQuotaControls } from "../components/TokenQuotaControls";
 import { BackupAdminPanel } from "../components/BackupAdminPanel";
 import { BrandingPanel } from "../components/BrandingPanel";
+import { RahkaranDbPanel } from "../components/RahkaranDbPanel";
 import { QuotaAdminPanel } from "../components/QuotaAdminPanel";
 import { UserQuotaControls } from "../components/UserQuotaControls";
 import { DocumentAdminTable } from "../components/DocumentAdminTable";
@@ -77,6 +78,7 @@ export function AdminScreen() {
       <Button type="button" variant="ghost" size="sm" onClick={() => void refresh()} disabled={isMutating}>به‌روزرسانی</Button>
     </div>
     {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+    <RahkaranDbPanel />
     <section className="rounded-2xl border border-gray-200 bg-white p-5">
       <h2 className="mb-4 font-semibold text-gray-800">تیم‌ها</h2>
       <form onSubmit={handleCreateTeam} className="mb-5 flex flex-wrap gap-2">
