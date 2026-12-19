@@ -25,6 +25,9 @@ RUN sed -i 's/Components: main/Components: main non-free/' /etc/apt/sources.list
     fonts-noto-core \
     tesseract-ocr \
     tesseract-ocr-osd \
+    # Chromium renders the technical-office income worksheet PDF (letter.py auto-detects /usr/bin/chromium).
+    chromium \
+    chromium-sandbox \
     && rm -rf /var/lib/apt/lists/*
 
 # Debian Bookworm ships PostgreSQL 15 clients, but the database image runs
@@ -38,8 +41,10 @@ RUN install -d /usr/share/postgresql-common/pgdg \
     && apt-get install -y --no-install-recommends postgresql-client-16 \
     && rm -rf /var/lib/apt/lists/*
 
+# Per-deployment package mirror: set PIP_INDEX_URL in .env (compose passes it as a build arg); default = PyPI.
+ARG PIP_INDEX_URL=https://pypi.org/simple
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --index-url "$PIP_INDEX_URL" -r requirements.txt
 
 # tiktoken downloads its BPE file on first use; with a read-only rootfs (tmpfs /tmp) that would happen on every
 # container start (and needs outbound internet). Bake it into the image instead.

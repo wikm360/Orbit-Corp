@@ -5,14 +5,14 @@
 	auto_https disable_redirects
 	admin off
 	# Clients that connect to a bare IP (company users via router IP:port) send no SNI: serve the site certificate anyway.
-	default_sni {$SITE_ADDRESS:localhost}
+	default_sni {$DEFAULT_SNI:localhost}
 }
 
 # SITE_ADDRESS = hostname or IP users type in the browser (default: localhost).
 {$SITE_ADDRESS:localhost} {
 	# Internal CA. Switch to a real certificate (ACME) once a public domain exists.
 	tls internal
-	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	header Strict-Transport-Security "{$HSTS_VALUE:max-age=31536000; includeSubDomains}"
 	import /etc/caddy/app.caddy
 }
 

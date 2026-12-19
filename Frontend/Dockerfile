@@ -1,7 +1,9 @@
 FROM node:20.20.2-slim AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci
+# Per-deployment registry mirror: set NPM_REGISTRY in .env (compose passes it as a build arg); default = npmjs.
+ARG NPM_REGISTRY=https://registry.npmjs.org/
+RUN npm ci --registry="$NPM_REGISTRY"
 
 FROM node:20.20.2-slim AS builder
 WORKDIR /app

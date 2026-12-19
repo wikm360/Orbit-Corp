@@ -178,8 +178,9 @@ HTTP ساده (`CADDY_CONFIG=Caddyfile.http`) رمز، توکن و داده‌ه
 ### ۶.۱ کد
 ```bash
 cd /opt/orbit/Orbit-Corp/Backend
-git pull
-docker compose up -d --build        # migrate خودکار اجرا می‌شود؛ backend/worker/frontend بازسازی می‌شوند
+git pull --ff-only                  # اگر فایل tracked را دستی ویرایش کرده‌اید خطا می‌دهد؛ مقدارهای مخصوص سرور فقط در .env
+scripts/prod_prepare.sh             # secretهای data/secrets و دسترسی پوشه‌ی backup (بدون آن rahkaran-smb-sync بالا نمی‌آید)
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build   # migrate خودکار اجرا می‌شود؛ backend/worker/frontend بازسازی می‌شوند
 docker compose ps && docker compose logs --tail=50 migrate backend
 ```
 قبل از آپدیت‌هایی که migration دارند، backup بگیرید (بخش ۷). Migration (مثل `0008`) ممکن است جدول بزرگ را بازنویسی کند؛ در ساعت کم‌تردد اجرا کنید. **migration اجراشده را هرگز ویرایش نکنید**؛ برخی (مثل `0002`) برگشت‌ناپذیرند.

@@ -36,7 +36,7 @@ COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml
 | `edge` | عادی | caddy (تنها سرویس با پورت منتشرشده) |
 دیتابیس‌ها هرگز به `egress` وصل نیستند.
 
-**Secrets**: `postgres_password`, `redis_password`, `mssql_sa_password` و credentialهای `rahkaran_smb_username/password` به‌عنوان Docker secret (از env `.env`) در `/run/secrets`. SMB secrets فقط به `rahkaran-smb-sync` mount می‌شوند؛ مقدار env آن‌ها در backend/worker خالی است. چون این سرویس `read_only` است و compose برای سرویس فقط‌خواندنی secret از نوع `environment:` را نمی‌پذیرد، این سرویس سه secret جدا با منبع `file:` دارد (`sync_*` از `data/secrets/`، مسیر با `RAHKARAN_SYNC_SECRETS_DIR` قابل تغییر)؛ bootstrap یک‌باره: `install -m 600 <(grep '^RAHKARAN_SA_PASSWORD=' .env | cut -d= -f2-) data/secrets/mssql_sa_password` و مشابهش برای دو فایل دیگر.
+**Secrets**: `postgres_password`, `redis_password`, `mssql_sa_password` و credentialهای `rahkaran_smb_username/password` به‌عنوان Docker secret (از env `.env`) در `/run/secrets`. SMB secrets فقط به `rahkaran-smb-sync` mount می‌شوند؛ مقدار env آن‌ها در backend/worker خالی است. چون این سرویس `read_only` است و compose برای سرویس فقط‌خواندنی secret از نوع `environment:` را نمی‌پذیرد، این سرویس سه secret جدا با منبع `file:` دارد (`sync_*` از `data/secrets/`، مسیر با `RAHKARAN_SYNC_SECRETS_DIR` قابل تغییر)؛ این فایل‌ها bind-mount می‌شوند و کانتینر با uid 10001 اجرا می‌شود؛ پس باید **غیرخالی و قابل‌خواندن برای همه** باشند (`0644` داخل پوشه‌ی `0700`) وگرنه sync با «Cannot read … secret file» می‌ایستد. فایل‌ها را `scripts/prod_prepare.sh` از `.env` می‌سازد (idempotent؛ بعد از هر تغییر رمز در `.env` دوباره اجرا شود). همان اسکریپت به uid 10001 با ACL اجازه‌ی نوشتن در `data/rahkaran-backups/{FULL,DIFF}` می‌دهد.
 
 **سخت‌سازی کانتینرها**: `read_only: true` + `tmpfs /tmp`, `cap_drop: [ALL]` (به‌جز موارد لازم: postgres: CHOWN/DAC_OVERRIDE/FOWNER/SETGID/SETUID؛ mssql و caddy: NET_BIND_SERVICE چون باینری‌ها file-capability دارند)، `no-new-privileges`, user `10001:10001`، محدودیت `mem_limit`/`pids_limit` (backend/worker 2g/512؛ postgres 2g؛ redis 512m؛ mssql 10g)، log rotation `json-file 10m×5`. Redis `read_only` ندارد (تزریق secret محیطی به rootfs فقط‌خواندنی ممکن نیست).
 
@@ -90,3 +90,16 @@ docker compose ps                                       # rahkaran-smb-sync با
 - لایسنس SQL Server: Express (رایگان و مجاز تولید، سقف ۱۰GB/DB؛ DB فعلی ~۵GB) — قبل از سوییچ مطمئن شوید DB ریستورشده ویژگی Enterprise-only ندارد (`SELECT * FROM sys.dm_db_persisted_sku_features`).
 - رمز SA پیش‌فرض قدیمی قبلاً در تاریخچه‌ی git (commit `4a320ca`) بوده؛ همه‌ی secretهای واقعی باید rotate و تاریخچه با gitleaks/trufflehog بررسی شود.
 - مخزن باید **private** بماند: `Backend/docs/rahkaran/*` و `assets/*.pdf` (قراردادها) حاوی نام و ارقام واقعی شرکت‌اند.
+
+## تنظیمات مخصوص سرور (قانون: فقط `.env`)
+فایل‌های tracked (`Dockerfile`ها، `docker-compose*.yml`، `infra/caddy/*`) را روی سرور **هرگز دستی ویرایش نکنید**؛ هر چیزی که بین سرورها فرق می‌کند متغیر `.env` است و پیش‌فرضِ درست در repo دارد:
+
+| متغیر `.env` | کاربرد | پیش‌فرض |
+|---|---|---|
+| `PIP_INDEX_URL` / `NPM_REGISTRY` | mirror بسته‌ها هنگام build (سرورهایی که به PyPI/npm دسترسی ندارند) | PyPI / npmjs |
+| `DEFAULT_SNI` | نام واحدی که Caddy به کلاینت‌های بدون SNI می‌دهد؛ وقتی `SITE_ADDRESS` لیست چندآدرسی است الزامی | همان `SITE_ADDRESS` |
+| `HSTS_VALUE` | مقدار هدر HSTS | `max-age=31536000; includeSubDomains` |
+| `LAN_BIND_IP` / `LAN_PORT` | listener دوم HTTPS برای شبکه‌ی داخلی (`0.0.0.0` برای انتشار) | `127.0.0.1` / `7443` |
+| `BIND_IP` / `PUBLIC_PORT` / `SITE_ADDRESS` / `CADDY_CONFIG` | listener اصلی و نام سایت | بخش بالا |
+
+آپدیت سرور: `git pull --ff-only && scripts/prod_prepare.sh && docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build`. اگر `git pull` به‌خاطر ویرایش دستی خطا داد، تغییر را به `.env` منتقل و فایل را `git checkout -- <file>` کنید (نه `stash`).

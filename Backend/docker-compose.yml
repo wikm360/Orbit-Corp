@@ -7,7 +7,10 @@ name: backend
 # برای داخل شبکه‌ی Docker پایین بازنویسی می‌شوند، پس نیازی به تغییر localhost در .env نیست.
 
 x-app: &app
-  build: .
+  build:
+    context: .
+    args:
+      PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.org/simple}
   env_file: .env
   environment:
     DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-org_rag}
@@ -125,7 +128,10 @@ services:
   # One-shot manual recovery job. The periodic SMB service owns automatic refreshes.
   #   docker compose run --rm rahkaran-refresh [--dry-run|--force]
   rahkaran-refresh:
-    build: .
+    build:
+      context: .
+      args:
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.org/simple}
     profiles: [manual]
     restart: "no"
     entrypoint: ["python", "sql/rahkaran/refresh.py"]

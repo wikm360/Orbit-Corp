@@ -12,7 +12,10 @@
 /vr_promotion_bundle_*/
 
 # Per-machine deployment backups (server vr_import dumps) stay out of git
-/Backend/backup/
+/backup/
+
+# Ad-hoc pg_dump exports
+*.dump
 
 # ZCode editor workspace state
 /Frontend/.zcode/
