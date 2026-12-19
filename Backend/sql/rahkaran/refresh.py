@@ -175,6 +175,8 @@ def main():
         if diff:
             run(cur, f"RESTORE DATABASE [{NEW}] FROM DISK = {q(sql_path(diff))} WITH RECOVERY, STATS = 10")
         env = dict(os.environ, RAHKARAN_DB=NEW, RAHKARAN_HOST=HOST, RAHKARAN_PORT=str(PORT))
+        if not os.environ.get("RAHKARAN_AI_PASSWORD"):
+            raise RuntimeError("RAHKARAN_AI_PASSWORD is required: without it apply.py skips creating the reader login and the app loses DB access")
         log("applying the ai semantic layer to the new database (apply.py)")
         subprocess.run([sys.executable, os.path.join(HERE, "apply.py")], check=True, cwd=HERE, env=env)
         smoke_conn = connect(NEW)

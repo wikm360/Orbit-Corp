@@ -158,6 +158,8 @@ services:
       RAHKARAN_FULL_CHECK_INTERVAL_SECONDS: ${RAHKARAN_FULL_CHECK_INTERVAL_SECONDS:-86400}
       RAHKARAN_DIFF_CHECK_INTERVAL_SECONDS: ${RAHKARAN_DIFF_CHECK_INTERVAL_SECONDS:-3600}
       RAHKARAN_SA_PASSWORD: ${RAHKARAN_SA_PASSWORD:?set RAHKARAN_SA_PASSWORD in .env}
+      # refresh.py -> apply.py recreates the read-only reader user in every restored DB; without this it is silently skipped
+      RAHKARAN_AI_PASSWORD: ${RAHKARAN_DB_PASSWORD:?set RAHKARAN_DB_PASSWORD in .env}
       RAHKARAN_DB: ${RAHKARAN_DB_NAME:-MehvarGostar}
       RAHKARAN_BACKUP_LOCAL_DIR: /backups
       RAHKARAN_BACKUP_SQL_DIR: /backups
