@@ -175,15 +175,17 @@ services:
       RAHKARAN_SA_PASSWORD: !reset null
       RAHKARAN_SA_PASSWORD_FILE: /run/secrets/mssql_sa_password
   # Post-deploy Rahkaran layer sync (see docker-compose.yml): needs only the SA secret and the `data` network (no outbound access).
+  # The FILE-based secret (data/secrets, made by scripts/prod_prepare.sh) like rahkaran-smb-sync: compose cannot inject an
+  # environment-sourced secret (mssql_sa_password) into a read_only container ("`file` is the sole supported option").
   rahkaran-layer-sync:
     <<: *hardened
     user: "10001:10001"
     restart: "no"
     networks: !override [data]
-    secrets: [mssql_sa_password]
+    secrets: [sync_mssql_sa_password]
     environment:
       RAHKARAN_SA_PASSWORD: !reset null
-      RAHKARAN_SA_PASSWORD_FILE: /run/secrets/mssql_sa_password
+      RAHKARAN_SA_PASSWORD_FILE: /run/secrets/sync_mssql_sa_password
       RAHKARAN_HOST: mssql
       RAHKARAN_PORT: "1433"
       RAHKARAN_DB: ${RAHKARAN_DB_NAME:-MehvarGostar}
