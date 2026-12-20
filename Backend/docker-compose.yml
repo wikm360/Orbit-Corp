@@ -12,7 +12,7 @@ x-app: &app
     args:
       PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.org/simple}
   env_file: .env
-  environment:
+  environment: &dev_env
     DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-org_rag}
     REDIS_URL: redis://redis:6379/0
     RAHKARAN_DB_HOST: mssql
@@ -68,6 +68,8 @@ services:
       DATABASE_BACKUP_DIR: /app/data/backups
     depends_on:
       migrate:
+        condition: service_completed_successfully
+      rahkaran-layer-sync:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
@@ -174,6 +176,23 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+      mssql:
+        condition: service_started
+
+  # One-shot, idempotent, soft-fail: after a deploy brings the LIVE Rahkaran `ai` layer up to date with this release's view increments
+  # (sql/rahkaran/ensure_layer.py: only when their hash changed; a few seconds when nothing changed). The backend waits for it to FINISH
+  # because its chat prompt/hints (ingested by the backend at startup) name those views. A failure is logged, never blocks:
+  # `docker compose logs rahkaran-layer-sync`.
+  rahkaran-layer-sync:
+    <<: *app
+    restart: "no"
+    command: python sql/rahkaran/ensure_layer.py --soft-fail
+    environment:
+      RAHKARAN_SA_PASSWORD: ${RAHKARAN_SA_PASSWORD:?set RAHKARAN_SA_PASSWORD in .env}
+      RAHKARAN_HOST: mssql
+      RAHKARAN_PORT: "1433"
+      RAHKARAN_DB: ${RAHKARAN_DB_NAME:-MehvarGostar}
+    depends_on:
       mssql:
         condition: service_started
 

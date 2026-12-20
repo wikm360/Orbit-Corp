@@ -116,6 +116,9 @@ def build_default_registry() -> ToolRegistry:
         tools.append(InspectAccountingResultTool())
         tools.append(PresentAccountingResultTool())
         tools.append(ComputeAccountingResultTool())
+        from app.features.budget_dashboard.chat_tool import BudgetPerformanceTool
+
+        tools.append(BudgetPerformanceTool())
     if get_settings().volume_report_enabled:
         from app.features.volume_report.chat_tool import GetVolumeReportTool
 

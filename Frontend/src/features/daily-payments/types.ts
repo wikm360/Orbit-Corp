@@ -62,6 +62,16 @@ export interface DpRow {
   flags: string[];
   confirmed: boolean;
   project_code: string | null;
+  /** نامزدهای کد پروژه وقتی نام پروژه مبهم/فقط پیشنهادی است (بک‌اند: dp_rows.project_candidates). */
+  project_candidates: ProjectCandidate[];
+}
+
+export interface ProjectCandidate {
+  code: string;
+  title: string;
+  tier?: number;
+  score?: number;
+  activity?: number;
 }
 
 export interface DpLine {
@@ -111,6 +121,9 @@ export interface ProjectCode {
   project_name_norm: string;
   code: string;
   enabled: boolean;
+  /** manual = ثبت کاربر · seed = داده‌ی اولیه · auto = پیداشده توسط تطبیق خودکار (قابل مرور) */
+  source: "manual" | "seed" | "auto";
+  matched_title: string | null;
 }
 
 export interface AliasRead {

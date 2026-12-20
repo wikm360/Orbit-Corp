@@ -767,3 +767,68 @@ async def test_tanhoh_holder_books_on_tanhoh_moein(client, rahkaran_stub, monkey
     assert lines and all(l["moein_code"] == "111003" for l in lines)
     assert all("tanhoh_moein" in l["flags"] for l in lines)
     assert sum(Decimal(l["debit"]) for l in lines) == Decimal("465000000")  # the row amount, conserved
+
+
+# ------------------------------------------------------------------- project ladder (fuzzy registered → Rahkaran)
+
+async def _project_state(client, root, project: str):
+    """Upload a one-row sheet with this project name, run the job, return (detail, project-code map by norm)."""
+    data = _build_single_row_sheet(project=project, name="شرکت بیستون راه ماشین")
+    created = (await _upload(client, root, data=data, filename="one.xlsx")).json()
+    state = await _start_and_wait(client, root, created["id"], "run")
+    assert state["job_state"] == "done", state
+    detail = (await client.get(f"{PREFIX}/{created['id']}", headers=root)).json()
+    mapping = {c["project_name_norm"]: c for c in (await client.get(f"{PREFIX}/settings/project-codes", headers=root)).json()}
+    return detail, mapping
+
+
+@pytest.mark.asyncio
+async def test_registered_project_fuzzy_match_is_used_flagged_and_remembered(client, rahkaran_stub):
+    """«چنگول» (typo) is fuzzy-matched to the REGISTERED «چنگوله» — no Rahkaran search — flagged, and saved as auto."""
+    ((root, _), _) = await make_super_admin_and_user(client)
+    detail, mapping = await _project_state(client, root, "چنگول")
+    row, line = detail["rows"][0], detail["lines"][0]
+    assert line["level5_code"] == "661279" and row["project_code"] == "661279"
+    assert "project_fuzzy" in row["flags"] and "project_no_code" not in line["flags"]
+    assert mapping["چنگول"]["source"] == "auto" and mapping["چنگول"]["matched_title"] == "چنگوله"
+    assert mapping["چنگوله"]["source"] == "seed"
+
+
+@pytest.mark.asyncio
+async def test_ambiguous_project_stays_empty_with_candidates_and_registers_nothing(client, rahkaran_stub, monkeypatch):
+    async def centers(self):
+        return [
+            rahkaran.DlCandidate("661188", "پروژه بارگیری و حمل باطله معدن 3 گل گهر(گهر پروژه‌ای)"),
+            rahkaran.DlCandidate("661277", "احداث خیابان اطراف ساختمان سایت گهر پروژه‌ای"),
+        ]
+
+    monkeypatch.setattr(rahkaran.RahkaranReader, "project_centers", centers)
+    ((root, _), _) = await make_super_admin_and_user(client)
+    detail, mapping = await _project_state(client, root, "گهر پروژه‌ای")
+    row, line = detail["rows"][0], detail["lines"][0]
+    assert line["level5_code"] is None and row["project_code"] is None
+    assert {"project_no_code", "project_ambiguous"} <= set(row["flags"]) and "project_ambiguous" in line["flags"]
+    assert {c["code"] for c in row["project_candidates"]} == {"661188", "661277"}
+    assert "گهر پروژه ای" not in mapping  # nothing guessed, nothing persisted
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("activity_counts,expected", [({"661001": 2301, "661002": 1}, "661001"), ({"661001": 30, "661002": 20}, None)])
+async def test_identical_center_titles_resolved_by_recent_activity(client, rahkaran_stub, monkeypatch, activity_counts, expected):
+    """Two centers with the SAME title: only a dominant last-12-month voucher volume picks one; otherwise the user decides."""
+    async def centers(self):
+        return [rahkaran.DlCandidate("661001", "پروژه آزمون"), rahkaran.DlCandidate("661002", "پروژه  آزمون")]
+
+    async def activity(self, contract_codes):
+        return activity_counts
+
+    monkeypatch.setattr(rahkaran.RahkaranReader, "project_centers", centers)
+    monkeypatch.setattr(rahkaran.RahkaranReader, "project_recent_activity", activity)
+    ((root, _), _) = await make_super_admin_and_user(client)
+    detail, mapping = await _project_state(client, root, "پروژه آزمون")
+    row, line = detail["rows"][0], detail["lines"][0]
+    assert line["level5_code"] == expected
+    if expected:
+        assert "project_found" in row["flags"] and mapping["پروژه آزمون"]["code"] == expected
+    else:
+        assert "project_ambiguous" in row["flags"] and {c["code"] for c in row["project_candidates"]} == {"661001", "661002"}

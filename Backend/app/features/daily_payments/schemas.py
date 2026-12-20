@@ -54,6 +54,9 @@ class RowRead(ORM):
     confirmed: bool = False
     # Resolved level-5 code from dp_project_codes (preview convenience; the mapping table is the source of truth).
     project_code: str | None = None
+    # Candidates (code + title) when the project is ambiguous/suggested — register the right one via
+    # POST /settings/project-codes and re-run.
+    project_candidates: list = []
 
 
 class LineRead(ORM):
@@ -125,6 +128,8 @@ class ProjectCodeRead(ORM):
     project_name_norm: str
     code: str
     enabled: bool
+    source: str = "manual"
+    matched_title: str | None = None
 
 
 class ProjectCodeCreate(BaseModel):

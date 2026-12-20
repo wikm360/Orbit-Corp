@@ -10,7 +10,9 @@ Definitions (the finance team's, by 4-digit GL code of `ai.ledger_lines.gl_code`
 - Period = fiscal year `fiscal_month_no` from_month..to_month (fiscal month 1 = مهر of the labeled year).
 - Operating revenue = 4110; other operating revenue = 4113; non-operating revenue = 4114
   (amount = −net_debit, credit is revenue).
-- Operating cost = 1117 + 5112 + 6113 + 6112; admin = 6213; financial = 6211.
+- Operating cost = 1117 + 5111 + 5112 + 6113 + 6112; admin = 6213; financial = 6211.
+  5111 is where the year-end voucher moves the year's 1117 (work in progress): after that transfer 1117 nets to zero, so a
+  closed year's cost lives ONLY on 5111. During an open year 5111 is empty, so adding it never double counts.
 - Gross profit = 4110 − operating cost; operating profit = gross − 6213 + 4113;
   profit before tax = operating profit − 6211 + 4114.
 - Any other P&L account (e.g. 5110 cost of goods sold) is outside the formula and is only reported in
@@ -114,7 +116,7 @@ REVENUE_CLASS = "pnl_class LIKE N'%revenue%'"
 # The finance team defines every figure by 4-digit GL codes (gl_code prefix); the dashboard follows that
 # definition literally. Anything else posted to the P&L is reported separately as "excluded".
 _GL4 = "LEFT(gl_code, 4)"
-_OPERATING_COST_CODES = ("1117", "5112", "6113", "6112")
+_OPERATING_COST_CODES = ("1117", "5111", "5112", "6113", "6112")
 _ADMIN_CODE = "6213"
 _FINANCIAL_CODE = "6211"
 _EXPENSE_CODES = (*_OPERATING_COST_CODES, _ADMIN_CODE, _FINANCIAL_CODE)

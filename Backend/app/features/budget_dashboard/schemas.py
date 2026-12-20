@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 class PnlMetrics(BaseModel):
     """P&L of the selected fiscal-month range in the finance team's chain (all amounts in Rial):
 
-    operating revenue (4110) − operating cost (1117+5112+6113+6112) = gross profit;
+    operating revenue (4110) − operating cost (1117+5111+5112+6113+6112) = gross profit;
     gross − admin (6213) + other operating revenue (4113) = operating profit;
     operating profit − financial (6211) + non-operating revenue (4114) = profit before tax.
     """
@@ -22,7 +22,7 @@ class PnlMetrics(BaseModel):
     revenue_contract: float = 0.0  # = 4110
     revenue_asset_sales: float = 0.0  # 4114: فروش دارایی
     revenue_other: float = 0.0  # 4114: the rest
-    expense_operating: float = 0.0  # 1117 + 5112 + 6113 + 6112
+    expense_operating: float = 0.0  # 1117 + 5111 + 5112 + 6113 + 6112
     expense_admin: float = 0.0  # 6213
     expense_financial: float = 0.0  # 6211
     expense_non_operating: float = 0.0  # = expense_financial (ratio input)

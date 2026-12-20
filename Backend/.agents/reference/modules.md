@@ -82,6 +82,7 @@
 | `models.py` | `BudgetVersion` و `BudgetLine` در PostgreSQL |
 | `service.py` | SQL های ثابت روی `ai.*`، ضریب تحقق درآمد عملیاتی، نسخه‌بندی و تأیید بودجه |
 | `router.py` | عملکرد/سال‌های مالی و مسیرهای list/import/approve با permissionهای مالی و مدیریت بودجه |
+| `chat_tool.py` | ابزار agent به نام `budget_performance`: همان `build_dashboard` به‌صورت متن برای چت (فقط `can_use_accounting`، نه چت گروهی) |
 
 ← جریان کامل و فرمول‌ها: [flows/budget-dashboard.md](../flows/budget-dashboard.md)
 ### project_dashboard

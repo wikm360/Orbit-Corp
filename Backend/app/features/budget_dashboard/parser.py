@@ -277,7 +277,7 @@ def parse_budget_workbook(data: bytes) -> ParsedBudget:
         # P&L total of all expense items (cost of revenue + admin + other operating + financial); used to
         # reconcile the nature lines below and always equals revenue_total − profit before tax.
         expense_total = revenue_total - profit_before_tax
-        # The finance team's chain: operating revenue (4110) − operating cost (1117/5112/6112/6113) = gross
+        # The finance team's chain: operating revenue (4110) − operating cost (1117/5111/5112/6112/6113) = gross
         # profit; − admin (6213) + other operating revenue (4113) = operating profit; − financial (6211)
         # + non-operating revenue (4114) = profit before tax. Budget counterpart of "operating cost" is the
         # P&L line «بهای تمام شده درآمدهای عملیاتی» (+ «سایر هزینه های عملیاتی»).

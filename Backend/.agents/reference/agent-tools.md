@@ -21,6 +21,7 @@
 | `ask_accounting_db` | accounting_tools | `question` | پرسش مالی (← flows/accounting-query) | فقط با `RAHKARAN_DB_ENABLED` **و** کاربر با `can_use_accounting` (واگذاری super_admin) **و** چت غیرگروهی |
 | `inspect_accounting_result` | accounting_tools | `result_id, action?, offset?, limit?, column?, filter_column?, filter_value?` | بررسی قطعی کل ردیف‌های ذخیره‌شدهٔ یک نتیجه (profile/rows/values) بدون کوئری جدید | همان gating ابزار مالی |
 | `present_accounting_result` | accounting_tools | `result_id, title?, note?` | علامت‌گذاری «پاسخ نهایی» (artifact کنترلی که هرگز به کلاینت نمی‌رسد) | همان gating ابزار مالی |
+| `budget_performance` | budget_dashboard/chat_tool | `fiscal_year?, from_month?, to_month?` | عملکرد شرکت در برابر بودجه با همان `build_dashboard` داشبورد (زنجیره‌ی سود، نسبت‌ها، مانده‌ها، بودجه‌ی تعدیل‌شده، ورودی‌های دستی، حساب‌های خارج از فرمول)؛ متن را مدل عیناً نقل می‌کند. راهکاران بودجه ندارد، پس `ask_accounting_db` به آن جواب نمی‌دهد | فقط با `RAHKARAN_DB_ENABLED` **و** `can_use_accounting` **و** چت غیرگروهی |
 | `compute_accounting_result` | accounting_tools | `result_id, filter?, derive?, group_by?, aggregates?, mode?, second_result_id?, on?, …` | محاسبهٔ قطعی (فیلتر/ستون مشتق/گروه‌بندی+جمع exact با Decimal/join/diff) روی ردیف‌های ذخیره‌شدهٔ یک نتیجه؛ خروجی = نتیجهٔ جدید با `derived_from` که مثل بقیه present/inspect می‌شود؛ عبارت‌ها با sqlglot whitelist می‌شوند (← flows/accounting-query، فاز ۴) | همان gating ابزار مالی |
 
 نکات:

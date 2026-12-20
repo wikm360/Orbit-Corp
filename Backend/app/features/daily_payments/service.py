@@ -29,7 +29,7 @@ from app.core.text_normalization import norm_key
 from app.core.database import async_session_factory
 from app.features.usage.service import enforce_quota, usage_scope
 
-from . import parser, rahkaran, schemas, seed_data
+from . import parser, project_match, rahkaran, schemas, seed_data
 from .decision import DecisionInput, decide
 from .models import BatchStatus, DpBatch, DpJobEvent, DpPersonAlias, DpProjectCode, DpRow, DpVoucherLine
 from .models import JobState
@@ -77,6 +77,27 @@ def _clean_sheba(text: str | None) -> str | None:
     if not text:
         return None
     return rahkaran.normalize_sheba(text)
+
+
+def _project_row_state(
+    row: DpRow, project_codes: dict[str, str], outcomes: dict[str, project_match.ProjectMatch]
+) -> tuple[list[str], list[dict]]:
+    """Per-row project flags + stored candidates. Mapped exactly → nothing; resolved by the ladder → informational
+    flag (`project_fuzzy` only when not just a normalization difference); otherwise `project_no_code`
+    (+ `project_ambiguous` / `project_suggested` with the candidate list)."""
+    outcome = outcomes.get(row.project_name_norm)
+    if outcome is None:
+        return ([] if row.project_name_norm in project_codes else ["project_no_code"]), []
+    if outcome.resolved:
+        if outcome.status == "found":
+            return ["project_found"], []
+        return (["project_fuzzy"] if outcome.score < 1.0 else []), []
+    flags = ["project_no_code"]
+    if outcome.status == "ambiguous":
+        flags.append("project_ambiguous")
+    elif outcome.status == "suggested":
+        flags.append("project_suggested")
+    return flags, [c.as_dict() for c in outcome.candidates]
 
 
 def _row_read(row: DpRow, project_codes: dict[str, str]) -> schemas.RowRead:
@@ -162,7 +183,7 @@ async def seed_project_codes(db: AsyncSession) -> None:
     if count:
         return
     db.add_all(
-        DpProjectCode(project_name_norm=name_norm, code=code)
+        DpProjectCode(project_name_norm=name_norm, code=code, source="seed")
         for name_norm, code in seed_data.SEED_PROJECT_CODES_NORM.items()
     )
 
@@ -397,6 +418,72 @@ class _JobRunner:
 
     # ---------------------------------------------------------------- preview
 
+    async def _resolve_projects(
+        self, rows: list[DpRow], project_codes: dict[str, str], reader: "rahkaran.RahkaranReader"
+    ) -> dict[str, project_match.ProjectMatch]:
+        """Project ladder for every distinct unmapped name: fuzzy vs the registered names → Rahkaran 66xxxx
+        search (+ activity tie-break for identical titles). Resolved names are registered in `dp_project_codes`
+        (`source=auto`) AND added to `project_codes` in place, so later uploads and the run phase hit them
+        directly. Ambiguous/suggested/unfound names register nothing (candidates are logged and stored on rows)."""
+        names: dict[str, str] = {}
+        for row in rows:
+            if row.project_name_norm and row.project_name_norm not in project_codes:
+                names.setdefault(row.project_name_norm, row.project_name)
+        outcomes: dict[str, project_match.ProjectMatch] = {}
+        if not names:
+            return outcomes
+        registered_names = dict(project_codes)  # snapshot: names resolved during this pass don't feed later fuzzy matches
+        centers: list[rahkaran.DlCandidate] | None = None
+        for name_norm, raw in names.items():
+            match = project_match.fuzzy_mapping_match(raw, registered_names)
+            stage = "نگاشت ثبت‌شده"
+            if match.status == "none":
+                stage = "راهکاران"
+                if centers is None:
+                    centers = await reader.project_centers()
+                    await self._emit("info", f"جستجوی پروژه: {len(centers)} قرارداد/مرکز هزینه 66xxxx فعال")
+                match = project_match.search_centers(raw, centers)
+                if match.needs_activity:
+                    activity = await reader.project_recent_activity([c.code for c in match.candidates])
+                    match = project_match.apply_activity(match, activity)
+            outcomes[name_norm] = match
+            listing = ", ".join(f"{c.code}«{c.title[:40]}»" for c in match.candidates[:3])
+            if match.resolved:
+                project_codes[name_norm] = match.code or ""
+                await self._emit(
+                    "info",
+                    f"پروژه «{raw}» در نگاشت نبود — {stage}: {match.code} «{match.title}» ({match.reason}؛ به نگاشت افزوده شد)",
+                    {"project": name_norm, "code": match.code, "stage": stage},
+                )
+            elif match.status == "ambiguous":
+                await self._emit(
+                    "warn",
+                    f"پروژه «{raw}»: چند نامزد ({stage}) — سطح ۵ خالی می‌ماند؛ نامزدها: {listing}. نگاشت درست را در «کد پروژه‌ها» ثبت کنید",
+                    {"project": name_norm, "stage": stage},
+                )
+            elif match.status == "suggested":
+                await self._emit(
+                    "warn",
+                    f"پروژه «{raw}»: فقط یک پیشنهاد ضعیف {listing} — اعمال نشد؛ در صورت درستی در «کد پروژه‌ها» ثبت کنید",
+                    {"project": name_norm, "stage": stage},
+                )
+            else:
+                await self._emit("warn", f"پروژه «{raw}» در نگاشت و راهکاران پیدا نشد — سطح ۵ خالی می‌ماند", {"project": name_norm})
+        resolved = {n: m for n, m in outcomes.items() if m.resolved}
+        if resolved:
+            # A disabled mapping row for the same name must not be duplicated (unique key) — the admin turned it off.
+            existing = {r for (r,) in (await self.session.execute(select(DpProjectCode.project_name_norm))).all()}
+            added = 0
+            for name_norm, match in resolved.items():
+                if name_norm in existing:
+                    continue
+                self.session.add(
+                    DpProjectCode(project_name_norm=name_norm, code=match.code or "", source="auto", matched_title=(match.title or "")[:500])
+                )
+                added += 1
+            await self._emit("info", f"{added} نگاشت پروژهٔ جدید (auto) ذخیره شد تا آپلودهای بعدی مستقیم استفاده کنند")
+        return outcomes
+
     async def _preview(self, batch: DpBatch, lo: int = 0, hi: int = 100) -> None:
         """Matching pass. `lo..hi` is the progress window this phase occupies (run embeds it at 0..55).
         Model assists inside are metered to the batch creator (purpose `dp`)."""
@@ -416,8 +503,11 @@ class _JobRunner:
         project_codes = await _project_code_map(self.session)
         await self._emit("info", f"حافظه تطبیق: {len(aliases)} نام مستعار · کد پروژه: {len(project_codes)} نگاشت")
 
-        await self._progress(batch, _pct(0.10), "دریافت اشخاص و شرکت‌ها از راهکاران")
+        await self._progress(batch, _pct(0.08), "تطبیق نام پروژه‌ها")
         reader = rahkaran.RahkaranReader()
+        project_outcomes = await self._resolve_projects(rows, project_codes, reader)
+
+        await self._progress(batch, _pct(0.10), "دریافت اشخاص و شرکت‌ها از راهکاران")
         candidates = await reader.candidates()
         await self._emit("info", f"{len(candidates)} شخص/شرکت فعال از ai.dl_accounts خوانده شد")
 
@@ -562,10 +652,13 @@ class _JobRunner:
                     combined = [c for c, _h in ranked] + [c for c in shortlist if c.dl_code not in evidence_codes]
                     if settings.dp_llm_assist_enabled:
                         llm_requests.append((row, (row.raw_name, row.name_norm, combined[:10])))
-            if row.project_name_norm not in project_codes:
-                flags.append("project_no_code")
             row.flags = flags
             await self._progress(batch, _pct(0.10 + 0.55 * (index + 1) / total), f"تطبیق ردیف‌ها ({index + 1}/{total})")
+        # Project flags/candidates are recomputed for EVERY row (manual/LLM-kept person rows included).
+        for row in rows:
+            project_flags, project_candidates = _project_row_state(row, project_codes, project_outcomes)
+            row.flags = [f for f in (row.flags or []) if not str(f).startswith("project_")] + project_flags
+            row.project_candidates = project_candidates
         await self._commit()
 
         if llm_requests:
@@ -605,9 +698,6 @@ class _JobRunner:
         reader = rahkaran.RahkaranReader()
         tanhoh_codes = await reader.tanhoh_codes()
         await self._emit("info", f"{len(tanhoh_codes)} حساب تنخواه‌گردان از ai.petty_cash_balances خوانده شد (معین {settings.dp_tanhoh_moein})")
-        project_centers: list[rahkaran.DlCandidate] | None = None  # lazy: only when a project is unmapped
-        project_search: dict[str, str | None] = {}
-        project_discovered: dict[str, tuple[str, str]] = {}
         matched_codes = list(dict.fromkeys(row.level4_code for row in rows if row.level4_code))
 
         await self._progress(batch, _pct(0.10), f"خواندن مانده‌ی {len(matched_codes)} شخص از راهکاران")
@@ -664,7 +754,7 @@ class _JobRunner:
         total = len(rows)
         for index, row in enumerate(rows):
             await self._check_cancel(batch)
-            row_flags = [f for f in (row.flags or []) if f in (FLAG_FUZZY, FLAG_LLM)]
+            row_flags = [f for f in (row.flags or []) if f in (FLAG_FUZZY, FLAG_LLM) or str(f).startswith("project_")]
             sheba = row.sheba  # manual entry wins (R10: preview-editable)
             balances: dict[str, Decimal] = {}
             if row.level4_code:
@@ -673,37 +763,9 @@ class _JobRunner:
                     sheba = sheba_by_code.get(row.level4_code)
                     if sheba is None:
                         row_flags.append("sheba_missing")
-            # R5 with the search flow: mapped project → its code; unmapped → search the 66xxxx cost
-            # centers once per distinct name; a unique hard-signal match is used AND persisted so the
-            # next upload resolves straight from the mapping. Ambiguous/not-found → empty level 5 + flag.
+            # R5: the matching phase (`_resolve_projects`) already registered every project it could resolve,
+            # so the mapping is the single source of truth here; unresolved → empty level 5 + project_no_code.
             project_code = project_codes.get(row.project_name_norm)
-            if project_code is None and row.project_name_norm:
-                if row.project_name_norm in project_search:
-                    project_code = project_search[row.project_name_norm]
-                else:
-                    if project_centers is None:
-                        await self._progress(batch, _pct(0.05), "جستجوی مراکز هزینه 66xxxx برای پروژه‌های بدون کد")
-                        project_centers = await reader.project_centers()
-                        await self._emit("info", f"جستجوی پروژه: {len(project_centers)} قرارداد/مرکز هزینه 66xxxx فعال")
-                    found = rahkaran.match_person(row.project_name, row.project_name_norm, project_centers, {})
-                    if found.level4_code:
-                        project_code = found.level4_code
-                        project_search[row.project_name_norm] = project_code
-                        project_discovered[row.project_name_norm] = (project_code, found.matched_name or "")
-                        await self._emit(
-                            "info",
-                            f"پروژه «{row.project_name}» در نگاشت نبود — با جستجو پیدا شد: {project_code} «{found.matched_name}» (به نگاشت افزوده شد)",
-                            {"project": row.project_name_norm, "code": project_code},
-                        )
-                    else:
-                        project_search[row.project_name_norm] = None
-                        amb = ", ".join(f"{c.dl_code}«{c.dl_title[:35]}»" for c, _r in found.ambiguous[:3]) if found.ambiguous else ""
-                        await self._emit(
-                            "warn",
-                            f"پروژه «{row.project_name}» در راهکاران پیدا نشد — سطح ۵ خالی می‌ماند"
-                            + (f" (نامزدهای مبهم: {amb})" if amb else ""),
-                            {"project": row.project_name_norm},
-                        )
             decision = decide(
                 DecisionInput(
                     level4_code=row.level4_code,
@@ -756,15 +818,6 @@ class _JobRunner:
             )
             await self._progress(batch, _pct(0.60 + 0.35 * (index + 1) / total), f"تعیین معین و ساخت اقلام ({index + 1}/{total})")
 
-        if project_discovered:
-            existing = {
-                r.project_name_norm
-                for r in (await self.session.execute(select(DpProjectCode))).scalars().all()
-            }
-            for name_norm, (code, _title) in project_discovered.items():
-                if name_norm not in existing:
-                    self.session.add(DpProjectCode(project_name_norm=name_norm, code=code))
-            await self._emit("info", f"{len(project_discovered)} نگاشت پروژهٔ جدید ذخیره شد تا آپلودهای بعدی مستقیم استفاده کنند")
         self.session.add_all(lines)
         debit_total = sum((line.debit for line in lines), Decimal("0"))
         batch.last_run = {

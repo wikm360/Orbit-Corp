@@ -28,7 +28,7 @@ _PNL_COLUMNS = [
 
 
 def _pnl_row() -> list:
-    """The P&L aggregate by GL code (values in Rial): 4110 / 4113 / 4114 / asset sales, 1117+5112+6113+6112 / 6213 / 6211."""
+    """The P&L aggregate by GL code (values in Rial): 4110 / 4113 / 4114 / asset sales, 1117+5111+5112+6113+6112 / 6213 / 6211."""
     t = 1e12
     return [10.68 * t, 0.05 * t, 0.92 * t, 0.73 * t, 9.50 * t, 0.40 * t, 0.06 * t, 3.82 * t, 0.83 * t, 1.33 * t]
 
@@ -100,7 +100,7 @@ async def test_budget_dashboard_metrics_and_validation(client, db_session, monke
     assert "previous" not in data and "comparison_label" not in data and "balances_previous" not in data
 
     current = data["current"]
-    # finance chain: 4110 − (1117+5112+6113+6112) = gross; − 6213 + 4113 = operating; − 6211 + 4114 = before tax
+    # finance chain: 4110 − (1117+5111+5112+6113+6112) = gross; − 6213 + 4113 = operating; − 6211 + 4114 = before tax
     assert current["gross_profit"] == pytest.approx(current["revenue_operating"] - current["expense_operating"], abs=1.0)
     assert current["operating_profit"] == pytest.approx(current["gross_profit"] - current["expense_admin"] + current["revenue_other_operating"], abs=1.0)
     assert current["profit_before_tax"] == pytest.approx(current["operating_profit"] - current["expense_financial"] + current["revenue_non_operating"], abs=1.0)
@@ -497,3 +497,15 @@ async def test_manual_inputs_feed_operating_revenue_cost_headcount_and_natures(c
     # the manual cost has its own row in the nature table so the table still adds up
     manual_row = next(item for item in data["expense_natures"] if item["key"] == "unrecorded_manual")
     assert manual_row["current"] == pytest.approx(1.5e9) and manual_row["budget"] is None
+
+
+def test_operating_cost_includes_5111_so_closed_years_are_not_free():
+    """After the year-end transfer a closed year's project cost sits on 5111 (1117 nets to zero). Regression: the
+    dashboards once read only 1117 and showed cost 0 / profit ≈ revenue for every year up to 1403."""
+    from app.features.budget_dashboard import service as budget_service
+
+    assert "5111" in budget_service._OPERATING_COST_CODES and "1117" in budget_service._OPERATING_COST_CODES
+    for sql in (budget_service._pnls_sql(1403, 1, 12), budget_service._natures_sql(1403, 1, 12)):
+        assert "'5111'" in sql
+    # 5111 is part of the formula now, so it must not be reported as an «excluded» account either
+    assert "'5111'" in budget_service._excluded_sql(1403, 1, 12)  # appears only inside the NOT IN list

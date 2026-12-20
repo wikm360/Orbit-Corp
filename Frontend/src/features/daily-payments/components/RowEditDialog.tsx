@@ -4,9 +4,11 @@
 
 import { useState } from "react";
 
+import { Button } from "@/shared/components/ui/Button";
+
 import { dailyPaymentsApi } from "../api/dailyPaymentsApi";
-import { formatRial } from "../lib/format";
-import type { DpRow } from "../types";
+import { formatRial, toFa } from "../lib/format";
+import type { DpRow, ProjectCandidate } from "../types";
 import { Dialog, inputClass, labelClass } from "./ui";
 
 interface Props {
@@ -30,6 +32,11 @@ export function RowEditDialog({ batchId, row, onClose, onSaved }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  const [projectCode, setProjectCode] = useState("");
+  const [projectBusy, setProjectBusy] = useState(false);
+  const [projectInfo, setProjectInfo] = useState<string | null>(null);
+  const needsProjectCode = Boolean(row.project_name) && !row.project_code;
+  const candidates = row.project_candidates ?? [];
 
   const cleanedSheba = cleanSheba(sheba) ?? "";
   const shebaValid = !cleanedSheba || /^IR\d{24}$/.test(cleanedSheba);
@@ -69,6 +76,22 @@ export function RowEditDialog({ batchId, row, onClose, onSaved }: Props) {
     }
   }
 
+  /** ثبت نگاشت «نام پروژه ← کد سطح ۵» (همان endpoint صفحهٔ «کدهای پروژه»)؛ اعمال روی سند با اجرای دوباره. */
+  async function registerProject(code: string) {
+    setProjectBusy(true);
+    setError(null);
+    setProjectInfo(null);
+    try {
+      await dailyPaymentsApi.createProjectCode({ project_name: row.project_name, code: code.trim() });
+      setProjectInfo(`نگاشت «${row.project_name}» ← ${code.trim()} ثبت شد. برای اعمال روی سند، «اجرای کامل و ساخت سند» را دوباره بزنید.`);
+      onSaved();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "ثبت نگاشت ناموفق بود");
+    } finally {
+      setProjectBusy(false);
+    }
+  }
+
   async function saveAlias() {
     setBusy(true);
     setError(null);
@@ -88,21 +111,79 @@ export function RowEditDialog({ batchId, row, onClose, onSaved }: Props) {
   }
 
   return (
-    <Dialog title={`ویرایش ردیف ${row.row_no} · ${row.raw_name}`} onClose={onClose} wide>
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        <div className="rounded-xl border border-slate-100 bg-slate-50 p-3 text-[11px] leading-6 text-slate-600 md:col-span-2">
-          <p>پروژه: <b className="text-slate-800">{row.project_name}</b>{row.project_code ? ` (کد سطح ۵: ${row.project_code})` : " — بدون کد سطح ۵"}</p>
-          <p>تاریخ: <b className="text-slate-800">{row.voucher_date}</b> · مبلغ: <b className="text-slate-800">{formatRial(row.amount)}</b></p>
-          {row.suggested_name && (
-            <p className="mt-1 rounded-lg border border-amber-200 bg-amber-50 p-2 text-amber-800">
-              پیشنهاد هوش: <b>{row.suggested_name}</b> (کد {row.suggested_level4_code})
-              <button type="button" onClick={acceptSuggestion} disabled={busy} className="mr-2 rounded-lg border border-amber-300 bg-white px-2 py-0.5 font-medium text-amber-800 transition hover:bg-amber-100 disabled:opacity-50">
-                پذیرش پیشنهاد
-              </button>
-            </p>
-          )}
+    <Dialog title={`ویرایش ردیف ${toFa(String(row.row_no))} · ${row.raw_name}`} onClose={onClose} wide>
+      <dl className="dp-summary">
+        <div>
+          <dt>پروژه</dt>
+          <dd>
+            {row.project_name || "—"}
+            {row.project_code && (
+              <span className="dp-code" dir="ltr">
+                {row.project_code}
+              </span>
+            )}
+          </dd>
         </div>
+        <div>
+          <dt>تاریخ</dt>
+          <dd>
+            <bdi dir="ltr">{toFa(row.voucher_date)}</bdi>
+          </dd>
+        </div>
+        <div>
+          <dt>مبلغ</dt>
+          <dd>{formatRial(row.amount)}</dd>
+        </div>
+      </dl>
 
+      {row.suggested_name && (
+        <div className="dp-callout">
+          <span>
+            پیشنهاد هوش: <b>{row.suggested_name}</b> (کد {row.suggested_level4_code})
+          </span>
+          <Button variant="secondary" size="sm" onClick={acceptSuggestion} disabled={busy}>
+            پذیرش پیشنهاد
+          </Button>
+        </div>
+      )}
+
+      {needsProjectCode && (
+        <section className="dp-section" aria-label="کد پروژه">
+          <h3 className="dp-section__title">کد سطح ۵ پروژه «{row.project_name}»</h3>
+          <p className="dp-section__hint">
+            {candidates.length
+              ? "تطبیق خودکار نتوانست یک کد قطعی بدهد. اگر یکی از نامزدها درست است انتخاب کنید؛ نگاشت برای همهٔ آپلودهای بعدی هم ثبت می‌شود."
+              : "برای این نام پروژه کدی ثبت یا پیدا نشد. کد سطح ۵ را وارد کنید تا برای آپلودهای بعدی هم استفاده شود."}
+          </p>
+          {candidates.length > 0 && (
+            <ul className="dp-cands">
+              {candidates.map((candidate: ProjectCandidate) => (
+                <li key={candidate.code} className="dp-cand">
+                  <span className="dp-cand__text">
+                    <span className="dp-cand__code">{candidate.code}</span>
+                    <span className="dp-cand__title">{candidate.title}</span>
+                  </span>
+                  <Button variant="secondary" size="sm" onClick={() => registerProject(candidate.code)} disabled={projectBusy}>
+                    انتخاب
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="dp-inline">
+            <div>
+              <label className={labelClass} htmlFor="dp-project-manual">کد دلخواه</label>
+              <input id="dp-project-manual" dir="ltr" value={projectCode} onChange={(event) => setProjectCode(event.target.value)} className={`${inputClass} text-left`} placeholder="661265" />
+            </div>
+            <Button size="sm" onClick={() => registerProject(projectCode)} disabled={projectBusy || !projectCode.trim()} isLoading={projectBusy}>
+              ثبت کد پروژه
+            </Button>
+          </div>
+          {projectInfo && <p className="dp-note dp-note--ok">{projectInfo}</p>}
+        </section>
+      )}
+
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <div>
           <label className={labelClass} htmlFor="dp-level4">کد تفصیلی سطح ۴ (شخص در راهکاران)</label>
           <input id="dp-level4" dir="ltr" value={level4} onChange={(event) => setLevel4(event.target.value)} className={`${inputClass} text-left`} placeholder="مثلاً 251001" />
@@ -113,8 +194,8 @@ export function RowEditDialog({ batchId, row, onClose, onSaved }: Props) {
         </div>
         <div>
           <label className={labelClass} htmlFor="dp-sheba">شماره شبا (اختیاری — IR + ۲۴ رقم)</label>
-          <input id="dp-sheba" dir="ltr" value={sheba} onChange={(event) => setSheba(event.target.value)} className={`${inputClass} text-left ${!shebaValid ? "border-red-300" : ""}`} placeholder="IR..." />
-          {!shebaValid && <p className="mt-1 text-[10px] text-red-600">قالب شبا معتبر نیست.</p>}
+          <input id="dp-sheba" dir="ltr" value={sheba} onChange={(event) => setSheba(event.target.value)} className={`${inputClass} text-left ${!shebaValid ? "dp-input--invalid" : ""}`} placeholder="IR..." aria-invalid={!shebaValid} />
+          {!shebaValid && <p className="dp-error">قالب شبا معتبر نیست.</p>}
         </div>
         <div>
           <label className={labelClass} htmlFor="dp-desc">شرح دلخواه (خالی = قالب استاندارد سند)</label>
@@ -122,19 +203,19 @@ export function RowEditDialog({ batchId, row, onClose, onSaved }: Props) {
         </div>
       </div>
 
-      {error && <p className="mt-3 rounded-lg border border-red-200 bg-red-50 p-2 text-[11px] text-red-700">{error}</p>}
-      {info && <p className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 p-2 text-[11px] text-emerald-700">{info}</p>}
+      {error && <p className="dp-note dp-note--error" role="alert">{error}</p>}
+      {info && <p className="dp-note dp-note--ok">{info}</p>}
 
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        <button type="button" onClick={() => save({ confirm_match: true })} disabled={busy || !shebaValid} className="h-9 rounded-lg bg-teal-600 px-4 text-xs font-medium text-white transition hover:bg-teal-700 disabled:opacity-50">
+      <div className="dp-dialog__foot">
+        <Button size="sm" onClick={() => save({ confirm_match: true })} disabled={busy || !shebaValid} isLoading={busy}>
           ذخیره و تأیید تطبیق
-        </button>
-        <button type="button" onClick={() => save()} disabled={busy || !shebaValid} className="h-9 rounded-lg border border-slate-200 px-4 text-xs text-slate-600 transition hover:bg-slate-50 disabled:opacity-50">
+        </Button>
+        <Button variant="secondary" size="sm" onClick={() => save()} disabled={busy || !shebaValid}>
           ذخیره بدون تأیید
-        </button>
-        <button type="button" onClick={saveAlias} disabled={busy || !level4} className="h-9 rounded-lg border border-slate-200 px-4 text-xs text-slate-600 transition hover:bg-slate-50 disabled:opacity-50" title="این نام در آینده خودکار به همین کد وصل می‌شود">
+        </Button>
+        <Button variant="ghost" size="sm" onClick={saveAlias} disabled={busy || !level4} title="این نام در آینده خودکار به همین کد وصل می‌شود">
           ذخیره به‌عنوان نام مستعار
-        </button>
+        </Button>
       </div>
     </Dialog>
   );

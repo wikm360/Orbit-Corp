@@ -166,7 +166,7 @@ def test_sql_uses_the_budget_dashboard_definitions():
     overview = service._overview_sql(1404, 1, 12)
     assert budget_service._BASE_FILTER in overview
     assert budget_service._period_filter(1404, 1, 12) in overview
-    for code in ("4110", "1117", "5112", "6113", "6112", "6213"):
+    for code in ("4110", "1117", "5111", "5112", "6113", "6112", "6213"):
         assert f"'{code}'" in overview
     assert "6211" not in overview and "4113" not in overview and "4114" not in overview
     assert "contract_dl_code" in overview

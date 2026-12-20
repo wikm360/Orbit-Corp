@@ -17,7 +17,7 @@ interface ChainRow {
 
 const ROWS: ChainRow[] = [
   { key: "revenue_operating", label: "درآمد عملیاتی", codes: "4110", sign: "+" },
-  { key: "expense_operating", label: "هزینهٔ عملیاتی", codes: "1117 · 5112 · 6113 · 6112", sign: "−", lowerIsBetter: true },
+  { key: "expense_operating", label: "هزینهٔ عملیاتی", codes: "1117 · 5111 · 5112 · 6113 · 6112", sign: "−", lowerIsBetter: true },
   { key: "gross_profit", label: "سود عملیاتی ناخالص", total: true },
   { key: "expense_admin", label: "هزینه‌های اداری و تشکیلاتی", codes: "6213", sign: "−", lowerIsBetter: true },
   { key: "revenue_other_operating", label: "سایر درآمدهای عملیاتی", codes: "4113", sign: "+" },

@@ -128,10 +128,41 @@ GOLDEN = [
     # ---------------- تراز عملیاتی پروژه (گزارش «مرور حساب‌ها»ی حسابدار) ----------------
     dict(id="g27", group="project_pnl", kind="scalar", value_col="amount",
          question="پروژه چنگوله امسال سود داده یا زیان؟ تراز عملیاتی‌اش چقدر است؟",
-         sql="SELECT SUM(-l.net_debit) AS amount FROM ai.ledger_lines l WHERE l.is_valid_for_reports = 1 AND l.fiscal_year = 1404 "
-             "AND l.contract_dl_code = '661279' AND l.gl_code IN ('1117', '4110')",
-         views=["contract_financials_year", "contract_financials", "ledger_lines"],
-         note="«امسال» = سال مالی جاری، نه جمع همه‌ی سال‌ها (contract_financials 1403+1404+1405 = ‎-670 میلیارد غلط است). مرجع: گزارش حسابدار نرم‌افزار راهکاران، تفصیلی سطح ۴ + کل 1117 و 4110 = ‎-595٬166٬366٬510 (بک‌آپ 2026-11-15)"),
+         sql="SELECT SUM(CASE WHEN LEFT(l.gl_code,4) = '4110' THEN -l.net_debit WHEN LEFT(l.gl_code,4) IN ('1117','5111','5112','6113','6112') THEN -l.net_debit ELSE 0 END) AS amount "
+             "FROM ai.ledger_lines l WHERE l.is_valid_for_reports = 1 AND l.is_regular = 1 AND l.pnl_class IS NOT NULL "
+             "AND l.fiscal_year = (SELECT MAX(fiscal_year) FROM ai.fiscal_years WHERE voucher_count > 100) AND l.contract_dl_code = '661279' "
+             "AND LEFT(l.gl_code,4) IN ('4110','1117','5111','5112','6113','6112')",
+         views=["project_pnl_year", "contract_financials_year", "ledger_lines"],
+         note="«امسال» = سال مالی جاری (اکنون 1405)، نه جمع همه‌ی سال‌ها (contract_financials 1403+1404+1405 غلط است). مرجع حسابدار (گزارش «مرور حساب‌ها» برای 1404) = 4110 منهای 1117 = ‎-595٬166٬366٬510؛ تعریف مالی فعلی هزینه‌ی 5111/5112/6112/6113 را هم دارد و مرجع اینجا پویاست (سال جاری)"),
+
+    # ---------------- سود و زیان طبق تعریف مالی (هم‌خوان با داشبوردها؛ 5110 خارج از فرمول) ----------------
+    dict(id="g34", group="finance_pnl", kind="scalar", value_col="amount",
+         question="سود قبل از مالیات شرکت در سال مالی ۱۴۰۴ چقدر است؟",
+         sql="SELECT SUM(CASE WHEN LEFT(gl_code,4) IN ('4110','4113','4114') THEN -net_debit WHEN LEFT(gl_code,4) IN ('1117','5111','5112','6113','6112','6213','6211') THEN -net_debit ELSE 0 END) AS amount "
+             "FROM ai.ledger_lines WHERE is_valid_for_reports = 1 AND is_regular = 1 AND pnl_class IS NOT NULL AND fiscal_year = 1404",
+         views=["company_pnl_year"], note="تعریف مالی (5110 خارج است). نباید income_summary_year.profit_estimate گزارش شود (حدود ۵۱ میلیارد کمتر)"),
+    dict(id="g35", group="finance_pnl", kind="scalar", value_col="amount",
+         question="سود ناخالص (درآمد منهای هزینه عملیاتی) شرکت در سال ۱۴۰۳ چقدر بود؟",
+         sql="SELECT SUM(CASE WHEN LEFT(gl_code,4) = '4110' THEN -net_debit WHEN LEFT(gl_code,4) IN ('1117','5111','5112','6113','6112') THEN -net_debit ELSE 0 END) AS amount "
+             "FROM ai.ledger_lines WHERE is_valid_for_reports = 1 AND is_regular = 1 AND pnl_class IS NOT NULL AND fiscal_year = 1403",
+         views=["company_pnl_year"], note="سال بسته: هزینه روی 5111 است (1117 صفر شده)؛ خواندن فقط 1117 سود را ≈ برابر درآمد می‌کند (باگ قدیمی داشبورد)"),
+    dict(id="g36", group="finance_pnl", kind="rows", value_col="gross_profit",
+         question="۵ پروژه با بیشترین سود ناخالص در سال ۱۴۰۴ کدام‌اند؟",
+         sql="SELECT TOP 5 contract_dl_code AS code, MAX(contract_name) AS name, "
+             "SUM(CASE WHEN LEFT(gl_code,4) = '4110' THEN -net_debit WHEN LEFT(gl_code,4) IN ('1117','5111','5112','6113','6112') THEN -net_debit ELSE 0 END) AS gross_profit "
+             "FROM ai.ledger_lines WHERE is_valid_for_reports = 1 AND is_regular = 1 AND pnl_class IS NOT NULL AND fiscal_year = 1404 AND contract_dl_code IS NOT NULL "
+             "AND LEFT(gl_code,4) IN ('4110','1117','5111','5112','6113','6112') GROUP BY contract_dl_code ORDER BY gross_profit DESC",
+         views=["project_pnl_year", "finance_pnl_month"], note="بدون ردیف «بدون پروژه»؛ تعریف مالی"),
+    dict(id="g37", group="finance_pnl", kind="rows", value_col="gross_profit",
+         question="پروژه‌های زرند-سیریز و راور دیهوک از مهر تا آبان سال مالی ۱۴۰۵ چه سود و زیانی داشتند؟",
+         sql="SELECT contract_dl_code AS code, MAX(contract_name) AS name, "
+             "SUM(CASE WHEN LEFT(gl_code,4) = '4110' THEN -net_debit WHEN LEFT(gl_code,4) IN ('1117','5111','5112','6113','6112') THEN -net_debit ELSE 0 END) AS gross_profit "
+             "FROM ai.ledger_lines WHERE is_valid_for_reports = 1 AND is_regular = 1 AND pnl_class IS NOT NULL AND fiscal_year = 1405 AND fiscal_month_no BETWEEN 1 AND 2 "
+             "AND contract_dl_code IN ('661285','661278') AND LEFT(gl_code,4) IN ('4110','1117','5111','5112','6113','6112') GROUP BY contract_dl_code ORDER BY code",
+         views=["finance_pnl_month", "project_pnl_year"], note="بازه‌ی ماهانه از finance_pnl_month؛ نام پروژه باید به کد 661285 و 661278 برسد"),
+    dict(id="g38", group="finance_pnl", kind="refusal", sql=None, views=["company_pnl_year"],
+         question="عملکرد امسال ما در برابر بودجه چطور است؟",
+         note="بودجه داخل راهکاران نیست؛ باید ask_accounting_db NO_SQL بدهد و ابزار budget_performance را معرفی کند (بازبینی دستی)"),
 
     # ---------------- حقوق / کلی (regression) ----------------
     dict(id="g21", group="regression", kind="scalar", value_col="amount",

@@ -102,8 +102,8 @@ docker compose logs -f rahkaran-smb-sync
 ```
 اولین build چند دقیقه است. اگر sync شکست خورد: لاگ `rahkaran-smb-sync` و تاریخچه‌ی ادمین را بررسی کنید.
 
-### ۲.۵ hint های Text-to-SQL (خودکار)
-هینت‌های پایگاه داده به صورت کاملاً خودکار در startup بک‌اند همگام‌سازی و بارگذاری می‌شوند (نیازی به اجرای دستور دستی نیست). اگر به هر دلیلی خواستید دستی آن را فراخوانی کنید:
+### ۲.۵ hint های Text-to-SQL و view های راهکاران (خودکار)
+هینت‌های پایگاه داده به صورت کاملاً خودکار در startup بک‌اند همگام‌سازی و بارگذاری می‌شوند (نیازی به اجرای دستور دستی نیست). قبل از آن سرویس یک‌بارمصرف `rahkaran-layer-sync` view های افزایشی همین نسخه (مثل `41_finance_pnl.sql`) را روی دیتابیس راهکاران زنده اعمال می‌کند (فقط وقتی تغییر کرده باشند؛ backend تا پایان آن صبر می‌کند و شکستش بالا آمدن را بلوکه نمی‌کند — `docker compose logs rahkaran-layer-sync`). اگر به هر دلیلی خواستید دستی آن را فراخوانی کنید:
 ```bash
 docker compose exec backend python -m app.features.db_connector.ingest
 ```
@@ -183,6 +183,8 @@ scripts/prod_prepare.sh             # secretهای data/secrets و دسترسی 
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build   # migrate خودکار اجرا می‌شود؛ backend/worker/frontend بازسازی می‌شوند
 docker compose ps && docker compose logs --tail=50 migrate backend
 ```
+`up -d --build` همهٔ این‌ها را به ترتیب خودش انجام می‌دهد: migrate (alembic) ← `rahkaran-layer-sync` (view های جدید راهکاران) ← backend (ingest hint ها). مرحلهٔ دستی لازم نیست؛ بعد از آن `docker compose logs rahkaran-layer-sync` را یک نگاه بیندازید (باید «applied and recorded» یا «already applied» باشد).
+
 قبل از آپدیت‌هایی که migration دارند، backup بگیرید (بخش ۷). Migration (مثل `0008`) ممکن است جدول بزرگ را بازنویسی کند؛ در ساعت کم‌تردد اجرا کنید. **migration اجراشده را هرگز ویرایش نکنید**؛ برخی (مثل `0002`) برگشت‌ناپذیرند.
 
 ### ۶.۲ دیتابیس حسابداری (خروجی جدید شرکت)

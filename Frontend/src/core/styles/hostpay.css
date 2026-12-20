@@ -790,3 +790,80 @@ body.orbit-body { -webkit-text-stroke: var(--text-stroke) currentColor; }
 .font-medium, [class*="font-medium"], .to-link-strong, .to-two-line__primary { -webkit-text-stroke: var(--text-stroke-medium) currentColor; }
 .hp-custom-cursor, .dot-grid-background { -webkit-text-stroke: 0; }
 .assistant-answer-card :is(h1, h2, h3, h4, h5) { font-weight: 700; }
+
+/* ---------------------------------------------------------------------------
+   Management-presentation escape hatch (features/management-presentation).
+   The deck is a fixed navy/gold "paper" artifact — slides, PDF export and the
+   offline HTML export all clone this DOM — and must NOT follow the app theme.
+   The compatibility pass above remaps its utilities (bg-white, slate-*,
+   shadow-*, and the hard-coded #252850 / #fed836 / #9b7a05 brand colors) onto
+   theme tokens, which is what broke the deck's look. Inside .presentation-page
+   every remapped class is restored to the literal Tailwind v4 value the deck
+   was designed with (same values its offline export renders with). Scoped
+   under .presentation-page with !important so it cancels only those remaps
+   and never touches any other page. Do not replace these literals with theme
+   tokens; the deck is intentionally theme-independent.
+--------------------------------------------------------------------------- */
+.orbit-canvas .presentation-page :is(.bg-white) { background-color: #ffffff !important; }
+.orbit-canvas .presentation-page :is(.bg-white\/90) { background-color: rgba(255, 255, 255, 0.9) !important; }
+.orbit-canvas .presentation-page :is(.bg-white\/95) { background-color: rgba(255, 255, 255, 0.95) !important; }
+.orbit-canvas .presentation-page :is(.bg-slate-50) { background-color: #f8fafc !important; }
+.orbit-canvas .presentation-page :is(.bg-slate-100) { background-color: #f1f5f9 !important; }
+.orbit-canvas .presentation-page :is(.bg-slate-200) { background-color: #e2e8f0 !important; }
+.orbit-canvas .presentation-page :is(.bg-slate-300) { background-color: #cbd5e1 !important; }
+.orbit-canvas .presentation-page :is(.bg-emerald-500\/25) { background-color: rgba(16, 185, 129, 0.25) !important; }
+.orbit-canvas .presentation-page :is(.bg-amber-400\/25) { background-color: rgba(251, 191, 36, 0.25) !important; }
+.orbit-canvas .presentation-page :is(.text-slate-900) { color: #0f172a !important; }
+.orbit-canvas .presentation-page :is(.text-slate-800) { color: #1e293b !important; }
+.orbit-canvas .presentation-page :is(.text-slate-700) { color: #334155 !important; }
+.orbit-canvas .presentation-page :is(.text-slate-600) { color: #475569 !important; }
+.orbit-canvas .presentation-page :is(.text-slate-500) { color: #64748b !important; }
+.orbit-canvas .presentation-page :is(.text-slate-400) { color: #94a3b8 !important; }
+.orbit-canvas .presentation-page :is(.text-slate-300) { color: #cbd5e1 !important; }
+.orbit-canvas .presentation-page :is(.text-emerald-300) { color: #6ee7b7 !important; }
+.orbit-canvas .presentation-page :is(.text-amber-200) { color: #fde68a !important; }
+.orbit-canvas .presentation-page :is(.text-red-600) { color: #dc2626 !important; }
+.orbit-canvas .presentation-page :is(.text-white) { color: #ffffff !important; }
+.orbit-canvas .presentation-page :is(.text-white\/40) { color: rgba(255, 255, 255, 0.4) !important; }
+.orbit-canvas .presentation-page :is(.text-white\/60) { color: rgba(255, 255, 255, 0.6) !important; }
+.orbit-canvas .presentation-page :is(.text-white\/65) { color: rgba(255, 255, 255, 0.65) !important; }
+.orbit-canvas .presentation-page :is(.text-white\/70) { color: rgba(255, 255, 255, 0.7) !important; }
+.orbit-canvas .presentation-page :is(.text-white\/75) { color: rgba(255, 255, 255, 0.75) !important; }
+.orbit-canvas .presentation-page :is(.text-white\/80) { color: rgba(255, 255, 255, 0.8) !important; }
+.orbit-canvas .presentation-page table thead :is(th, td) { background-color: transparent; border-color: rgba(255, 255, 255, 0.1) !important; color: #ffffff !important; }
+.orbit-canvas .presentation-page :is(.border-slate-100) { border-color: #f1f5f9 !important; }
+.orbit-canvas .presentation-page :is(.border-slate-200) { border-color: #e2e8f0 !important; }
+.orbit-canvas .presentation-page :is(.border-slate-200\/70) { border-color: rgba(226, 232, 240, 0.7) !important; }
+.orbit-canvas .presentation-page :is(.border-slate-300) { border-color: #cbd5e1 !important; }
+.orbit-canvas .presentation-page :is(.border-white\/10) { border-color: rgba(255, 255, 255, 0.1) !important; }
+.orbit-canvas .presentation-page :is(.border-white\/20) { border-color: rgba(255, 255, 255, 0.2) !important; }
+.orbit-canvas .presentation-page .divide-slate-100 > :not(:last-child) { border-color: #f1f5f9 !important; }
+.orbit-canvas .presentation-page .hover\:bg-slate-50:hover { background-color: #f8fafc !important; }
+.orbit-canvas .presentation-page :is(.bg-\[\#252850\]) { background-color: #252850 !important; }
+.orbit-canvas .presentation-page :is(.bg-\[\#252850\]\/\[0\.05\]) { background-color: rgba(37, 40, 80, 0.05) !important; }
+.orbit-canvas .presentation-page :is(.text-\[\#252850\]) { color: #252850 !important; }
+.orbit-canvas .presentation-page :is(.text-\[\#252850\]\/85) { color: rgba(37, 40, 80, 0.85) !important; }
+.orbit-canvas .presentation-page :is(.text-\[\#252850\]\/80) { color: rgba(37, 40, 80, 0.8) !important; }
+.orbit-canvas .presentation-page :is(.text-\[\#252850\]\/75) { color: rgba(37, 40, 80, 0.75) !important; }
+.orbit-canvas .presentation-page .hover\:text-\[\#252850\]:hover { color: #252850 !important; }
+.orbit-canvas .presentation-page :is(.border-\[\#252850\]) { border-color: #252850 !important; }
+.orbit-canvas .presentation-page :is(.border-\[\#252850\]\/10) { border-color: rgba(37, 40, 80, 0.1) !important; }
+.orbit-canvas .presentation-page :is(.border-\[\#252850\]\/12) { border-color: rgba(37, 40, 80, 0.12) !important; }
+.orbit-canvas .presentation-page :is(.border-\[\#252850\]\/15) { border-color: rgba(37, 40, 80, 0.15) !important; }
+.orbit-canvas .presentation-page :is(.border-\[\#252850\]\/20) { border-color: rgba(37, 40, 80, 0.2) !important; }
+.orbit-canvas .presentation-page :is(.text-\[\#fed836\]) { color: #fed836 !important; }
+.orbit-canvas .presentation-page :is(.text-\[\#9b7a05\]) { color: #9b7a05 !important; }
+.orbit-canvas .presentation-page :is(.border-\[\#fed836\]) { border-color: #fed836 !important; }
+.orbit-canvas .presentation-page :is(.border-\[\#fed836\]\/35) { border-color: rgba(254, 216, 54, 0.35) !important; }
+.orbit-canvas .presentation-page :is(.border-\[\#fed836\]\/70) { border-color: rgba(254, 216, 54, 0.7) !important; }
+.orbit-canvas .presentation-page :is(.border-\[\#1e2246\]) { border-color: #1e2246 !important; }
+.orbit-canvas .presentation-page :is(.shadow-sm) { box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1) !important; }
+.orbit-canvas .presentation-page :is(.shadow-md) { box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1) !important; }
+.orbit-canvas .presentation-page :is(.shadow-lg) { box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1) !important; }
+.orbit-canvas .presentation-page :is(.shadow-xl) { box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1) !important; }
+.orbit-canvas .presentation-page :is(.rounded-sm) { border-radius: 0.25rem !important; }
+.orbit-canvas .presentation-page :is(.rounded-md) { border-radius: 0.375rem !important; }
+.orbit-canvas .presentation-page :is(.rounded-lg) { border-radius: 0.5rem !important; }
+.orbit-canvas .presentation-page :is(.rounded-xl) { border-radius: 0.75rem !important; }
+.orbit-canvas .presentation-page :is(.rounded-2xl) { border-radius: 1rem !important; }
+.orbit-canvas .presentation-page :is(.rounded-3xl) { border-radius: 1.5rem !important; }

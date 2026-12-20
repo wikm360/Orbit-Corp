@@ -8,17 +8,18 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Button } from "@/shared/components/ui/Button";
 import { cn } from "@/shared/lib/utils";
-import { PageHeader, StatCard } from "@/shared/ui";
+import { PageHeader } from "@/shared/ui";
 
 import { dailyPaymentsApi, downloadVoucherFile } from "../api/dailyPaymentsApi";
 import { runSoon } from "../lib/defer";
-import { formatDateTime, formatNumber, formatRial } from "../lib/format";
+import { formatDateTime, formatNumber, formatRial, toFa } from "../lib/format";
 import type { Batch, BatchDetail, JobState } from "../types";
 import "../daily-payments.css";
 import { JobTrace } from "../components/JobTrace";
 import { ProjectCodesDialog } from "../components/ProjectCodesDialog";
 import { RowEditDialog } from "../components/RowEditDialog";
 import { FlagChips, MatchChip, StatusChip } from "../components/ui";
+import { ATTENTION_FLAGS } from "../lib/format";
 
 const WARNING_TEXT: Record<string, string> = {
   duplicate_upload: "این فایل قبلاً آپلود شده است.",
@@ -53,6 +54,7 @@ export function DailyPaymentsScreen() {
   const [editRow, setEditRow] = useState<BatchDetail["rows"][number] | null>(null);
   const [codesOpen, setCodesOpen] = useState(false);
   const [filterUnresolved, setFilterUnresolved] = useState(false);
+  const [tab, setTab] = useState<"rows" | "lines">("rows");
   const [runEpoch, setRunEpoch] = useState(0); // هر اجرای تازه، مراحل را از نو (باز) mount می‌کند
   const fileInput = useRef<HTMLInputElement>(null);
   const prevJobState = useRef<string | null>(null);
@@ -181,12 +183,13 @@ export function DailyPaymentsScreen() {
   }
 
   const rows = detail?.rows ?? [];
-  const unresolved = (row: BatchDetail["rows"][number]) => !row.level4_code || row.flags.includes("sheba_missing") || row.flags.includes("project_no_code");
+  const unresolved = (row: BatchDetail["rows"][number]) => !row.level4_code || row.flags.some((flag) => ATTENTION_FLAGS.has(flag));
   const visibleRows = filterUnresolved ? rows.filter(unresolved) : rows;
   const unresolvedCount = rows.filter(unresolved).length;
   const jobRunning = job?.job_state === "running";
   const status = statusOf(exportInfo, detail?.last_run ?? null, Boolean(jobRunning));
   const hasBatches = batches.length > 0;
+  const selectedBatch = batches.find((batch) => batch.id === selectedId) ?? null;
 
   return (
     <>
@@ -223,13 +226,6 @@ export function DailyPaymentsScreen() {
           {error}
         </p>
       )}
-      {detail?.warnings?.length ? (
-        <div className="dp-warn" role="status">
-          {detail.warnings.map((warning, index) => (
-            <span key={index}>⚠ {WARNING_TEXT[warning.code] ?? warning.code}</span>
-          ))}
-        </div>
-      ) : null}
 
       {loading && !hasBatches ? (
         <div className="hp-skeleton dp-skeleton" aria-hidden="true" />
@@ -239,159 +235,167 @@ export function DailyPaymentsScreen() {
           <p>فایل اکسل پرداختی‌های روز را آپلود کنید تا تطبیق و ساخت سند شروع شود.</p>
         </section>
       ) : (
-        <section className="hp-panel" aria-label="فایل‌های آپلودشده">
-          <div className="dp-batch-list">
-            {batches.map((batch) => (
-              <button
-                key={batch.id}
-                type="button"
-                onClick={() => {
-                  prevJobState.current = null;
-                  setSelectedId(batch.id);
-                }}
-                aria-pressed={batch.id === selectedId}
-                className={cn("dp-batch", batch.id === selectedId && "dp-batch--selected")}
-              >
-                <span className="dp-batch__name">
-                  <span className="dp-batch__file">{batch.filename}</span>
-                  <span className="dp-batch__meta">{formatDateTime(batch.created_at)}</span>
-                </span>
-                <StatusChip status={batch.status} />
-                <span className="dp-batch__nums">
-                  <span>{formatNumber(batch.row_count)} ردیف</span>
-                  <span>{formatRial(batch.input_total)}</span>
-                </span>
-              </button>
-            ))}
-          </div>
-        </section>
+        <nav className="dp-files" aria-label="فایل‌های آپلودشده">
+          {batches.map((batch) => (
+            <button
+              key={batch.id}
+              type="button"
+              onClick={() => {
+                prevJobState.current = null;
+                setSelectedId(batch.id);
+              }}
+              aria-pressed={batch.id === selectedId}
+              className={cn("dp-file", batch.id === selectedId && "dp-file--selected")}
+              title={`${batch.filename} · ${formatDateTime(batch.created_at)}`}
+            >
+              <span className="dp-file__name">{batch.filename}</span>
+              <span className="dp-file__meta">
+                <span className={cn("dp-dot", `dp-dot--${batch.status}`)} aria-hidden="true" />
+                {formatDateTime(batch.created_at)}
+              </span>
+            </button>
+          ))}
+        </nav>
       )}
 
       {detail && (
         <>
-          <div className="hp-stat-grid" aria-label="خلاصهٔ فایل انتخاب‌شده">
-            <StatCard label="ردیف‌ها" value={formatNumber(detail.row_count)} />
-            <StatCard label="اقلام سند" value={formatNumber(detail.line_count)} tone="violet" />
-            <StatCard label="جمع هزینهٔ فایل" value={formatRial(detail.input_total)} />
-          </div>
-
-          <section className="hp-panel dp-run">
-            <div className="dp-actions">
-              <Button
-                onClick={() => startJob("run")}
-                isLoading={busy === "run"}
-                disabled={busy !== null || jobRunning}
-                title="تطبیق اشخاص و پروژه‌ها + مانده و شبا از راهکاران + تعیین کد معین + ساخت اقلام سند — همه در یک اجرا"
-              >
-                {jobRunning && job?.job_type === "run" ? "در حال اجرا…" : "اجرای کامل و ساخت سند"}
-              </Button>
-              <Button variant="secondary" onClick={exportVoucher} isLoading={busy === "export"} disabled={busy !== null || !detail.line_count}>
-                دانلود فایل سند
-              </Button>
-              <button
-                type="button"
-                className="dp-toggle"
-                aria-pressed={filterUnresolved}
-                onClick={() => setFilterUnresolved((current) => !current)}
-                style={{ marginInlineStart: "auto" }}
-              >
-                فقط نیازمند توجه ({formatNumber(unresolvedCount)})
-              </button>
+          <section className="hp-panel dp-bench" aria-label="خلاصه و اجرا">
+            <div className="dp-bench__top">
+              <div className="dp-bench__title">
+                <h2 className="dp-bench__file">{selectedBatch?.filename ?? detail.filename}</h2>
+                <StatusChip status={detail.status} />
+              </div>
+              <div className="dp-actions">
+                <Button variant="secondary" size="sm" onClick={exportVoucher} isLoading={busy === "export"} disabled={busy !== null || !detail.line_count}>
+                  دانلود فایل سند
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={() => startJob("run")}
+                  isLoading={busy === "run"}
+                  disabled={busy !== null || jobRunning}
+                  title="تطبیق اشخاص و پروژه‌ها + مانده و شبا از راهکاران + تعیین کد معین + ساخت اقلام سند — همه در یک اجرا"
+                >
+                  {jobRunning && job?.job_type === "run" ? "در حال اجرا…" : "اجرای کامل و ساخت سند"}
+                </Button>
+              </div>
             </div>
+
+            <dl className="dp-metrics">
+              <div>
+                <dt>ردیف‌ها</dt>
+                <dd>{formatNumber(detail.row_count)}</dd>
+              </div>
+              <div>
+                <dt>اقلام سند</dt>
+                <dd>{formatNumber(detail.line_count)}</dd>
+              </div>
+              <div>
+                <dt>جمع هزینهٔ فایل</dt>
+                <dd>{formatRial(detail.input_total)}</dd>
+              </div>
+            </dl>
+
+            {detail.warnings?.length ? (
+              <div className="dp-warn" role="status">
+                {detail.warnings.map((warning, index) => (
+                  <span key={index}>⚠ {WARNING_TEXT[warning.code] ?? warning.code}</span>
+                ))}
+              </div>
+            ) : null}
 
             <JobTrace key={runEpoch} job={job} onCancel={cancelJob} disabled={busy !== null} />
 
             {status && <p className={cn("dp-statusline", `dp-statusline--${status.tone}`)}>{status.text}</p>}
           </section>
 
-          <section className="hp-panel">
-            <div className="hp-panel__heading">
-              <h2 className="hp-panel__title">ردیف‌های فایل</h2>
-              {filterUnresolved && (
-                <p className="hp-panel__description" style={{ margin: 0 }}>
-                  فقط ردیف‌های نیازمند توجه
-                </p>
+          <section className="hp-panel dp-results">
+            <div className="dp-toolbar">
+              <div className="dp-tabs" role="tablist" aria-label="نمایش نتایج">
+                <button type="button" role="tab" aria-selected={tab === "rows"} className="dp-tab" onClick={() => setTab("rows")}>
+                  ردیف‌های فایل <span className="dp-tab__count">{formatNumber(rows.length)}</span>
+                </button>
+                <button type="button" role="tab" aria-selected={tab === "lines"} className="dp-tab" onClick={() => setTab("lines")} disabled={!detail.lines.length}>
+                  اقلام سند <span className="dp-tab__count">{formatNumber(detail.line_count)}</span>
+                </button>
+              </div>
+              {tab === "rows" && unresolvedCount > 0 && (
+                <button type="button" className="dp-toggle" aria-pressed={filterUnresolved} onClick={() => setFilterUnresolved((current) => !current)}>
+                  {filterUnresolved ? "نمایش همه" : `فقط نیازمند توجه (${formatNumber(unresolvedCount)})`}
+                </button>
               )}
             </div>
-            <div className="dp-scroll">
-              <table className="dp-table">
-                <thead>
-                  <tr>
-                    <th>شخص / شرح پرداختی</th>
-                    <th>پروژه</th>
-                    <th>تاریخ</th>
-                    <th>مبلغ</th>
-                    <th>تطبیق</th>
-                    <th>سطح ۴</th>
-                    <th>نکات</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {visibleRows.map((row) => (
-                    <tr key={row.id}>
-                      <td>
-                        <span className="dp-cellmain">{row.raw_name}</span>
-                        {row.matched_name && row.matched_name !== row.raw_name && <span className="dp-cellsub">→ {row.matched_name}</span>}
-                      </td>
-                      <td>
-                        {row.project_name ? (
-                          <>
-                            <span>{row.project_name}</span>
-                            {row.project_code && (
-                              <span className="dp-cellsub dp-code" dir="ltr">
-                                {row.project_code}
-                              </span>
-                            )}
-                          </>
-                        ) : (
-                          <span className="dp-empty-cell">—</span>
-                        )}
-                        {!row.project_code && row.project_name ? <span className="dp-cellsub dp-cellsub--warn">بدون کد سطح ۵</span> : null}
-                      </td>
-                      <td dir="ltr">{row.voucher_date}</td>
-                      <td className="dp-num">{formatRial(row.amount)}</td>
-                      <td>
-                        <MatchChip source={row.match_source} confirmed={row.confirmed} />
-                      </td>
-                      <td className="dp-code" dir="ltr">
-                        {row.level4_code ?? "—"}
-                      </td>
-                      <td>
-                        <FlagChips flags={row.flags} />
-                      </td>
-                      <td>
-                        <button type="button" onClick={() => setEditRow(row)} disabled={jobRunning} className="dp-rowbtn">
-                          ویرایش
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                  {!visibleRows.length && (
-                    <tr>
-                      <td colSpan={8} className="dp-empty-cell" style={{ textAlign: "center", padding: "var(--sp-4)" }}>
-                        ردیفی برای نمایش نیست — اول «اجرای کامل و ساخت سند» را بزنید.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </section>
 
-          {detail.lines.length > 0 && (
-            <section className="hp-panel">
-              <div className="hp-panel__heading">
-                <h2 className="hp-panel__title">اقلام سند</h2>
-                <p className="hp-panel__description" style={{ margin: 0 }}>
-                  {formatNumber(detail.line_count)} قلم — یک سند واحد
-                </p>
-              </div>
+            {tab === "rows" ? (
               <div className="dp-scroll">
-                <table className="dp-table">
+                <table className="dp-table dp-table--rows">
                   <thead>
                     <tr>
-                      <th>کد معین</th>
+                      <th>شخص / شرح پرداختی</th>
+                      <th>پروژه</th>
+                      <th>مبلغ (ریال)</th>
+                      <th>وضعیت تطبیق</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visibleRows.map((row) => (
+                      <tr key={row.id} className={cn(unresolved(row) && "dp-row--attention")}>
+                        <td data-label="شخص">
+                          <span className="dp-cellmain">{row.raw_name}</span>
+                          {row.matched_name && row.matched_name !== row.raw_name && <span className="dp-cellsub">← {row.matched_name}</span>}
+                          {row.level4_code && (
+                            <span className="dp-code" dir="ltr">
+                              {row.level4_code}
+                            </span>
+                          )}
+                        </td>
+                        <td data-label="پروژه">
+                          {row.project_name ? <span className="dp-cellmain dp-cellmain--soft">{row.project_name}</span> : <span className="dp-empty-cell">—</span>}
+                          {row.project_code ? (
+                            <span className="dp-code" dir="ltr">
+                              {row.project_code}
+                            </span>
+                          ) : row.project_name ? (
+                            <button type="button" className="dp-linkbtn" onClick={() => setEditRow(row)} disabled={jobRunning}>
+                              {row.project_candidates?.length ? `انتخاب از ${formatNumber(row.project_candidates.length)} نامزد` : "بدون کد سطح ۵ — ثبت کد"}
+                            </button>
+                          ) : null}
+                        </td>
+                        <td data-label="مبلغ" className="dp-amount">
+                          <span className="dp-num">{formatNumber(row.amount)}</span>
+                          <span className="dp-cellsub" dir="ltr">
+                            {toFa(row.voucher_date)}
+                          </span>
+                        </td>
+                        <td data-label="وضعیت">
+                          <MatchChip source={row.match_source} confirmed={row.confirmed} />
+                          <FlagChips flags={row.flags} />
+                        </td>
+                        <td className="dp-actioncell">
+                          <button type="button" onClick={() => setEditRow(row)} disabled={jobRunning} className="dp-rowbtn">
+                            ویرایش
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                    {!visibleRows.length && (
+                      <tr className="dp-emptyrow">
+                        <td colSpan={5} className="dp-empty-cell">
+                          {rows.length ? "همهٔ ردیف‌ها مرتب‌اند." : "ردیفی برای نمایش نیست — اول «اجرای کامل و ساخت سند» را بزنید."}
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="dp-scroll">
+                <table className="dp-table dp-table--lines">
+                  <thead>
+                    <tr>
+                      <th>معین</th>
                       <th>سطح ۴</th>
                       <th>سطح ۵</th>
                       <th>بدهکار</th>
@@ -402,24 +406,22 @@ export function DailyPaymentsScreen() {
                   <tbody>
                     {detail.lines.map((line) => (
                       <tr key={line.id}>
-                        <td className="dp-code" dir="ltr">
+                        <td data-label="معین" className="dp-codecell" dir="ltr">
                           {line.moein_code}
                         </td>
-                        <td className="dp-code" dir="ltr">
+                        <td data-label="سطح ۴" className="dp-codecell" dir="ltr">
                           {line.level4_code ?? "—"}
                         </td>
-                        <td className="dp-code" dir="ltr">
+                        <td data-label="سطح ۵" className="dp-codecell" dir="ltr">
                           {line.level5_code ?? "—"}
                         </td>
-                        <td className="dp-num">{formatRial(line.debit)}</td>
-                        <td
-                          className="dp-cellsub"
-                          style={{ maxWidth: 280, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
-                          title={line.description}
-                        >
+                        <td data-label="بدهکار" className="dp-num">
+                          {formatRial(line.debit)}
+                        </td>
+                        <td data-label="شرح" className="dp-desc" title={line.description}>
                           {line.description}
                         </td>
-                        <td>
+                        <td data-label="نکات">
                           <FlagChips flags={line.flags} />
                         </td>
                       </tr>
@@ -427,8 +429,8 @@ export function DailyPaymentsScreen() {
                   </tbody>
                 </table>
               </div>
-            </section>
-          )}
+            )}
+          </section>
         </>
       )}
 

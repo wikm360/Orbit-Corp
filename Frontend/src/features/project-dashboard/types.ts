@@ -8,7 +8,7 @@ export interface ProjectMonth {
 
 export interface ProjectFigures {
   revenue: number; // 4110
-  cost: number; // 1117 + 5112 + 6113 + 6112
+  cost: number; // 1117 + 5111 + 5112 + 6113 + 6112
   gross_profit: number;
   margin: number | null; // gross profit ÷ revenue
 }

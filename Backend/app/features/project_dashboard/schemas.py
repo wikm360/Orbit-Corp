@@ -16,7 +16,7 @@ class ProjectFigures(BaseModel):
     """The two figures the finance team defines per project plus the derived ones."""
 
     revenue: float = 0.0  # 4110
-    cost: float = 0.0  # 1117 + 5112 + 6113 + 6112
+    cost: float = 0.0  # 1117 + 5111 + 5112 + 6113 + 6112
     gross_profit: float = 0.0
     margin: float | None = None  # gross profit ÷ revenue, None when revenue <= 0
 

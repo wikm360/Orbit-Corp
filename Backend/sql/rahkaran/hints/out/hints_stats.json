@@ -1,9 +1,9 @@
 {
- "view": 101,
- "example": 97,
- "glossary": 40,
+ "view": 104,
+ "example": 99,
+ "glossary": 44,
  "note": 27,
  "taxonomy": 25,
- "total_chars": 196566,
+ "total_chars": 206182,
  "max_chunk_chars": 3725
 }

@@ -1,0 +1,61 @@
+cd ~/Documents/Orbit-Corp/Backend
+docker compose up -d postgres redis
+DEBUG=false VOLUME_REPORT_ENABLED=true VR_ANALYTICS_ENABLED=true RAHKARAN_DB_ENABLED=false .venv/bin/python - <<'PY'
+import os
+from sqlalchemy.engine import make_url
+from app.core.config import get_settings
+
+url = make_url(get_settings().database_url).set(database="orbit_dump_2026_11_21")
+os.environ["DATABASE_URL"] = url.render_as_string(hide_password=False)
+os.execv(".venv/bin/uvicorn", ["uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8000"])
+PY
+
+
+
+
+cd ~/Documents/Orbit-Corp/Backend
+DEBUG=false VR_ANALYTICS_ENABLED=true RAHKARAN_DB_ENABLED=false .venv/bin/python - <<'PY'
+import os
+from sqlalchemy.engine import make_url
+from app.core.config import get_settings
+
+url = make_url(get_settings().database_url).set(database="orbit_dump_2026_11_21")
+os.environ["DATABASE_URL"] = url.render_as_string(hide_password=False)
+os.execv(".venv/bin/python", [".venv/bin/python", "-m", "workers.ingestion_worker"])
+PY
+
+
+
+
+
+cd ~/Documents/Orbit-Corp/Backend
+DEBUG=false VR_ANALYTICS_ENABLED=true RAHKARAN_DB_ENABLED=false .venv/bin/python - <<'PY'
+import os
+from sqlalchemy.engine import make_url
+from app.core.config import get_settings
+
+url = make_url(get_settings().database_url).set(database="orbit_dump_2026_11_21")
+os.environ["DATABASE_URL"] = url.render_as_string(hide_password=False)
+os.execv(".venv/bin/python", [".venv/bin/python", "-m", "workers.volume_report_worker"])
+PY
+
+
+
+
+cd ~/Documents/Orbit-Corp/Frontend
+npm run dev
+
+
+
+
+
+Upgrade alembic :
+.venv/bin/python - <<'PY'
+import os
+from sqlalchemy.engine import make_url
+from app.core.config import get_settings
+
+url = make_url(get_settings().database_url).set(database="orbit_dump_2026_11_21")
+os.environ["DATABASE_URL"] = url.render_as_string(hide_password=False)
+os.execv(".venv/bin/alembic", ["alembic", "upgrade", "head"])
+PY

@@ -119,17 +119,24 @@ def test_corpus_documents_the_new_columns():
 
 def test_core_prompt_defaults_project_pnl_to_current_fiscal_year():
     prompt = H.load_core_prompt()
-    for needle in ("contract_financials_year", "fiscal_years WHERE voucher_count > 100", "4110", "1117", "مهر"):
+    for needle in ("project_pnl_year", "company_pnl_year", "fiscal_years WHERE voucher_count > 100", "4110", "1117", "5111", "5110", "budget_performance", "مهر"):
         assert needle in prompt, needle
 
 
 def test_project_pnl_question_retrieves_the_yearly_view_and_the_definition_note():
     got = _retrieve("تراز عملیاتی سود و زیان پروژه چنگوله چنده؟")
     views = _views(got)
-    assert "contract_financials_year" in views
+    assert views[0] == "project_pnl_year"  # the finance definition (same as the dashboards), not the receivables view
     if "contract_financials" in views:  # the all-years view must never outrank the yearly one for a question without a year
-        assert views.index("contract_financials_year") < views.index("contract_financials")
+        assert views.index("project_pnl_year") < views.index("contract_financials")
     assert "note:project_pnl" in got.keys
+
+
+def test_company_profit_question_goes_to_the_finance_view_not_the_wide_estimate():
+    views = _views(_retrieve("سود قبل از مالیات شرکت در سال جاری چقدر است؟"))
+    assert views[0] == "company_pnl_year"
+    if "income_summary_year" in views:
+        assert views.index("company_pnl_year") < views.index("income_summary_year")
 
 
 def test_all_years_contract_view_warns_against_use_without_explicit_all_time():

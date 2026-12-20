@@ -51,7 +51,11 @@ def _offline_evidence(monkeypatch):
     async def no_activity(self, dl_codes, contract_code):
         return {}
 
+    async def no_recent_activity(self, contract_codes):
+        return {}
+
     monkeypatch.setattr(dp_rahkaran, "evidence_search", no_evidence)
+    monkeypatch.setattr(dp_rahkaran.RahkaranReader, "project_recent_activity", no_recent_activity)
     monkeypatch.setattr(dp_rahkaran.RahkaranReader, "project_activity", no_activity)
 
 

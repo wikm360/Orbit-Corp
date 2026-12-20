@@ -71,6 +71,15 @@ FROM ai.ledger_lines l JOIN ai.calendar c ON c.gregorian_date = l.voucher_date
 WHERE l.counterparty_dl_code IN ({code_ph}) AND l.contract_dl_code = %s AND l.is_valid_for_reports = 1
 GROUP BY l.counterparty_dl_code
 """
+# Recent (12 months) voucher volume per contract cost-center — only used to break ties between centers with
+# IDENTICAL titles («دفتر مرکزی» 661070 vs its near-dead duplicate 661254).
+SQL_PROJECT_RECENT_ACTIVITY = """
+SELECT l.contract_dl_code, COUNT_BIG(*) AS hits
+FROM ai.ledger_lines l
+WHERE l.contract_dl_code IN ({code_ph}) AND l.is_valid_for_reports = 1
+  AND l.voucher_date >= DATEADD(month, -12, GETDATE())
+GROUP BY l.contract_dl_code
+"""
 # Project (contract cost-center) candidates for auto-resolving unmapped project names: dl_accounts with
 # dl_type 4 and code 66xxx — the same 66xxxx codes the level-5 column expects. Titles are long descriptors
 # (like person titles), so the same head/containment/coverage signals resolve them.
@@ -275,6 +284,17 @@ class RahkaranReader:
                 DlCandidate(dl_code=str(r["dl_code"]).strip(), dl_title=str(r["dl_title"]).strip()) for r in rows
             ]
         return self._project_centers
+
+    async def project_recent_activity(self, contract_codes: list[str]) -> dict[str, int]:
+        """Last-12-month voucher count per contract cost-center (tie-breaker for identically-titled projects)."""
+        if not contract_codes:
+            return {}
+        rows = await _query(
+            SQL_PROJECT_RECENT_ACTIVITY.format(code_ph=_in_placeholders(contract_codes)),
+            tuple(contract_codes),
+            len(contract_codes),
+        )
+        return {str(r["contract_dl_code"]).strip(): int(r.get("hits") or 0) for r in rows}
 
     async def project_activity(self, dl_codes: list[str], contract_code: str) -> dict[str, dict]:
         """Voucher counts per candidate ON this row's project (contract dl code) — the ambiguity tiebreaker."""

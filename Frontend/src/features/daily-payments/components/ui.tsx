@@ -7,7 +7,7 @@ import { createPortal } from "react-dom";
 
 import { StatusPill } from "@/shared/ui";
 
-import { BATCH_STATUS_LABEL, FLAG_LABEL, MATCH_SOURCE_LABEL } from "../lib/format";
+import { ATTENTION_FLAGS, BATCH_STATUS_LABEL, FLAG_LABEL, MATCH_SOURCE_LABEL, visibleFlags } from "../lib/format";
 
 export function Dialog({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   // Portal روی body: اگر داخل canvas بماند، stacking context پوسته (z-[1]) زیر سایدبار (z-20) می‌ماند
@@ -24,7 +24,7 @@ export function Dialog({ title, onClose, children, wide }: { title: string; onCl
         <div className="dp-dialog__head">
           <h2 className="dp-dialog__title">{title}</h2>
           <button type="button" onClick={onClose} className="dp-dialog__close" aria-label="بستن">
-            بستن ✕
+            ✕
           </button>
         </div>
         {children}
@@ -56,12 +56,14 @@ export function MatchChip({ source, confirmed }: { source: string | null; confir
   );
 }
 
+/** پرچم‌های «نیازمند اقدام» پررنگ (danger)، پرچم‌های اطلاعاتی کم‌رنگ. */
 export function FlagChips({ flags }: { flags: string[] }) {
-  if (!flags.length) return <span className="dp-empty-cell">—</span>;
+  const shown = visibleFlags(flags);
+  if (!shown.length) return null;
   return (
     <span className="dp-flags">
-      {flags.map((flag) => (
-        <span key={flag} className="dp-flag">
+      {shown.map((flag) => (
+        <span key={flag} className={ATTENTION_FLAGS.has(flag) ? "dp-flag dp-flag--attention" : "dp-flag"}>
           {FLAG_LABEL[flag] ?? flag}
         </span>
       ))}

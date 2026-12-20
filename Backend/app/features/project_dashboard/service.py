@@ -6,7 +6,7 @@ figure. Every statement is fixed T-SQL on the read-only `ai.ledger_lines`; the o
 integers and a contract code that matches `^66\\d{4}$`.
 
 Per project (tafsili level 4 = contract cost centre, `contract_dl_code`):
-- revenue = operating revenue (4110); cost = operating cost (1117 + 5112 + 6113 + 6112); gross profit = revenue − cost.
+- revenue = operating revenue (4110); cost = operating cost (1117 + 5111 + 5112 + 6113 + 6112); gross profit = revenue − cost.
 - The overview reconciles to the budget dashboard: Σ projects + lines with no contract tafsili («بدون پروژه»)
   + the manual «unrecorded» amounts of the budget panel = the dashboard's operating revenue / cost.
 - Head-office overhead (6213) is booked on a «دفتر مرکزی» cost centre; it is shown as one number, not allocated.
