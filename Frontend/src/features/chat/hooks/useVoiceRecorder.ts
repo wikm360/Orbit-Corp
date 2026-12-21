@@ -235,8 +235,8 @@ export function useVoiceRecorder(onSend: (voice: RecordedVoice) => void, onError
     if (phaseRef.current === "recording" || phaseRef.current === "locked") void finish("cancel");
   }, [finish]);
 
-  const sendLocked = useCallback(() => {
-    if (phaseRef.current === "locked") void finish("send");
+  const sendNow = useCallback(() => {
+    if (phaseRef.current === "recording" || phaseRef.current === "locked") void finish("send");
   }, [finish]);
 
   useEffect(
@@ -262,7 +262,7 @@ export function useVoiceRecorder(onSend: (voice: RecordedVoice) => void, onError
     cancelTargetRef,
     pointerHandlers,
     cancel,
-    sendLocked,
+    sendNow,
     isRecording: phase === "recording" || phase === "locked",
     isBusy: phase !== "idle",
   };

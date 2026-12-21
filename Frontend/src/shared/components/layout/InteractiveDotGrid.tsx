@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 
+import { useMediaQuery } from "@/shared/hooks/useMediaQuery";
 import { useEffects } from "@/shared/lib/uiEffects";
 
 /**
@@ -47,6 +48,8 @@ const STIFFNESS = 170; // Spring constant towards the dot's rest offset.
 const DAMPING = 20; // Velocity damping — slightly under critical for a soft bounce.
 const SETTLE_EPSILON = 0.04; // px & px/s below which the grid counts as asleep.
 const MAX_DPR = 2;
+/** Phone/tablet-sized screens (same cut-off as the mobile drawer): dots stay, but no pointer reaction or ripples. */
+const STATIC_GRID_QUERY = "(max-width: 1023px)";
 
 /** Fields of one dot, stored in parallel arrays for cache-friendly updates. */
 interface Grid {
@@ -85,6 +88,7 @@ export function InteractiveDotGrid({
 }: DotGridProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const { grid: enabled } = useEffects();
+  const isStatic = useMediaQuery(STATIC_GRID_QUERY);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -381,10 +385,12 @@ export function InteractiveDotGrid({
     const resizeObserver = new ResizeObserver(() => resize());
     resizeObserver.observe(canvas);
     window.addEventListener("resize", resize);
-    window.addEventListener("pointermove", onPointerMove, { passive: true });
-    window.addEventListener("pointerdown", onPointerDown, { passive: true });
-    window.addEventListener("pointerleave", onPointerLeave, { passive: true });
-    window.addEventListener("blur", onPointerLeave);
+    if (!isStatic) {
+      window.addEventListener("pointermove", onPointerMove, { passive: true });
+      window.addEventListener("pointerdown", onPointerDown, { passive: true });
+      window.addEventListener("pointerleave", onPointerLeave, { passive: true });
+      window.addEventListener("blur", onPointerLeave);
+    }
     document.addEventListener("visibilitychange", onVisibilityChange);
     reducedMotionQuery.addEventListener("change", onReducedMotionChange);
 
@@ -403,7 +409,7 @@ export function InteractiveDotGrid({
       ripples = [];
       staticPath = null;
     };
-  }, [enabled, gap, dotSize, radius, push, color, activeColor, background]);
+  }, [enabled, isStatic, gap, dotSize, radius, push, color, activeColor, background]);
 
   // Switched off in the profile (slow machines): no canvas, no pointer listeners, no per-frame work.
   if (!enabled) return null;

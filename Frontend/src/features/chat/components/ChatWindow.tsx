@@ -288,8 +288,16 @@ export function ChatWindow({
   useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, MAX_TEXTAREA_HEIGHT_PX)}px`;
+    const resizeTextarea = () => {
+      const expandFully = window.matchMedia("(max-width: 520px)").matches;
+      el.style.height = "auto";
+      el.style.maxHeight = expandFully ? "none" : `${MAX_TEXTAREA_HEIGHT_PX}px`;
+      el.style.overflowY = expandFully ? "hidden" : "auto";
+      el.style.height = expandFully ? `${el.scrollHeight}px` : `${Math.min(el.scrollHeight, MAX_TEXTAREA_HEIGHT_PX)}px`;
+    };
+    resizeTextarea();
+    window.addEventListener("resize", resizeTextarea);
+    return () => window.removeEventListener("resize", resizeTextarea);
   }, [draft]);
 
   useEffect(() => {
@@ -495,14 +503,13 @@ export function ChatWindow({
             ref={textareaRef}
             rows={1}
             aria-label="پیام"
-            className="ocean-composer__input hp-chat-composer__input min-w-0 flex-1 resize-none overflow-y-auto px-3 py-1.5 text-[14px] leading-7 disabled:cursor-not-allowed disabled:opacity-60"
-            style={{ maxHeight: MAX_TEXTAREA_HEIGHT_PX }}
+            className="ocean-composer__input hp-chat-composer__input min-w-0 flex-1 resize-none px-3 py-1.5 text-[14px] leading-7 disabled:cursor-not-allowed disabled:opacity-60"
             placeholder={
               group
                 ? `پیام پروژه؛ برای دستیار با ${AI_TRIGGER_TOKEN} شروع کنید یا با @ سندی منشن کنید...`
                 : conversationDocuments.length > 0
                 ? "درباره سند پیوست‌شده بپرسید..."
-                : "سؤالتان را بنویسید یا سندی پیوست کنید…"
+                : "بنویسید..."
             }
             value={draft}
             onChange={(e) => handleDraftChange(e.target.value)}

@@ -1,7 +1,7 @@
 /** Telegram-style recording bar that replaces the composer while recording:
  *  live waveform canvas (RTL: bars fill from the right), timer, drag-up lock hint,
- *  a cancel target that grows/reddens as the pointer approaches, and the locked
- *  state's send/cancel buttons. All motion uses the design-system tokens and
+ *  a cancel target that grows/reddens as the pointer approaches, and a send button
+ *  at the left end of the bar. All motion uses the design-system tokens and
  *  collapses under prefers-reduced-motion. */
 
 import { useEffect, useRef } from "react";
@@ -71,7 +71,7 @@ export function VoiceRecorderBar({
   recorder: ReturnType<typeof useVoiceRecorder>;
   mutedColor?: string;
 }) {
-  const { phase, elapsedMs, dragState, levelRef, cancelTargetRef, cancel, sendLocked } = recorder;
+  const { phase, elapsedMs, dragState, levelRef, cancelTargetRef, cancel, sendNow } = recorder;
   const locked = phase === "locked";
   const processing = phase === "processing";
   const seconds = elapsedMs / 1000;
@@ -110,11 +110,11 @@ export function VoiceRecorderBar({
         {processing && <span className="chat-recorder__hint">در حال آماده‌سازی…</span>}
       </div>
 
-      {locked && !processing && (
+      {!processing && (phase === "recording" || locked) && (
         <div className="chat-recorder__locked-actions">
-          <button type="button" className="chat-recorder__send" onClick={sendLocked} aria-label="ارسال پیام صوتی" title="ارسال">
+          <button type="button" className="chat-recorder__send" onClick={sendNow} aria-label="ارسال پیام صوتی" title="ارسال">
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4">
-              <path strokeLinecap="round" strokeLinejoin="round" d="m5 13 4 4L19 7" />
+              <path strokeLinecap="round" strokeLinejoin="round" d="m7 11 5-5 5 5M12 18V6" />
             </svg>
           </button>
         </div>
