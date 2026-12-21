@@ -212,6 +212,8 @@ services:
       - "127.0.0.1:8765:8765"
     environment:
       STT_API_KEY: ${STT_API_KEY:-}
+      HOME: /tmp
+      TORCHINDUCTOR_CACHE_DIR: /tmp/torchinductor
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8765/health', timeout=3)"]
       interval: 30s
