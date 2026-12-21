@@ -17,17 +17,36 @@ export async function decodeAudio(blob: Blob): Promise<AudioBuffer> {
   }
 }
 
-/** Mixes to mono, resamples to 16 kHz with plain linear interpolation, and encodes a 16-bit PCM WAV. */
-export function encodeWav16kMono(buffer: AudioBuffer): Blob {
-  const ratio = buffer.sampleRate / TARGET_SAMPLE_RATE;
-  const length = Math.max(1, Math.floor(buffer.length / ratio));
-  const pcm = new Int16Array(length);
-  const channels = buffer.numberOfChannels;
-  for (let i = 0; i < length; i++) {
-    const sourceIndex = Math.min(buffer.length - 1, Math.floor(i * ratio));
-    let sample = 0;
-    for (let channel = 0; channel < channels; channel++) sample += buffer.getChannelData(channel)[sourceIndex] ?? 0;
-    sample = Math.max(-1, Math.min(1, sample / channels));
+/** Mixes to mono and resamples to 16 kHz with the browser's anti-aliased resampler
+ *  (OfflineAudioContext), then encodes a 16-bit PCM WAV. Naive linear interpolation would
+ *  alias every frequency above 8 kHz back into the band — harsh, metallic playback. */
+export async function encodeWav16kMono(buffer: AudioBuffer): Promise<Blob> {
+  let samples: Float32Array;
+  try {
+    const frames = Math.max(1, Math.round(buffer.duration * TARGET_SAMPLE_RATE));
+    const offline = new OfflineAudioContext(1, frames, TARGET_SAMPLE_RATE);
+    const source = offline.createBufferSource();
+    source.buffer = buffer;
+    source.connect(offline.destination);
+    source.start();
+    samples = (await offline.startRendering()).getChannelData(0);
+  } catch {
+    // Very old Safari without OfflineAudioContext: fall back to plain decimation.
+    const ratio = buffer.sampleRate / TARGET_SAMPLE_RATE;
+    const length = Math.max(1, Math.floor(buffer.length / ratio));
+    samples = new Float32Array(length);
+    const channels = buffer.numberOfChannels;
+    for (let i = 0; i < length; i++) {
+      const sourceIndex = Math.min(buffer.length - 1, Math.floor(i * ratio));
+      let sample = 0;
+      for (let channel = 0; channel < channels; channel++) sample += buffer.getChannelData(channel)[sourceIndex] ?? 0;
+      samples[i] = sample / channels;
+    }
+  }
+
+  const pcm = new Int16Array(samples.length);
+  for (let i = 0; i < samples.length; i++) {
+    const sample = Math.max(-1, Math.min(1, samples[i] ?? 0));
     pcm[i] = sample < 0 ? sample * 0x8000 : sample * 0x7fff;
   }
 

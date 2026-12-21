@@ -106,7 +106,7 @@ export function useVoiceRecorder(onSend: (voice: RecordedVoice) => void, onError
         activeRef.current = false;
         try {
           const buffer = await decodeAudio(blob);
-          const wav = encodeWav16kMono(buffer);
+          const wav = await encodeWav16kMono(buffer);
           const peaks = computePeaks(buffer);
           const localUrl = URL.createObjectURL(wav);
           onSend({ wav, durationSeconds: buffer.duration || (Date.now() - startedAtRef.current) / 1000, peaks, localUrl });
