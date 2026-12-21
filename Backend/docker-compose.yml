@@ -213,6 +213,7 @@ services:
     environment:
       STT_API_KEY: ${STT_API_KEY:-}
       HOME: /tmp
+      USER: 10001
       TORCHINDUCTOR_CACHE_DIR: /tmp/torchinductor
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8765/health', timeout=3)"]

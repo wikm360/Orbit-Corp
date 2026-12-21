@@ -170,6 +170,7 @@ services:
       # uid 10001 has no passwd entry inside the image; torch's getpass.getuser() would
       # KeyError at import. Point its caches at the tmpfs instead.
       HOME: /tmp
+      USER: 10001  # getpass.getuser() hits the passwd db (no uid-10001 entry) otherwise; env wins
       TORCHINDUCTOR_CACHE_DIR: /tmp/torchinductor
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8765/health', timeout=3)"]
