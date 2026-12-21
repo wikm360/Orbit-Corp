@@ -513,7 +513,9 @@ export function useChat() {
     let controller: AbortController | null = null;
     try {
       let targetId = conversationId;
-      if (!targetId && linkedProjectId && !isGroup) {
+      if (!targetId && !isGroup) {
+        // Like the document-upload flow: recording from a fresh chat screen
+        // auto-creates the personal conversation (optionally project-linked).
         const created = await chatApi.createPersonal(linkedProjectId);
         if (!mountedRef.current || session !== sessionRef.current) return;
         targetId = created.id;
