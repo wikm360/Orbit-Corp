@@ -201,7 +201,11 @@ services:
   # production (docker-compose.prod.yml) runs it by default. The published loopback port also serves a
   # non-docker local uvicorn: set STT_API_BASE_URL=http://127.0.0.1:8765 in .env.
   stt:
-    build: ./services/stt
+    build:
+      context: ./services/stt
+      args:
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.org/simple}
+        HF_ENDPOINT: ${HF_ENDPOINT:-https://huggingface.co}
     profiles: [stt]
     restart: unless-stopped
     ports:

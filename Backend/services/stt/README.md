@@ -72,3 +72,11 @@ ssh -f -N -L 18765:127.0.0.1:8765 taha@10.54.146.1
 ## docker compose
 - **پروداکشن** (هر سرور جدید): سرویس `stt` در `docker-compose.prod.yml` **پیش‌فرض** بالا می‌آید و backend خودکار به `http://stt:8765` وصل می‌شود (`STT_API_BASE_URL` در `.env` می‌تواند override کند). نیازی به هیچ قدم اضافه نیست.
 - **dev** (base compose): به‌دلیل سنگینی image، پشت profile است: `docker compose --profile stt up -d` (پورت 8765 روی 127.0.0.1 منتشر می‌شود؛ برای uvicorn لوکال هم قابل استفاده است).
+
+## خطای timeout در build (شبکهٔ کند)
+اگر build روی `pip install` یا دانلود مدل timeout خورد، در `.env` سرور build این‌ها را ست کن (به compose وصل‌اند):
+```env
+PIP_INDEX_URL=https://mirror-pypi.runflare.com/simple   # یا هر mirror نزدیک
+HF_ENDPOINT=https://hf-mirror.com                        # اگر huggingface.co در دسترس نیست
+```
+wheelهای `torch==2.9.1+cpu` فقط از `download.pytorch.org/whl/cpu` می‌آیند (extra index ثابت Dockerfile) — این host معمولاً مستقیم در دسترس است.
