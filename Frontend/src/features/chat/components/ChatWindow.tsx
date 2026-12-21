@@ -9,13 +9,20 @@ import { AgentActivity, ChatMessage } from "../types";
 import { MessageBubble } from "./MessageBubble";
 import { MentionDropdown, MentionItem } from "./MentionDropdown";
 import { AgentActivityBanner } from "./AgentActivityBanner";
+import { VoiceRecorderBar } from "./VoiceRecorderBar";
 import { ListSkeleton } from "@/shared/components/Skeletons";
 import { useSendFlight } from "../hooks/useSendFlight";
+import { useVoiceRecorder, type RecordedVoice } from "../hooks/useVoiceRecorder";
 import { useCalmGrid } from "../hooks/useCalmGrid";
 
 export interface AvailableDoc {
   id: string;
   filename: string;
+}
+
+export interface VoiceBubbleHelpers {
+  getAudioUrl: (message: ChatMessage) => Promise<string>;
+  onRetry: (message: ChatMessage) => void;
 }
 
 interface ChatWindowProps {
@@ -24,6 +31,10 @@ interface ChatWindowProps {
   isLoadingConversation?: boolean;
   error: string | null;
   onSend: (text: string) => void;
+  /** Present when the backend exposes voice messages: hold-to-record mic + playback helpers. */
+  onSendVoice?: (voice: RecordedVoice) => void;
+  onVoiceError?: (message: string) => void;
+  voiceHelpers?: VoiceBubbleHelpers;
   senderNames?: Record<string, string>;
   group?: boolean;
   onUpload?: BatchUploadHandler;
@@ -138,6 +149,9 @@ export function ChatWindow({
   isLoadingConversation = false,
   error,
   onSend,
+  onSendVoice,
+  onVoiceError,
+  voiceHelpers,
   senderNames = {},
   group = false,
   onUpload,
@@ -169,6 +183,17 @@ export function ChatWindow({
   const composerBusy = isSending || (!group && isStreaming) || isLoadingConversation || uploading || isUploadingDocument;
   const sendBlocked = composerBusy || isDocumentProcessing || isDocumentStatusLoading;
   const failedDocuments = conversationDocuments.filter((document) => document.status === "failed");
+
+  const recorder = useVoiceRecorder(
+    useCallback(
+      (voice: RecordedVoice) => {
+        if (onSendVoice) onSendVoice(voice);
+        else URL.revokeObjectURL(voice.localUrl);
+      },
+      [onSendVoice],
+    ),
+    useCallback((message: string) => onVoiceError?.(message), [onVoiceError]),
+  );
 
   useEffect(() => {
     if (!uploadMenuOpen) return;
@@ -343,6 +368,7 @@ export function ChatWindow({
                     activeSteps={activity?.steps}
                     senderName={group && message.sender_id ? senderNames[message.sender_id] ?? "عضو پروژه" : undefined}
                     replyPreview={group && message.reply_to_message_id ? messages.find((item) => item.id === message.reply_to_message_id)?.content.slice(0, 90) : undefined}
+                    voice={voiceHelpers ? { getAudioUrl: voiceHelpers.getAudioUrl, onRetry: voiceHelpers.onRetry } : undefined}
                   />
                 </div>
               );
@@ -418,7 +444,11 @@ export function ChatWindow({
             />
           </div>
         )}
-        <div className="ocean-composer hp-chat-composer mx-auto flex w-full max-w-[820px] items-end gap-2">
+        <div className="mx-auto w-full max-w-[820px]">
+          {recorder.isBusy && onSendVoice ? (
+            <VoiceRecorderBar recorder={recorder} />
+          ) : (
+            <div className="ocean-composer hp-chat-composer flex w-full items-end gap-2">
           <div ref={attachmentPickerRef} className="relative shrink-0">
           {uploadMenuOpen && !composerBusy && <div className="hp-chat-composer__menu absolute bottom-full right-0 z-20 mb-2 w-[250px] max-w-[80vw] p-1">
             <button type="button" className="hp-chat-composer__menu-item" onClick={() => { setUploadMenuOpen(false); fileRef.current?.click(); }}>انتخاب فایل‌ها</button>
@@ -479,6 +509,23 @@ export function ChatWindow({
             onKeyDown={handleKeyDown}
             disabled={composerBusy}
           />
+          {onSendVoice && (
+            <button
+              type="button"
+              aria-label="ضبط پیام صوتی (نگه دارید)"
+              aria-pressed={recorder.isRecording}
+              disabled={composerBusy}
+              title="ضبط پیام صوتی: نگه دارید و رها کنید تا ارسال شود"
+              className={`hp-chat-composer__attach hp-chat-composer__mic${recorder.isRecording ? " hp-chat-composer__mic--active" : ""}`}
+              onContextMenu={(event) => event.preventDefault()}
+              {...recorder.pointerHandlers}
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3Z" />
+                <path strokeLinecap="round" d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+              </svg>
+            </button>
+          )}
           <button
             type={!group && isStreaming ? "button" : "submit"}
             onClick={!group && isStreaming ? onStop : undefined}
@@ -494,6 +541,8 @@ export function ChatWindow({
               </svg>
             )}
           </button>
+            </div>
+          )}
         </div>
         {(isDocumentProcessing || isDocumentStatusLoading) && <p role="status" className="mx-auto mt-2 max-w-3xl text-center text-[10px] leading-5 text-[var(--text-muted)]">{isDocumentProcessing ? "فایل در حال پردازش است" : "در حال دریافت وضعیت فایل"}</p>}
       </form>

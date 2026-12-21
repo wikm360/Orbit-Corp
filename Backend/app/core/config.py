@@ -128,6 +128,15 @@ class Settings(BaseSettings):
     archive_max_depth: int = 2
     archive_job_timeout_seconds: int = 3600
 
+    # Speech-to-text provider for chat voice messages: the standalone FastConformer service (services/stt/).
+    # Empty = voice messages are disabled (POST .../voice answers 503).
+    stt_api_base_url: str = ""
+    stt_api_key: str = ""
+    stt_timeout_seconds: int = 120
+    # Voice message caps: the browser client records and converts to 16 kHz mono WAV before upload.
+    voice_max_duration_seconds: int = 300
+    voice_max_size_mb: int = 25
+
     # Embedding provider (BGE-M3 via OpenAI-compatible /v1/embeddings endpoint)
     embedding_api_base_url: str = "https://api.example.com/v1"
     embedding_api_key: str = ""

@@ -72,3 +72,44 @@ export interface ProjectDetail {
   years: ProjectYear[];
   lifetime: ProjectFigures;
 }
+
+export type DocumentKind = "all" | "revenue" | "cost";
+export type DocumentSort = "date" | "amount";
+
+/** One ledger line (row of a voucher) of the project's revenue / operating cost — `GET /project-dashboard/{code}/documents`. */
+export interface ProjectDocumentLine {
+  voucher_id: number | null;
+  voucher_number: string;
+  date: string; // Jalali, 1405/08/30
+  voucher_state: string; // موقت / بررسی‌شده / قطعی
+  voucher_type: string;
+  created_by: string;
+  kind: "revenue" | "cost";
+  gl_code: string;
+  account_code: string;
+  account_title: string;
+  category: string;
+  counterparty: string;
+  equipment: string;
+  expense_item: string;
+  description: string;
+  amount: number; // Rial; revenue = credit − debit, cost = debit − credit (reversal < 0)
+}
+
+export interface ProjectDocuments {
+  code: string;
+  fiscal_year: number;
+  from_month: number;
+  to_month: number;
+  kind: DocumentKind;
+  query: string;
+  sort: DocumentSort;
+  offset: number;
+  limit: number;
+  total_count: number;
+  has_more: boolean;
+  total_revenue: number;
+  total_cost: number;
+  items: ProjectDocumentLine[];
+  note: string;
+}

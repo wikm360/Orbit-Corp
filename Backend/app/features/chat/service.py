@@ -3,6 +3,8 @@ import logging
 import uuid
 from collections.abc import AsyncIterator
 from datetime import datetime, timezone
+from pathlib import Path
+from typing import NamedTuple
 
 from sqlalchemy import func, or_, select, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -19,6 +21,7 @@ from app.features.chat.schemas import ConversationCreate, MessageRead
 from app.features.chat.ws import manager as ws_manager
 from app.features.projects.service import get_project
 from app.features.usage.service import is_blocked
+from app.providers.stt_provider import get_stt_provider
 
 settings = get_settings()
 
@@ -342,6 +345,36 @@ async def _run_personal_turn(turn: turns.ActiveTurn, context: UserContext) -> No
         raise asyncio.CancelledError
 
 
+async def _spawn_personal_reply(context: UserContext, conversation_id: uuid.UUID, title: str, trigger_message_id: uuid.UUID) -> turns.ActiveTurn:
+    """Creates the empty `generating` reply for an already-persisted trigger message and spawns the turn.
+
+    Used by the voice-message flow, where the trigger (the voice message carrying the transcript) was
+    committed by the request's own session before this runs. 409 on a running turn, same as `begin_personal_turn`."""
+    async with async_session_factory() as db:
+        conversation = await db.get(Conversation, conversation_id)
+        await turns.fail_stale_turns(db, conversation.id)
+        if turns.get_active_turn(conversation.id) is not None or await turns.has_fresh_generating_reply(db, conversation.id):
+            raise ConflictError("The assistant is still answering in this conversation")
+        reply = Message(
+            conversation_id=conversation.id,
+            sender_type=SenderType.ASSISTANT,
+            content="",
+            status=MessageStatus.GENERATING.value,
+            steps=[],
+            updated_at=datetime.now(timezone.utc),
+        )
+        db.add(reply)
+        await db.commit()
+        await db.refresh(reply)
+        conversation_uuid, reply_uuid = conversation.id, reply.id
+
+    turn = turns.ActiveTurn(conversation_id=conversation_uuid, message_id=reply_uuid, user_id=context.id)
+    turns.register(turn)
+    turn.publish("start", {"conversation_id": str(conversation_uuid), "title": title, "message_id": str(reply_uuid)})
+    turn.task = turns.spawn(_run_personal_turn(turn, context))
+    return turn
+
+
 async def stop_personal_turn(conversation_id: uuid.UUID) -> bool:
     """Stops a running turn owned by this process; the partial answer is kept. False if nothing could be stopped here."""
     turn = turns.get_active_turn(conversation_id)
@@ -422,17 +455,20 @@ async def _follow_reply_row(conversation_id: uuid.UUID, message_id: uuid.UUID | 
 
 
 async def post_group_message(
-    db: AsyncSession, context: UserContext, conversation: Conversation, content: str
+    db: AsyncSession, context: UserContext, conversation: Conversation, content: str, audio: "VoiceAudio | None" = None
 ) -> Message:
     """Persists then broadcasts a human message. If it starts with the AI
     trigger token, schedules the assistant's reply as a background task that
-    streams and broadcasts on its own (not part of this response)."""
+    streams and broadcasts on its own (not part of this response).
+    `audio` attaches the recording of a voice message (content is its transcript)."""
     retitled = await _auto_title_on_first_message(db, conversation, content)
+    audio_kwargs = audio.message_fields() if audio else {}
     message = Message(
         conversation_id=conversation.id,
         sender_type=SenderType.USER,
         sender_id=context.id,
         content=content,
+        **audio_kwargs,
     )
     db.add(message)
     await db.commit()
@@ -451,14 +487,21 @@ async def post_group_message(
             },
         )
 
-    stripped = content.strip()
-    if stripped.lower().startswith(settings.ai_trigger_token.lower()):
-        if await is_blocked(context.user):
-            await _post_quota_notice(db, conversation, context, message.id)
-        else:
-            asyncio.create_task(_generate_group_ai_reply(conversation.id, context, message.id))
-
+    await _maybe_schedule_group_reply(db, conversation, context, message, content)
     return message
+
+
+async def _maybe_schedule_group_reply(
+    db: AsyncSession, conversation: Conversation, context: UserContext, message: Message, content: str
+) -> None:
+    """Shared by text and voice messages: schedules the assistant's group reply when the content carries the trigger token."""
+    stripped = content.strip()
+    if not stripped.lower().startswith(settings.ai_trigger_token.lower()):
+        return
+    if await is_blocked(context.user):
+        await _post_quota_notice(db, conversation, context, message.id)
+    else:
+        asyncio.create_task(_generate_group_ai_reply(conversation.id, context, message.id))
 
 
 async def _post_quota_notice(db: AsyncSession, conversation: Conversation, context: UserContext, trigger_message_id: uuid.UUID) -> None:
@@ -542,3 +585,133 @@ async def _generate_group_ai_reply(
         await ws_manager.broadcast(
             conversation_id, {"event": "message", "message": _serialize_message(assistant_message)}
         )
+
+
+# ---------------------------------------------------------------------------
+# Voice messages (recorded clip -> speech-to-text -> regular Message)
+# ---------------------------------------------------------------------------
+
+
+class VoiceAudio(NamedTuple):
+    """Recording metadata persisted with a voice message; `content` carries the transcript."""
+
+    path: str
+    duration_seconds: float
+    peaks: list[float]
+    transcription_status: str  # completed | failed
+
+    def message_fields(self) -> dict:
+        return {
+            "audio_path": self.path,
+            "audio_duration_seconds": self.duration_seconds,
+            "audio_peaks": self.peaks,
+            "transcription_status": self.transcription_status,
+        }
+
+
+class VoiceSendOutcome(NamedTuple):
+    message: Message
+    turn_started: bool
+    assistant_message_id: uuid.UUID | None
+
+
+def _store_voice_file(wav_bytes: bytes) -> str:
+    """Writes the clip under `<upload_dir>/voice/` and returns its upload-dir-relative path."""
+    voice_dir = Path(settings.upload_dir) / "voice"
+    voice_dir.mkdir(parents=True, exist_ok=True)
+    name = f"{uuid.uuid4()}.wav"
+    (voice_dir / name).write_bytes(wav_bytes)
+    return f"voice/{name}"
+
+
+async def send_voice_message(
+    db: AsyncSession,
+    context: UserContext,
+    conversation: Conversation,
+    wav_bytes: bytes,
+    duration_seconds: float,
+    peaks: list[float],
+) -> VoiceSendOutcome:
+    """Transcribes a voice clip, saves it as a regular message and starts the AI turn.
+
+    Personal chats always get a turn (every message goes to the AI); group chats follow the text
+    rule (only a transcript starting with the trigger token). If transcription fails the clip is
+    still saved (`transcription_status="failed"`, empty content) so the sender can retry.
+    """
+    provider = get_stt_provider()
+    audio_path = _store_voice_file(wav_bytes)
+    transcript = ""
+    transcription_status = "failed"
+    try:
+        transcript = await provider.transcribe(wav_bytes)
+        transcription_status = "completed"
+    except Exception:
+        # Keep the clip and let the sender retry; a dead STT service must not lose the recording.
+        logger.exception("Voice transcription failed in conversation %s", conversation.id)
+
+    if transcription_status == "completed" and not transcript:
+        raise BadRequestError("No speech was detected in the recording")
+
+    audio = VoiceAudio(path=audio_path, duration_seconds=duration_seconds, peaks=peaks, transcription_status=transcription_status)
+
+    if conversation.type == ConversationType.PERSONAL:
+        retitled = await _auto_title_on_first_message(db, conversation, transcript)
+        message = Message(
+            conversation_id=conversation.id,
+            sender_type=SenderType.USER,
+            sender_id=context.id,
+            content=transcript,
+            **audio.message_fields(),
+        )
+        db.add(message)
+        await db.commit()
+        await db.refresh(message)
+        if transcription_status != "completed":
+            return VoiceSendOutcome(message=message, turn_started=False, assistant_message_id=None)
+        try:
+            turn = await _spawn_personal_reply(context, conversation.id, conversation.title, message.id)
+        except ConflictError:
+            # Another turn is running; the voice message itself is saved and stays visible.
+            return VoiceSendOutcome(message=message, turn_started=False, assistant_message_id=None)
+        return VoiceSendOutcome(message=message, turn_started=True, assistant_message_id=turn.message_id)
+
+    message = await post_group_message(db, context, conversation, transcript, audio=audio)
+    return VoiceSendOutcome(message=message, turn_started=False, assistant_message_id=None)
+
+
+async def retry_transcription(
+    db: AsyncSession, context: UserContext, conversation: Conversation, message: Message
+) -> VoiceSendOutcome:
+    """Re-runs speech-to-text over a stored voice clip whose first attempt failed.
+
+    Only the sender may retry. On success the transcript is saved and broadcast to the group, and
+    a personal chat gets its AI turn (unless one is already running — the transcript is kept and
+    the client can trigger again with any message)."""
+    if message.sender_id != context.id:
+        raise ForbiddenError("Only the sender can retry a transcription")
+    if not message.audio_path:
+        raise BadRequestError("This message has no recording")
+    if message.transcription_status == "completed":
+        return VoiceSendOutcome(message=message, turn_started=False, assistant_message_id=None)
+
+    provider = get_stt_provider()
+    clip = (Path(settings.upload_dir) / message.audio_path).read_bytes()
+    transcript = await provider.transcribe(clip, Path(message.audio_path).name)
+    if not transcript:
+        raise BadRequestError("No speech was detected in the recording")
+
+    message.content = transcript
+    message.transcription_status = "completed"
+    await db.commit()
+    await db.refresh(message)
+
+    if conversation.type == ConversationType.PERSONAL:
+        running = turns.get_active_turn(conversation.id) is not None or await turns.has_fresh_generating_reply(db, conversation.id)
+        if running:
+            return VoiceSendOutcome(message=message, turn_started=False, assistant_message_id=None)
+        turn = await _spawn_personal_reply(context, conversation.id, conversation.title, message.id)
+        return VoiceSendOutcome(message=message, turn_started=True, assistant_message_id=turn.message_id)
+
+    await ws_manager.broadcast(conversation.id, {"event": "message_updated", "message": _serialize_message(message)})
+    await _maybe_schedule_group_reply(db, conversation, context, message, transcript)
+    return VoiceSendOutcome(message=message, turn_started=False, assistant_message_id=None)

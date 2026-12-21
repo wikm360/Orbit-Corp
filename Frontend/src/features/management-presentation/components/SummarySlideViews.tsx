@@ -173,9 +173,11 @@ export function BentoSummaryView({
       probe.textContent = "بیندر + توپکا";
       const badgeReserve = probe.offsetWidth + 24;
 
-      // Reserve space for top stripe (6px), padding (32px), title (~30px), comparison footer (~38px), gaps (~16px)
-      let regularMax = Math.min(62, Math.max(26, Math.round(minH * 0.36)));
-      let heroMax = Math.min(68, Math.max(28, Math.round(minH * 0.40)));
+      // Reserve space for top stripe (6px), padding (32px), title (~30px), comparison footer (~38px),
+      // unit/badge wrap slack (~24px) and the breathing gaps between the three zones (~16px).
+      // Oversizing the number here ate the whole card and glued it to the title.
+      let regularMax = Math.min(52, Math.max(26, Math.round(minH * 0.26)));
+      let heroMax = Math.min(58, Math.max(28, Math.round(minH * 0.3)));
 
       for (const e of entries) {
         probe.style.fontWeight = "700";
@@ -192,8 +194,8 @@ export function BentoSummaryView({
         const titlePx = fitTextMaxPx(probe, e.title, 15, targetTitlePx, availTitleW * 1.15);
         titleByKey[e.cell.item.key] = titlePx;
 
-        // Ensure vertical space leaves at least 38px for comparison footer
-        const maxForHeight = Math.floor(e.h - titlePx * 1.35 - 76);
+        // Safety cap: the number box (font + py-2 padding) must never outgrow the card.
+        const maxForHeight = Math.floor(e.h - titlePx * 1.35 - 100);
         regularMax = Math.min(regularMax, maxForHeight);
         heroMax = Math.min(heroMax, maxForHeight);
       }
@@ -305,7 +307,7 @@ export function BentoSummaryView({
                 </div>
 
                 {/* Main Value */}
-                <div className="flex min-h-0 items-center py-2">
+                <div className="flex items-center py-2">
                   <p
                     className={`whitespace-nowrap font-black leading-none tabular-nums ${
                       darkCard ? "text-[#fed836]" : "text-slate-300"

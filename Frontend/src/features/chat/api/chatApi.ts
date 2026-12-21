@@ -12,7 +12,7 @@ import { batchFormData } from "@/features/documents/lib/batchUpload";
 import { hydrateAgentSteps, normalizeAgentStatus } from "../lib/agentStatus";
 import { createEventStreamParser } from "../lib/eventStream";
 
-import { AgentStatus, ChatMessage, Conversation, ConversationDetail, MessageArtifact, SourceCitation } from "../types";
+import { AgentStatus, ChatMessage, Conversation, ConversationDetail, MessageArtifact, SourceCitation, VoiceMessageResponse } from "../types";
 
 export interface TurnSnapshot {
   message_id: string;
@@ -171,6 +171,23 @@ export const chatApi = {
   },
   listDocuments: (id: string) => apiRequest<Document[]>(`/chat/conversations/${id}/documents`),
   uploadBatch: (id: string, files: File[]) => apiRequest<BatchUploadResponse>(`/chat/conversations/${id}/documents/batch`, { method: "POST", formData: batchFormData(files) }),
+  /** Uploads a 16 kHz mono WAV voice clip; the server transcribes it and starts the personal AI turn. */
+  uploadVoice: (id: string, wav: Blob, durationSeconds: number, peaks: number[]) => {
+    const formData = new FormData();
+    formData.append("file", wav, "voice.wav");
+    formData.append("duration_seconds", String(durationSeconds));
+    formData.append("peaks", JSON.stringify(peaks));
+    return apiRequest<VoiceMessageResponse>(`/chat/conversations/${id}/voice`, { method: "POST", formData });
+  },
+  /** Fetches a voice message's clip as a Blob for playback (caller turns it into an object URL). */
+  fetchMessageAudio: async (id: string, messageId: string): Promise<Blob> => {
+    const response = await authorizedFetch(`/chat/conversations/${id}/messages/${messageId}/audio`);
+    if (!response.ok) throw new ApiError(response.status, await parseErrorMessage(response), response.headers);
+    return await response.blob();
+  },
+  /** Re-runs speech-to-text over a voice message whose first transcription attempt failed. */
+  retryTranscription: (id: string, messageId: string) =>
+    apiRequest<VoiceMessageResponse>(`/chat/conversations/${id}/messages/${messageId}/transcribe`, { method: "POST" }),
   websocketUrl: (id: string, token: string) => {
     // A relative base ("/api/v1", the same-origin proxy setup) must be resolved against the page origin first.
     const absoluteBase = API_BASE_URL.startsWith("/") && typeof window !== "undefined"

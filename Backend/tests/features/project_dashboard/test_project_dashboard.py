@@ -172,3 +172,88 @@ def test_sql_uses_the_budget_dashboard_definitions():
     assert "contract_dl_code" in overview
     detail = service._natures_sql("661279", 1404, 1, 12)
     assert budget_service._LEVEL6_NATURE_CASE in detail and "contract_dl_code = '661279'" in detail
+
+
+# ------------------------------------------------------------------------------------------ documents (drill-down)
+
+_DOC_COLUMNS = ["voucher_id", "voucher_number", "jalali_date", "voucher_state", "voucher_type", "created_by", "gl4", "sl_code", "sl_title",
+                "detail_category", "counterparty_name", "equipment_name", "expense_item_name", "line_description", "voucher_description", "amount", "kind"]
+
+
+def _patch_documents(monkeypatch, seen: list):
+    async def fake_execute(sql: str, max_rows: int | None = None):
+        seen.append(sql)
+        if "COUNT_BIG" in sql:
+            return _result(["total_count", "revenue", "cost"], [[3, 100 * B, 40 * B]])
+        return _result(_DOC_COLUMNS, [
+            [11, "253", "1405/09/18", "موقت", "عمومی", "میلاد", "1117", "111704", "حقوق", "حقوق", None, None, None, "حقوق آذر", "", 30 * B, "cost"],
+            [10, "221", "1405/08/30", "قطعی", "عمومی", "مرتضی", "4110", "411010", "درآمد پیمان", None, "شهرداری", None, None, None, "بابت صورت وضعیت 7", 100 * B, "revenue"],
+        ])
+
+    monkeypatch.setattr("app.features.project_dashboard.service.execute_query", fake_execute)
+
+
+def test_documents_sql_uses_the_dashboard_definition_and_hides_the_year_end_transfer():
+    where = service._documents_where("661279", 1404, 2, 5, "all", "")
+    assert budget_service._BASE_FILTER in where and budget_service._period_filter(1404, 2, 5) in where
+    assert "contract_dl_code = '661279'" in where and "is_wip_transfer = 0" in where
+    for code in ("4110", "1117", "5111", "5112", "6113", "6112"):
+        assert f"'{code}'" in where
+    assert "'4110'" not in service._documents_where("661279", 1404, 1, 12, "cost", "")
+    assert "'1117'" not in service._documents_where("661279", 1404, 1, 12, "revenue", "")
+    page = service._documents_page_sql(where, "date", 100, 50)
+    assert "ORDER BY voucher_date DESC" in page and "OFFSET 100 ROWS FETCH NEXT 50 ROWS ONLY" in page
+    assert "ABS(" in service._documents_page_sql(where, "amount", 0, 10)
+
+
+@pytest.mark.parametrize("hostile", ["x' OR 1=1 --", "a'; DROP TABLE ai.ledger_lines;--", "100%", "[a]", "a_b", "N'x'", "\\", "' + (SELECT 1) + '"])
+def test_documents_search_never_puts_unsafe_text_into_sql(hostile):
+    """Words such as DROP or -- may appear, but only INSIDE a quoted LIKE literal made of word characters: no quote, `;`, bracket
+    (other than our own yeh/kaf classes), `%` or `_` can come from the user, so the statement can never be closed early."""
+    import re
+
+    conditions = " ".join(service._search_conditions(hostile))
+    literals = re.findall(r"LIKE N'(.*?)'", conditions)
+    for literal in literals:
+        assert literal.startswith("%") and literal.endswith("%")
+        assert re.fullmatch(r"[\w\-/.\[\]]*", literal[1:-1])
+        assert "_" not in literal and ";" not in literal and "'" not in literal and "%" not in literal[1:-1]
+    # every quote in the text is one of ours: N'' (the ISNULL fallback), the LIKE literals or the voucher-number literal
+    leftover = re.sub(r"N''|LIKE N'.*?'|= N'\d+'", "", conditions)
+    assert "'" not in leftover
+
+
+def test_documents_search_matches_persian_and_arabic_letters_and_voucher_numbers():
+    sql = " ".join(service._search_conditions("کیمیا 253"))
+    assert "[کك]" in sql and "[یي]" in sql and "CAST(voucher_number AS NVARCHAR(30)) = N'253'" in sql
+    assert len(service._search_conditions("a b c d e f g h")) == 5  # at most five words
+
+
+@pytest.mark.asyncio
+async def test_project_documents_endpoint(client, db_session, monkeypatch):
+    seen: list[str] = []
+    _patch_documents(monkeypatch, seen)
+    headers = await _headers(db_session)
+    resp = await client.get("/api/v1/project-dashboard/661279/documents?fiscal_year=1405&from_month=1&to_month=3&q=حقوق&limit=2", headers=headers)
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["total_count"] == 3 and data["has_more"] is True and len(data["items"]) == 2
+    assert data["total_revenue"] == pytest.approx(100 * B) and data["total_cost"] == pytest.approx(40 * B)
+    first, second = data["items"]
+    assert first["kind"] == "cost" and first["amount"] == pytest.approx(30 * B) and first["description"] == "حقوق آذر" and first["created_by"] == "میلاد"
+    assert second["kind"] == "revenue" and second["counterparty"] == "شهرداری" and second["description"] == "بابت صورت وضعیت 7"  # voucher description fallback
+    assert all("contract_dl_code = '661279'" in sql for sql in seen) and any("حقوق" in sql for sql in seen)
+
+
+@pytest.mark.asyncio
+async def test_project_documents_validation_and_access(client, db_session, monkeypatch):
+    _patch_documents(monkeypatch, [])
+    headers = await _headers(db_session)
+    base = "/api/v1/project-dashboard/661279/documents?fiscal_year=1405"
+    assert (await client.get(base + "&kind=bogus", headers=headers)).status_code == 422
+    assert (await client.get(base + "&sort=bogus", headers=headers)).status_code == 422
+    assert (await client.get(base + "&limit=1000", headers=headers)).status_code == 422
+    assert (await client.get(base + "&from_month=5&to_month=2", headers=headers)).status_code == 400
+    assert (await client.get("/api/v1/project-dashboard/12/documents?fiscal_year=1405", headers=headers)).status_code == 422
+    plain = await _headers(db_session, role=UserRole.USER)
+    assert (await client.get(base, headers=plain)).status_code == 403

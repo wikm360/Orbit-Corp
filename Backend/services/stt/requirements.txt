@@ -1,0 +1,11 @@
+# Python 3.12. torch 2.16+ removed torch.jit.script, which NeMo 3.1 still needs - pin 2.9.x.
+--extra-index-url https://download.pytorch.org/whl/cpu
+--extra-index-url https://pypi.org/simple
+torch==2.9.1
+torchaudio==2.9.1
+nemo_toolkit[asr]==3.1.0
+soundfile>=0.14
+fastapi>=0.115
+uvicorn>=0.30
+python-multipart>=0.0.9
+huggingface_hub>=0.30

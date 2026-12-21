@@ -196,6 +196,25 @@ services:
       mssql:
         condition: service_started
 
+  # Persian speech-to-text for chat voice messages (services/stt/README.md). Not part of the default dev stack:
+  # the image is heavy (torch + the 460MB model, ~3GB RAM at runtime). Opt in with `--profile stt`;
+  # production (docker-compose.prod.yml) runs it by default. The published loopback port also serves a
+  # non-docker local uvicorn: set STT_API_BASE_URL=http://127.0.0.1:8765 in .env.
+  stt:
+    build: ./services/stt
+    profiles: [stt]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8765:8765"
+    environment:
+      STT_API_KEY: ${STT_API_KEY:-}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8765/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
 volumes:
   postgres_data:
   redis_data:

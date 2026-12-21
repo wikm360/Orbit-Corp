@@ -10,7 +10,7 @@ from app.core.database import get_db
 from app.core.dependencies import UserContext, get_current_user_context
 from app.core.exceptions import BadRequestError, ForbiddenError
 from app.features.project_dashboard import service
-from app.features.project_dashboard.schemas import ProjectDetailResponse, ProjectOverviewResponse
+from app.features.project_dashboard.schemas import ProjectDetailResponse, ProjectDocumentsResponse, ProjectOverviewResponse
 
 router = APIRouter(prefix="/project-dashboard", tags=["project-dashboard"])
 
@@ -52,3 +52,25 @@ async def get_project_detail(
     _require_accounting_access(context)
     _check_range(from_month, to_month)
     return await service.build_detail(code=code, fiscal_year=fiscal_year, from_month=from_month, to_month=to_month, db=db)
+
+
+@router.get("/{code}/documents", response_model=ProjectDocumentsResponse)
+async def get_project_documents(
+    code: str = Path(..., pattern=r"^66\d{4}$", description="Rahkaran contract cost-centre code, e.g. 661279"),
+    context: UserContext = Depends(get_current_user_context),
+    fiscal_year: int = Query(..., ge=1370, le=1500),
+    from_month: int = Query(1, ge=1, le=12),
+    to_month: int = Query(12, ge=1, le=12),
+    kind: str = Query("all", pattern="^(all|revenue|cost)$", description="Which side to list"),
+    q: str = Query("", max_length=80, description="Free text over description, counterparty, account, equipment, registrant or voucher number"),
+    sort: str = Query("date", pattern="^(date|amount)$", description="date = newest first (default), amount = largest first"),
+    offset: int = Query(0, ge=0, le=1_000_000),
+    limit: int = Query(50, ge=1, le=service.MAX_PAGE),
+):
+    """The project's revenue/cost documents of the period, newest first, with totals over the whole filtered set."""
+    _require_accounting_access(context)
+    _check_range(from_month, to_month)
+    return await service.build_documents(
+        code=code, fiscal_year=fiscal_year, from_month=from_month, to_month=to_month,
+        kind=kind, query=q, sort=sort, offset=offset, limit=limit,
+    )

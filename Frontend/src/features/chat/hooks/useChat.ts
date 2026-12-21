@@ -15,6 +15,7 @@ import {
 } from "../lib/agentStatus";
 import { ConversationDocumentTracker } from "../lib/conversationDocuments";
 import { AgentActivity, AgentStatus, AgentStep, ChatMessage, Conversation, GroupEvent, MessageStatus } from "../types";
+import type { RecordedVoice } from "./useVoiceRecorder";
 
 function addMessage(current: ChatMessage[], message: ChatMessage): ChatMessage[] {
   const pendingId = message.sender_type === "assistant" && message.reply_to_message_id ? `pending-${message.reply_to_message_id}` : null;
@@ -59,6 +60,7 @@ export function useChat() {
   const latestMessageIdRef = useRef<string | undefined>(undefined);
   const documentsRef = useRef(new ConversationDocumentTracker());
   const activeConversationIdRef = useRef<string | null>(null);
+  const audioUrlCacheRef = useRef(new Map<string, string>());
   const token = useAuthStore((state) => state.token);
   const conversationType = conversation?.type;
 
@@ -80,6 +82,8 @@ export function useChat() {
     sendingRef.current = false;
     latestMessageIdRef.current = undefined;
     activeConversationIdRef.current = null;
+    audioUrlCacheRef.current.forEach((url) => URL.revokeObjectURL(url));
+    audioUrlCacheRef.current.clear();
     documentsRef.current = new ConversationDocumentTracker();
     setConversation(null);
     setConversationId(null);
@@ -325,6 +329,9 @@ export function useChat() {
             }
           } else if (isGroupConversation && payload.event === "message" && payload.message) {
             receiveMessage(payload.message);
+          } else if (isGroupConversation && payload.event === "message_updated" && payload.message) {
+            // A voice message's transcript filled in after a retry: swap the row in place.
+            setMessages((current) => current.map((item) => item.id === payload.message.id ? payload.message : item));
           } else if (isGroupConversation && payload.event === "assistant_start") {
             const initialStatus: AgentStatus = { status: "preparing" };
             const initialSteps = recordAgentStep([], initialStatus);
@@ -462,6 +469,135 @@ export function useChat() {
     }
   }, [buildStreamHandlers, conversation, conversationId, isLoadingConversation, isDocumentStatusLoading]);
 
+  /** Attaches this tab to a personal turn the server just started for a voice message (or its retry). */
+  const followPersonalReply = useCallback(async (targetId: string, assistantMessageId: string, session: number) => {
+    const replyId = generateUUID();
+    const pending = pendingMessage(replyId);
+    pending.reply_to_message_id = null;
+    setMessages((current) => [...current, pending]);
+    const initialStatus: AgentStatus = { status: "preparing" };
+    setActivities({ [replyId]: { status: initialStatus, steps: recordAgentStep([], initialStatus) } });
+    const controller = new AbortController();
+    streamControllerRef.current = controller;
+    const active = () => mountedRef.current && session === sessionRef.current && !controller.signal.aborted;
+    const targetIdRef = { current: targetId };
+    await attachToTurn(targetId, assistantMessageId, buildStreamHandlers(replyId, pending.id, active, targetIdRef), controller.signal);
+  }, [buildStreamHandlers]);
+
+  const sendVoice = useCallback(async (voice: RecordedVoice, linkedProjectId: string | null = null) => {
+    if (sendingRef.current || isLoadingConversation || documentsRef.current.hasProcessing || isDocumentStatusLoading) return;
+    const session = sessionRef.current;
+    const isGroup = conversation?.type === "project_group";
+    sendingRef.current = true;
+    setIsSending(true);
+    setError(null);
+    const optimisticId = `local-voice-${generateUUID()}`;
+    // Telegram-style: the voice bubble appears instantly (playable from the local blob) with a
+    // shimmering transcript placeholder until the server's STT round-trip replaces it.
+    const optimistic: ChatMessage = {
+      id: optimisticId,
+      sender_type: "user",
+      sender_id: null,
+      content: "",
+      sources: [],
+      artifacts: [],
+      reply_to_message_id: null,
+      created_at: new Date().toISOString(),
+      audio_duration_seconds: voice.durationSeconds,
+      audio_peaks: voice.peaks,
+      transcription_status: null,
+      isTranscribing: true,
+      localAudioUrl: voice.localUrl,
+    };
+    setMessages((current) => [...current, optimistic]);
+    let controller: AbortController | null = null;
+    try {
+      let targetId = conversationId;
+      if (!targetId && linkedProjectId && !isGroup) {
+        const created = await chatApi.createPersonal(linkedProjectId);
+        if (!mountedRef.current || session !== sessionRef.current) return;
+        targetId = created.id;
+        setConversation(created);
+        setConversationId(created.id);
+        activeConversationIdRef.current = created.id;
+        window.dispatchEvent(new Event("orbit:conversations-changed"));
+      }
+      if (!targetId) throw new Error("no conversation");
+
+      const response = await chatApi.uploadVoice(targetId, voice.wav, voice.durationSeconds, voice.peaks);
+      if (!mountedRef.current || session !== sessionRef.current) return;
+      audioUrlCacheRef.current.set(response.message.id, voice.localUrl);
+      setMessages((current) => current.map((item) => item.id === optimisticId ? response.message : item));
+
+      if (isGroup) {
+        // The websocket echo (and any @bot reply) arrives over the existing socket; ids dedupe.
+        latestMessageIdRef.current = response.message.id;
+        window.dispatchEvent(new Event("orbit:conversations-changed"));
+        return;
+      }
+      if (!response.turn_started || !response.assistant_message_id) {
+        // STT failed (retry chip on the bubble) or another turn was streaming: no reply to attach to.
+        return;
+      }
+      controller = new AbortController();
+      streamControllerRef.current = controller;
+      await followPersonalReply(targetId, response.assistant_message_id, session);
+    } catch (err) {
+      if (mountedRef.current && session === sessionRef.current) {
+        setError(friendlyErrorMessage(err, "ارسال پیام صوتی ناموفق بود."));
+        setMessages((current) => current.filter((item) => item.id !== optimisticId));
+        URL.revokeObjectURL(voice.localUrl);
+      }
+    } finally {
+      if (mountedRef.current && session === sessionRef.current) {
+        if (controller && streamControllerRef.current === controller) streamControllerRef.current = null;
+        sendingRef.current = false;
+        setIsSending(false);
+        setActivities({});
+        setMessages(settlePending);
+      }
+    }
+  }, [conversation, conversationId, followPersonalReply, isLoadingConversation, isDocumentStatusLoading]);
+
+  const retryTranscription = useCallback(async (message: ChatMessage) => {
+    const id = activeConversationIdRef.current;
+    if (!id || sendingRef.current) return;
+    const session = sessionRef.current;
+    sendingRef.current = true;
+    setIsSending(true);
+    setError(null);
+    try {
+      const response = await chatApi.retryTranscription(id, message.id);
+      if (!mountedRef.current || session !== sessionRef.current) return;
+      setMessages((current) => current.map((item) => item.id === message.id ? response.message : item));
+      if (conversationType !== "project_group" && response.turn_started && response.assistant_message_id) {
+        await followPersonalReply(id, response.assistant_message_id, session);
+      }
+    } catch (err) {
+      if (mountedRef.current && session === sessionRef.current) setError(friendlyErrorMessage(err, "تبدیل مجدد پیام صوتی ناموفق بود."));
+    } finally {
+      if (mountedRef.current && session === sessionRef.current) {
+        sendingRef.current = false;
+        setIsSending(false);
+        setActivities({});
+        setMessages(settlePending);
+      }
+    }
+  }, [conversationType, followPersonalReply]);
+
+  /** Playable URL for a voice clip: the local blob for optimistic sends, fetched+blob-cached otherwise. */
+  const getAudioUrl = useCallback(async (message: ChatMessage): Promise<string> => {
+    if (message.localAudioUrl) return message.localAudioUrl;
+    const cached = audioUrlCacheRef.current.get(message.id);
+    if (cached) return cached;
+    const id = activeConversationIdRef.current;
+    if (!id) throw new Error("no conversation");
+    const blob = await chatApi.fetchMessageAudio(id, message.id);
+    const url = URL.createObjectURL(blob);
+    audioUrlCacheRef.current.set(message.id, url);
+    return url;
+  }, []);
+
   const stopResponse = useCallback(() => {
     const detach = () => {
       streamControllerRef.current?.abort();
@@ -497,7 +633,7 @@ export function useChat() {
   }));
   return {
     conversation, conversationId, messages, conversationDocuments, hasProcessingDocuments, isDocumentStatusLoading, isStreaming: isSending || agentActivities.length > 0,
-    isSending, agentActivities, connectionState, isLoadingConversation, error,
-    sendMessage, loadConversation, startNewConversation, linkProject, renameConversation, stopResponse, registerDocument,
+    isSending, agentActivities, connectionState, isLoadingConversation, error, setError,
+    sendMessage, sendVoice, retryTranscription, getAudioUrl, loadConversation, startNewConversation, linkProject, renameConversation, stopResponse, registerDocument,
   };
 }

@@ -43,6 +43,8 @@ COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml
 **سرویس‌های اپ**: `migrate`, `backend` (`expose 8000`، شبکه‌های app+data+egress)، `worker` (data+egress)، `rahkaran-smb-sync` (data+egress برای SMB→200.20.20.156:445؛ تنها مصرف‌کننده‌ی secretهای SMB)، `rahkaran-refresh` (فقط profile دستی، data)، `frontend`، `caddy`. SQL Server همچنان فقط عضو شبکه‌ی داخلی `data` است.
 env مشترک اپ: `ENVIRONMENT=production`, `DEBUG=false`, `REQUEST_LOGGING_ENABLED=false`.
 
+**STT (پیام صوتی چت)**: سرویس `stt` (تصویر از `services/stt/Dockerfile`، مدل ~460MB در زمان build زیر `/models/model.nemo` bake می‌شود) عضو تنها شبکهٔ `app` است (بدون egress — هیچ دانلودی در runtime ندارد) و پیش‌فرضِ prod است (در base پشت `--profile stt` است تا dev اختیاری بماند). backend با `STT_API_BASE_URL: ${STT_API_BASE_URL:-http://stt:8765}` به آن وصل است؛ مقدار در `.env` آن را override می‌کند (مثلاً یک سرور LAN بیرونی). `read_only` + non-root + `mem_limit 3g`؛ ترنسکرایب CPU حدود ۲ ثانیه برای هر کلیپ ۳۰ ثانیه‌ای و درخواست‌ها سریالیز هستند. اگر `STT_API_BASE_URL` به ماشینی خارج از استک اشاره کند، آن ماشین باید از دید کانتینر backend reachable باشد.
+
 ## Caddy (`infra/caddy/`)
 - image `caddy:2.11.7-alpine`، کاربر غیر root؛ داخل کانتینر روی **8443** (HTTPS یا HTTP) و **8080** (healthcheck `/healthz`، منتشر نمی‌شود) گوش می‌دهد. compose: `${BIND_IP:-127.0.0.1}:${PUBLIC_PORT:-443}:8443`.
 - `Caddyfile` (HTTPS): `https_port 8443`, `auto_https disable_redirects`, `admin off`, `default_sni` (کاربرانی که با IP بدون SNI می‌آیند هم گواهی بگیرند)؛ سایت `{$SITE_ADDRESS:localhost}` با `tls internal` (CA داخلی Caddy) + HSTS.

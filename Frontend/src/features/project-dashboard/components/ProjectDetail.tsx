@@ -1,7 +1,5 @@
 "use client";
 
-import { X } from "lucide-react";
-
 import { FISCAL_MONTHS, formatMilliard, formatSharePct, toFa } from "@/features/budget-dashboard/lib/format";
 import { cn } from "@/shared/lib/utils";
 
@@ -19,7 +17,7 @@ function Figure({ label, value, tone, hint }: { label: string; value: string; to
 }
 
 /** Detail of one project: period figures, the year's monthly trend, what the cost consists of and its history. */
-export function ProjectDetailPanel({ detail, stale, onClose }: { detail: ProjectDetailData; stale: boolean; onClose: () => void }) {
+export function ProjectDetailPanel({ detail, stale }: { detail: ProjectDetailData; stale: boolean }) {
   const { period, lifetime } = detail;
   const rangeLabel = detail.from_month === detail.to_month
     ? FISCAL_MONTHS[detail.from_month - 1]
@@ -32,12 +30,11 @@ export function ProjectDetailPanel({ detail, stale, onClose }: { detail: Project
           <h2 id="pd-detail-title" className="bd-panel__title pd-detail__title">{detail.name}</h2>
           <p className="bd-panel__sub">کد <span className="tabular-nums">{toFa(detail.code)}</span> · {rangeLabel} · میلیارد ریال</p>
         </div>
-        <button type="button" className="pd-close" onClick={onClose} aria-label="بستن جزئیات پروژه"><X size={16} aria-hidden="true" /></button>
       </div>
 
       <dl className="pd-figures">
         <Figure label="درآمد عملیاتی" value={formatMilliard(period.revenue)} hint="کد ۴۱۱۰" />
-        <Figure label="هزینهٔ عملیاتی" value={formatMilliard(period.cost)} hint="جمع کدهای ۱۱۱۷، ۵۱۱۲، ۶۱۱۳ و ۶۱۱۲" />
+        <Figure label="هزینهٔ عملیاتی" value={formatMilliard(period.cost)} hint="جمع کدهای ۱۱۱۷، ۵۱۱۱، ۵۱۱۲، ۶۱۱۳ و ۶۱۱۲" />
         <Figure label="سود ناخالص" value={formatMilliard(period.gross_profit)} tone={signClass(period.gross_profit)} />
         <Figure label="حاشیه سود" value={formatMargin(period.margin)} tone={signClass(period.gross_profit)} />
       </dl>

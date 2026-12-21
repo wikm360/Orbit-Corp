@@ -75,6 +75,16 @@ export interface ChatMessage {
   steps?: AgentStep[];
   /** `generating` = the server is still writing this reply (content is the partial text so far). */
   status?: MessageStatus;
+  // --- Voice messages (all absent on text messages); content holds the transcript. ---
+  audio_path?: string | null;
+  audio_duration_seconds?: number | null;
+  /** Normalised waveform (~48 values in [0,1]) rendered as the bubble's waveform. */
+  audio_peaks?: number[] | null;
+  transcription_status?: "completed" | "failed" | null;
+  /** Client-side only: optimistic voice bubble still converting (shimmer under the waveform). */
+  isTranscribing?: boolean;
+  /** Client-side only: instant playback of a recording before the server round-trip finishes. */
+  localAudioUrl?: string;
 }
 
 export type MessageStatus = "generating" | "completed" | "failed" | "stopped";
@@ -109,7 +119,15 @@ export interface AgentActivity {
 
 export type GroupEvent =
   | { event: "message"; message: ChatMessage }
+  | { event: "message_updated"; message: ChatMessage }
   | { event: "assistant_start"; reply_to_message_id: string }
   | ({ event: "assistant_status"; reply_to_message_id: string } & AgentStatus)
   | { event: "assistant_delta"; reply_to_message_id: string; delta: string }
   | { event: "document_status"; document_id: string; status: "ready" | "failed"; filename: string };
+
+/** Response of POST /chat/conversations/{id}/voice and the transcription retry endpoint. */
+export interface VoiceMessageResponse {
+  message: ChatMessage;
+  turn_started: boolean;
+  assistant_message_id: string | null;
+}

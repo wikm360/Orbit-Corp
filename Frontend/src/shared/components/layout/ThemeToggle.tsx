@@ -14,8 +14,8 @@ const META: Record<Choice, { label: string; Icon: typeof Sun }> = {
   light: { label: "تم روشن", Icon: Sun },
 };
 
-/** Toggles dark ↔ light. Rendered as an icon-rail item; the label shows the mode in effect. */
-export function ThemeToggle({ className }: { className?: string }) {
+/** Toggles dark ↔ light. Rendered as an icon-rail item (default) or a labelled drawer row; the label shows the mode in effect. */
+export function ThemeToggle({ className, variant = "rail" }: { className?: string; variant?: "rail" | "row" }) {
   const { theme, setTheme } = useTheme();
   // false on the server and during hydration, true afterwards — avoids a stored-theme mismatch.
   const mounted = useSyncExternalStore(() => () => {}, () => true, () => false);
@@ -31,10 +31,10 @@ export function ThemeToggle({ className }: { className?: string }) {
       onClick={() => setTheme(next)}
       aria-label={`${label} — تغییر به ${META[next].label}`}
       title={`${label} (کلیک: ${META[next].label})`}
-      className={cn("orbit-icon-rail__item", className)}
+      className={cn(variant === "row" ? "mobile-nav__row" : "orbit-icon-rail__item", className)}
     >
       <Icon className="h-[19px] w-[19px]" />
-      <span>{label}</span>
+      <span className={variant === "row" ? "mobile-nav__row-label" : undefined}>{label}</span>
     </button>
   );
 }

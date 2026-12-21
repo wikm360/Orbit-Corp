@@ -79,15 +79,18 @@
 | `GET /chat/conversations/{id}/documents` | وضعیت اسناد گفتگو |
 | `GET /chat/conversations/{id}/documents/{doc}/file` و `/download` و `/preview` | دسترسی گفتگو (فایل/دانلود/پیش‌نمایش) |
 | `POST /chat/conversations/{id}/documents` · `/documents/batch` | آپلود سند گفتگو |
+| `POST /chat/conversations/{id}/voice` (multipart: `file` WAV 16k mono, `duration_seconds`, `peaks`) | پیام صوتی: STT همگام و ذخیره به‌عنوان Message با `content`=transcript → `VoiceMessageResponse{message, turn_started, assistant_message_id?}`. شخصی: turn بعد از ذخیره شروع می‌شود (attach با `GET …/stream`)؛ گروهی: مثل متن فقط با trigger. `enforce_quota` دارد. STT failure → پیام با `transcription_status=failed` ذخیره می‌شود (retry پایین). |
+| `GET /chat/conversations/{id}/messages/{mid}/audio` | پخش کلیپ صوتی (audio/wav)؛ پیام باید متعلق به همان گفتگو و دارای `audio_path` باشد |
+| `POST /chat/conversations/{id}/messages/{mid}/transcribe` | retry ترنسکرایب؛ فقط sender؛ شخصی: در صورت نبود turn فعال، turn شروع می‌شود؛ گروهی: broadcast `message_updated` |
 | `WS /chat/conversations/{id}/ws?token=<access>` | رویدادهای زنده |
-`MessageRead{id,sender_type,sender_id,content,sources:[SourceCitation],artifacts:[dict],contains_financial,unverified_numbers?,reply_to_message_id,created_at,status,steps?}` — `status` ∈ `generating|completed|failed|stopped`؛ پیام `generating` متن جزئی را دارد. `ConversationRead{…,has_active_turn}`.
+`MessageRead{id,sender_type,sender_id,content,sources:[SourceCitation],artifacts:[dict],contains_financial,unverified_numbers?,reply_to_message_id,created_at,status,steps?,audio_path?,audio_duration_seconds?,audio_peaks?,transcription_status?}` (فیلدهای audio فقط پیام صوتی؛ content همان transcript است) — `status` ∈ `generating|completed|failed|stopped`؛ پیام `generating` متن جزئی را دارد. `ConversationRead{…,has_active_turn}`.
 `SourceCitation{document_id,document_filename,chunk_index,snippet,score,page?}`.
 
 ### رویدادهای SSE (`POST /chat` و `GET …/stream`)
 `start{conversation_id,title,message_id}` · `snapshot{message_id,content,artifacts,steps,status}` (فقط `GET …/stream`) · `status{status,tool?,args?}` · `delta{content}` · `artifact{artifact}` · `done{sources,artifacts,message_id,unverified_numbers,status}` · `idle{}` (`GET …/stream` وقتی چیزی در حال اجرا نیست).
 
 ### رویدادهای WebSocket
-`message{message}` · `assistant_start{reply_to_message_id}` · `assistant_status{reply_to_message_id,status,tool?,args?}` · `assistant_delta{reply_to_message_id,delta}` · `conversation_updated{conversation_id,title}` · `document_status{document_id,status,filename}`.
+`message{message}` · `message_updated{message}` (جایگزینی درجا؛ فعلاً فقط retry ترنسکرایب) · `assistant_start{reply_to_message_id}` · `assistant_status{reply_to_message_id,status,tool?,args?}` · `assistant_delta{reply_to_message_id,delta}` · `conversation_updated{conversation_id,title}` · `document_status{document_id,status,filename}`.
 جزئیات: [../flows/chat-group-ws.md](../flows/chat-group-ws.md).
 
 ### artifact: `sql_result` (نسخه ۱)
@@ -135,6 +138,7 @@
 | endpoint | دسترسی |
 |---|---|
 | `GET /project-dashboard?fiscal_year=&from_month=1..12&to_month=1..12` | دسترسی مالی؛ درآمد/هزینه/سود ناخالص هر پروژه‌ی (قرارداد `66xxxx`) بازه + ردیف‌های تطبیق با داشبورد بودجه + جمع کل |
+| `GET /project-dashboard/{code}/documents?fiscal_year=&from_month=&to_month=&kind=&q=&sort=&offset=&limit=` | دسترسی مالی؛ ریز اسناد درآمد/هزینهٔ پروژه، جدیدترین اول، با جمع کل مجموعهٔ فیلترشده (← flows/project-dashboard) |
 | `GET /project-dashboard/{code}?fiscal_year=&from_month=&to_month=` | دسترسی مالی؛ جزئیات یک پروژه (`code` = `^66\d{4}$`): ارقام بازه، روند ۱۲ ماه، ترکیب هزینه، سابقه‌ی سال‌ها؛ 404 اگر دیتایی نباشد |
 
 ## Admin (`require_admin`)

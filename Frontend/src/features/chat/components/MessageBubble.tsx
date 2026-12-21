@@ -7,6 +7,7 @@ import { AgentStep, ChatMessage, SqlResultArtifact, VolumeTableArtifact } from "
 import { AgentActivityBanner } from "./AgentActivityBanner";
 import { SourceCitationList } from "./SourceCitation";
 import { SqlResultCard } from "./SqlResultCard";
+import { VoiceMessage } from "./VoiceMessage";
 import { downloadAnswerDocx } from "../lib/exportAnswerDocx";
 
 export function MessageBubble({
@@ -15,21 +16,28 @@ export function MessageBubble({
   activeSteps,
   senderName,
   replyPreview,
+  voice,
 }: {
   message: ChatMessage;
   isPending?: boolean;
   activeSteps?: AgentStep[];
   senderName?: string;
   replyPreview?: string;
+  voice?: { getAudioUrl: (message: ChatMessage) => Promise<string>; onRetry: (message: ChatMessage) => void };
 }) {
   const isUser = message.sender_type === "user";
+  const isVoice = isUser && Boolean(message.audio_path || message.localAudioUrl);
 
   if (isUser) {
     return (
-      <div className="flex justify-start py-1.5">
+      <div className={`flex justify-start py-1.5${isVoice ? " chat-voice-bubble" : ""}`}>
         <div data-user-bubble data-message-id={message.id} className="max-w-[88%] rounded-[var(--r-md)] bg-[var(--bg-panel-2)] px-3.5 py-2 text-[14px] leading-7 text-[var(--text-primary)] sm:max-w-[75%]">
           {senderName && <p className="mb-0.5 text-xs font-semibold text-[var(--text-muted)]">{senderName}</p>}
-          <p className="whitespace-pre-wrap break-words">{message.content}</p>
+          {isVoice && voice ? (
+            <VoiceMessage message={message} getAudioUrl={voice.getAudioUrl} onRetry={voice.onRetry} />
+          ) : (
+            <p className="whitespace-pre-wrap break-words">{message.content}</p>
+          )}
         </div>
       </div>
     );

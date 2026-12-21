@@ -16,7 +16,7 @@
 .pd-search input { width: 100%; min-width: 0; border: 0; outline: 0; color: var(--text-primary); background: transparent; font: inherit; font-size: .8125rem; }
 .pd-sort { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; color: inherit; background: transparent; font: inherit; font-weight: inherit; cursor: pointer; }
 .pd-sort:hover, .pd-sort--active { color: var(--text-primary); }
-.pd-sort:focus-visible, .pd-row__btn:focus-visible, .pd-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pd-sort:focus-visible, .pd-row__btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .pd-sort span { font-size: .625rem; }
 .pd-table tbody th[scope="row"] { max-width: 340px; font-weight: 500; }
 .pd-row { cursor: pointer; }
@@ -40,8 +40,6 @@
 .pd-detail { display: flex; flex-direction: column; }
 .pd-detail--stale { opacity: .55; }
 .pd-detail__title { line-height: 1.7; overflow-wrap: anywhere; }
-.pd-close { display: grid; width: 30px; height: 30px; flex: 0 0 auto; place-items: center; border: 1px solid var(--border-soft); border-radius: var(--r-md); color: var(--text-secondary); background: transparent; cursor: pointer; }
-.pd-close:hover { background: var(--bg-row-hover); }
 .pd-figures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); margin: 0; }
 .pd-figure { padding: var(--sp-3); border: 1px solid var(--border-subtle); border-radius: var(--r-card); background: var(--bg-panel-solid); }
 .pd-figure dt { color: var(--text-secondary); font-size: .75rem; font-weight: 600; }
@@ -66,4 +64,55 @@
 }
 @media (max-width: 640px) {
   .pd-search { min-width: 0; flex: 1 1 100%; }
+}
+
+/* documents (drill-down table that replaces the project list) */
+.pd-back { display: inline-flex; align-items: center; gap: 2px; margin-block-end: var(--sp-1); padding: 0; border: 0; color: var(--accent-hover); background: transparent; font: inherit; font-size: .75rem; cursor: pointer; }
+.pd-back:hover { text-decoration: underline; text-underline-offset: 3px; }
+.pd-back:focus-visible, .pd-docs__morebtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pd-docs__tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-block: var(--sp-3); }
+.pd-docs__search { flex: 1 1 260px; }
+.pd-docs__summary { margin: 0 0 var(--sp-3); color: var(--text-secondary); font-size: .8125rem; line-height: 1.9; }
+.pd-docs__summary b { color: var(--text-primary); }
+.pd-docs__unit { color: var(--text-muted); font-size: .75rem; }
+.pd-docs__ok { color: var(--status-invoice-text); }
+.pd-docs__warn { color: var(--violet-text); }
+.pd-docs--stale { opacity: .55; }
+.pd-doc-table { min-width: 0; }
+.pd-doc-table td { vertical-align: top; }
+.pd-doc-voucher { display: table-cell; width: 148px; white-space: nowrap; }
+.pd-doc-voucher > span, .pd-doc-voucher > small { display: block; }
+.pd-doc-date { color: var(--text-primary); font-weight: 600; }
+.pd-doc-num { margin-block-start: 2px; color: var(--text-secondary); font-size: .75rem; }
+.pd-doc-by { margin-block-start: 2px; color: var(--text-muted); font-size: .6875rem; }
+.pd-doc-state { margin-inline-start: 6px; padding: 1px 7px; border: 1px solid var(--border-subtle); border-radius: var(--r-pill); color: var(--text-muted); font-size: .625rem; }
+.pd-doc-state--draft { border-color: color-mix(in srgb, var(--violet) 35%, transparent); color: var(--violet-text); background: var(--violet-soft); }
+.pd-doc-state--final { border-color: var(--accent-border); color: var(--status-invoice-text); background: var(--accent-soft); }
+.pd-doc-kind { padding: 1px 8px; border-radius: var(--r-pill); font-size: .6875rem; white-space: nowrap; }
+.pd-doc-kind--revenue { color: var(--status-invoice-text); background: var(--status-invoice-bg); }
+.pd-doc-kind--cost { color: var(--text-secondary); background: var(--bg-panel-2); }
+td.pd-doc-desc { display: table-cell; min-width: 0; line-height: 1.75; }
+.pd-doc-head { display: flex !important; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.pd-doc-acct { color: var(--text-primary); }
+.pd-doc-desc > strong, .pd-doc-desc > .pd-doc-text, .pd-doc-desc > small { display: block; }
+.pd-doc-desc small { color: var(--text-muted); font-size: .6875rem; }
+.pd-doc-desc strong { margin-block-start: 2px; color: var(--text-primary); font-weight: 600; }
+.pd-doc-text { color: var(--text-secondary); overflow-wrap: anywhere; }
+.pd-doc-amount { text-align: end; white-space: nowrap; }
+.pd-doc-row--new td { border-block-start: 1px solid var(--border-soft); }
+.pd-docs__more { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--sp-3); margin-block-start: var(--sp-3); }
+.pd-docs__count { color: var(--text-muted); font-size: .75rem; }
+.pd-docs__note { margin: var(--sp-3) 0 0; color: var(--text-muted); font-size: .6875rem; line-height: 1.8; }
+@media (max-width: 640px) {
+  .pd-docs__search { flex-basis: 100%; }
+  /* each ledger line becomes a card: voucher (right) + amount (left) on top, the description below */
+  .pd-doc-table thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+  .pd-doc-table, .pd-doc-table tbody { display: block; }
+  .pd-doc-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px var(--sp-3); padding: var(--sp-3) 0; border-block-end: 1px solid var(--divider); }
+  .pd-doc-table td { display: block; padding: 0; border: 0; }
+  .pd-doc-table .pd-doc-voucher { width: auto; grid-column: 1; grid-row: 1; }
+  .pd-doc-table .pd-doc-amount { grid-column: 2; grid-row: 1; align-self: start; font-weight: 600; }
+  .pd-doc-table td.pd-doc-desc { display: block; grid-column: 1 / -1; grid-row: 2; }
+  .pd-doc-table .pd-doc-row--new td { border-block-start: 0; }
+  .pd-doc-table .pd-doc-row--new { border-block-start: 1px solid var(--border-soft); }
 }

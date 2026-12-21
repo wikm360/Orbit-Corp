@@ -25,6 +25,11 @@ class MessageRead(BaseModel):
     status: str = "completed"
     # Raw agent steps of the turn (see Message.steps); None for human messages and replies from before steps were stored.
     steps: list[dict] | None = None
+    # --- Voice messages (all None on text messages); content holds the transcript. ---
+    audio_path: str | None = None
+    audio_duration_seconds: float | None = None
+    audio_peaks: list[float] | None = None
+    transcription_status: str | None = None
 
     @field_validator("status", mode="before")
     @classmethod
@@ -90,3 +95,11 @@ class ChatRequest(BaseModel):
 
 class GroupMessageCreate(BaseModel):
     content: str
+
+
+class VoiceMessageResponse(BaseModel):
+    """Result of posting a voice message: the persisted message (transcript inside) plus,
+    for personal chats, whether the assistant's turn started and which reply to attach to."""
+    message: MessageRead
+    turn_started: bool
+    assistant_message_id: uuid.UUID | None = None

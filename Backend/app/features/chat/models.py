@@ -111,6 +111,14 @@ class Message(Base):
     reply_to_message_id: Mapped[uuid.UUID | None] = mapped_column(
         PG_UUID(as_uuid=True), ForeignKey("messages.id", ondelete="SET NULL"), nullable=True
     )
+    # --- Voice messages (all NULL on text messages) ---
+    # Clip location relative to `settings.upload_dir` (e.g. "voice/<uuid>.wav"); the content column holds the transcript.
+    audio_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    audio_duration_seconds: Mapped[float | None] = mapped_column(nullable=True)
+    # Normalised waveform for bubble rendering (list[float], ~48 values in [0, 1]) so every client shows the same shape without decoding the clip.
+    audio_peaks: Mapped[list | None] = mapped_column(JSONB, nullable=True)
+    # completed | failed - whether the STT run over the clip succeeded; NULL for text messages.
+    transcription_status: Mapped[str | None] = mapped_column(String(16), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

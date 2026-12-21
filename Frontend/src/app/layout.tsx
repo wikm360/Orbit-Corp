@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { AntdRegistry } from "@ant-design/nextjs-registry";
 
@@ -40,6 +40,17 @@ const plusJakarta = localFont({
   variable: "--font-latin",
   display: "swap",
 });
+
+// viewport-fit=cover lets the layout use env(safe-area-inset-*) on notched phones; the theme colours match --bg-base.
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f4f4f1" },
+    { media: "(prefers-color-scheme: dark)", color: "#0f0f10" },
+  ],
+};
 
 // Title, description and favicon come from the organisation's branding (set by a super admin in the admin panel).
 export async function generateMetadata(): Promise<Metadata> {

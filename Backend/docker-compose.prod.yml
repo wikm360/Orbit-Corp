@@ -145,9 +145,32 @@ services:
     ports: !reset []
     expose: ["8000"]
     networks: !override [app, data, egress]
-    environment: *appenv
+    environment:
+      <<: *appenv
+      # Voice messages default to the in-stack stt container; a .env value (e.g. an external box) wins.
+      STT_API_BASE_URL: ${STT_API_BASE_URL:-http://stt:8765}
     mem_limit: 2g
     pids_limit: 512
+
+  # Persian speech-to-text (services/stt/README.md). The build bakes the 460MB model under the fixed
+  # path /models/model.nemo because this runtime container is read-only, non-root, and has no egress.
+  # The base file gates stt behind the `stt` profile for dev; production runs it by default (!reset).
+  stt:
+    <<: *hardened
+    build: ./services/stt
+    profiles: !reset []
+    user: "10001:10001"
+    networks: !override [app]
+    environment:
+      STT_API_KEY: ${STT_API_KEY:-}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8765/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    mem_limit: 3g
+    pids_limit: 256
 
   worker:
     <<: *hardened

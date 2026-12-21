@@ -85,3 +85,44 @@ class ProjectDetailResponse(BaseModel):
     natures: list[ProjectNature] = Field(default_factory=list)
     years: list[ProjectYear] = Field(default_factory=list)  # every fiscal year with activity, oldest first
     lifetime: ProjectFigures
+
+
+class ProjectDocumentLine(BaseModel):
+    """One ledger line (a row of a voucher) of the project that is part of its revenue or operating cost."""
+
+    voucher_id: int | None = None
+    voucher_number: str = ""
+    date: str = ""  # Jalali, e.g. «1405/08/30»
+    voucher_state: str = ""  # «موقت» / «بررسی‌شده» / «قطعی»
+    voucher_type: str = ""  # «عمومی»، «جبران خدمات» …
+    created_by: str = ""  # who registered the voucher
+    kind: str  # revenue | cost
+    gl_code: str = ""
+    account_code: str = ""  # sl_code
+    account_title: str = ""  # sl_title (the معین)
+    category: str = ""  # detail_category (حقوق، سوخت …)
+    counterparty: str = ""
+    equipment: str = ""
+    expense_item: str = ""
+    description: str = ""
+    amount: float = 0.0  # Rial; revenue = credit − debit, cost = debit − credit (a reversal is negative)
+
+
+class ProjectDocumentsResponse(BaseModel):
+    """A page of the project's documents (newest first) + totals over the WHOLE filtered set."""
+
+    code: str
+    fiscal_year: int
+    from_month: int
+    to_month: int
+    kind: str = "all"
+    query: str = ""
+    sort: str = "date"
+    offset: int = 0
+    limit: int = 50
+    total_count: int = 0
+    has_more: bool = False
+    total_revenue: float = 0.0
+    total_cost: float = 0.0
+    items: list[ProjectDocumentLine] = Field(default_factory=list)
+    note: str = ""

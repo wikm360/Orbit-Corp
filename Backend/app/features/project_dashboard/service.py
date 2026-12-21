@@ -37,6 +37,8 @@ from app.features.budget_dashboard.service import (
 from app.features.db_connector.executor import DbExecutionError, data_freshness, execute_query
 from app.features.project_dashboard.schemas import (
     ProjectDetailResponse,
+    ProjectDocumentLine,
+    ProjectDocumentsResponse,
     ProjectFigures,
     ProjectMonth,
     ProjectNature,
@@ -263,4 +265,138 @@ async def build_detail(*, code: str, fiscal_year: int, from_month: int, to_month
         natures=natures,
         years=years,
         lifetime=_figures(sum(year.revenue for year in years), sum(year.cost for year in years)),
+    )
+
+
+# ----------------------------------------------------------------------------------------------- documents (drill-down)
+
+_SEARCH_TOKEN_RE = re.compile(r"[\w\-/.]+")
+_SEARCH_COLUMNS = ("line_description", "voucher_description", "counterparty_name", "sl_title", "equipment_name", "expense_item_name", "created_by")
+MAX_PAGE = 200
+
+
+def _search_conditions(query: str) -> list[str]:
+    """T-SQL `AND` conditions for a free-text query. The text never reaches SQL as typed: only word characters, `-`, `/` and `.`
+    survive (no quote, bracket, `%` or `_`), up to five words of 40 characters, Persian/Arabic yeh and kaf are matched both ways."""
+    conditions: list[str] = []
+    for raw in _SEARCH_TOKEN_RE.findall(query or "")[:5]:
+        token = raw.replace("_", "")[:40]
+        if not token:
+            continue
+        pattern = token.replace("ی", "[یي]").replace("ي", "[یي]").replace("ک", "[کك]").replace("ك", "[کك]")
+        likes = [f"ISNULL({column}, N'') LIKE N'%{pattern}%'" for column in _SEARCH_COLUMNS]
+        if token.isdigit():
+            likes.append(f"CAST(voucher_number AS NVARCHAR(30)) = N'{token}'")
+        conditions.append("(" + " OR ".join(likes) + ")")
+    return conditions
+
+
+def _documents_where(code: str, fiscal_year: int, from_month: int, to_month: int, kind: str, query: str) -> str:
+    codes = {"revenue": (_REVENUE_CODE,), "cost": _OPERATING_COST_CODES}.get(kind, (_REVENUE_CODE, *_OPERATING_COST_CODES))
+    # is_wip_transfer = 0 drops the year-end «بستن حساب کار در جریان» voucher (1117 → 5111): the original detailed 1117 lines stay,
+    # so the sum of the rows equals the dashboard cost of the project without listing the same money twice.
+    parts = [
+        _BASE_FILTER,
+        f"contract_dl_code = '{code}'",
+        _period_filter(fiscal_year, from_month, to_month),
+        "is_wip_transfer = 0",
+        f"{_GL4} IN {_codes(*codes)}",
+        *_search_conditions(query),
+    ]
+    return " AND ".join(parts)
+
+
+_AMOUNT_SQL = f"CASE WHEN {_GL4} = '{_REVENUE_CODE}' THEN -net_debit ELSE net_debit END"
+
+
+def _documents_page_sql(where: str, sort: str, offset: int, limit: int) -> str:
+    order = (
+        f"ABS({_AMOUNT_SQL}) DESC, voucher_date DESC, line_id DESC"
+        if sort == "amount"
+        else "voucher_date DESC, voucher_number DESC, voucher_id DESC, line_id DESC"
+    )
+    return f"""
+    SELECT voucher_id, voucher_number, jalali_date, voucher_state, voucher_type, created_by,
+           {_GL4} AS gl4, sl_code, sl_title, detail_category, counterparty_name, equipment_name, expense_item_name,
+           line_description, voucher_description,
+           {_AMOUNT_SQL} AS amount,
+           CASE WHEN {_GL4} = '{_REVENUE_CODE}' THEN 'revenue' ELSE 'cost' END AS kind
+    FROM ai.ledger_lines
+    WHERE {where}
+    ORDER BY {order}
+    OFFSET {int(offset)} ROWS FETCH NEXT {int(limit)} ROWS ONLY
+    """
+
+
+def _documents_totals_sql(where: str) -> str:
+    return f"""
+    SELECT COUNT_BIG(*) AS total_count,
+           SUM(CASE WHEN {_GL4} = '{_REVENUE_CODE}' THEN -net_debit ELSE 0 END) AS revenue,
+           SUM(CASE WHEN {_GL4} <> '{_REVENUE_CODE}' THEN net_debit ELSE 0 END) AS cost
+    FROM ai.ledger_lines
+    WHERE {where}
+    """
+
+
+def _text(row: dict, key: str) -> str:
+    value = row.get(key)
+    return "" if value is None else str(value).strip()
+
+
+async def build_documents(
+    *, code: str, fiscal_year: int, from_month: int, to_month: int, kind: str = "all", query: str = "",
+    sort: str = "date", offset: int = 0, limit: int = 50,
+) -> ProjectDocumentsResponse:
+    """The project's revenue and operating-cost ledger lines of the period, newest first (who booked what, on which voucher)."""
+    kind = kind if kind in ("all", "revenue", "cost") else "all"
+    sort = "amount" if sort == "amount" else "date"
+    limit = max(1, min(int(limit), MAX_PAGE))
+    offset = max(0, int(offset))
+    where = _documents_where(code, fiscal_year, from_month, to_month, kind, query)
+    rows, totals_rows = await asyncio.gather(
+        _query(_documents_page_sql(where, sort, offset, limit)),
+        _query(_documents_totals_sql(where)),
+    )
+    totals = totals_rows[0] if totals_rows else {}
+    total_count = int(totals.get("total_count") or 0)
+    items = [
+        ProjectDocumentLine(
+            voucher_id=int(row["voucher_id"]) if row.get("voucher_id") is not None else None,
+            voucher_number=_text(row, "voucher_number"),
+            date=_text(row, "jalali_date"),
+            voucher_state=_text(row, "voucher_state"),
+            voucher_type=_text(row, "voucher_type"),
+            created_by=_text(row, "created_by"),
+            kind=_text(row, "kind") or "cost",
+            gl_code=_text(row, "gl4"),
+            account_code=_text(row, "sl_code"),
+            account_title=_text(row, "sl_title"),
+            category=_text(row, "detail_category"),
+            counterparty=_text(row, "counterparty_name"),
+            equipment=_text(row, "equipment_name"),
+            expense_item=_text(row, "expense_item_name"),
+            description=_text(row, "line_description") or _text(row, "voucher_description"),
+            amount=_num(row, "amount"),
+        )
+        for row in rows
+    ]
+    return ProjectDocumentsResponse(
+        code=code,
+        fiscal_year=fiscal_year,
+        from_month=from_month,
+        to_month=to_month,
+        kind=kind,
+        query=(query or "").strip()[:80],
+        sort=sort,
+        offset=offset,
+        limit=limit,
+        total_count=total_count,
+        has_more=offset + len(items) < total_count,
+        total_revenue=_num(totals, "revenue"),
+        total_cost=_num(totals, "cost"),
+        items=items,
+        note=(
+            "ردیف‌های سند (هر سند ممکن است چند ردیف داشته باشد) با همان فیلتر و کدهای داشبورد؛ سند «بستن حساب کار در جریان» پایان سال "
+            "نمایش داده نمی‌شود چون همان هزینهٔ ریز اسناد را دوباره منتقل می‌کند. اسناد «موقت» هنوز بررسی نشده‌اند."
+        ),
     )

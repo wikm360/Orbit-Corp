@@ -182,3 +182,9 @@ OCR و SQL از همان `LLM_API_BASE_URL`/`LLM_API_KEY` استفاده می‌
 | `DP_LLM_TIMEOUT_SECONDS` | 25 | سقف زمان هر فراخوانی LLM؛ timeout = «بدون پیشنهاد/شبا» و ردیف برای کاربر می‌ماند (provider زیر بار تا دقیقه‌ها گیر می‌کند) |
 
 ← [../flows/daily-payments.md](../flows/daily-payments.md)
+
+### صوت به متن (پیام صوتی چت) — migration `0060`
+- `STT_API_BASE_URL` (پیش‌فرض خالی = پیام صوتی غیرفعال؛ endpoint پاسخ 400 می‌دهد) · `STT_API_KEY` (Bearer اختیاری) · `STT_TIMEOUT_SECONDS=120` · `VOICE_MAX_DURATION_SECONDS=300` · `VOICE_MAX_SIZE_MB=25`.
+- سرویس مستقل FastConformer (Shenava-Koochik v1.5، هد CTC) در [`services/stt/`](../../services/stt/README.md)؛ کلاینت: `app/providers/stt_provider.py` (الگوی llm_provider). فعلاً روی سرور LAN (10.54.146.1:8765) اجرا است.
+- **docker compose:** سرویس `stt` در `docker-compose.prod.yml` پیش‌فرض است (شبکهٔ `app`، مدل bakeشده در `/models/model.nemo`، read_only + non-root) و backend prod با `STT_API_BASE_URL: ${STT_API_BASE_URL:-http://stt:8765}` خودکار به آن وصل می‌شود. در base (dev) پشت `--profile stt` است تا build سنگین torch اختیاری بماند.
+- فایل‌های کلیپ: `<upload_dir>/voice/<uuid>.wav` (16kHz mono، مرورگر تبدیل می‌کند).

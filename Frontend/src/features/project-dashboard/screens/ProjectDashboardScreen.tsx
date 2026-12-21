@@ -14,6 +14,7 @@ import { PageHeader } from "@/shared/ui";
 
 import { projectDashboardApi } from "../api/projectDashboardApi";
 import { ProjectDetailPanel } from "../components/ProjectDetail";
+import { ProjectDocuments } from "../components/ProjectDocuments";
 import { ProjectList, formatMargin, signClass } from "../components/ProjectList";
 import type { ProjectDetail, ProjectOverview } from "../types";
 
@@ -57,7 +58,7 @@ export function ProjectDashboardScreen() {
   const [overviewResult, setOverviewResult] = useState<Loaded<ProjectOverview> | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [detailResult, setDetailResult] = useState<Loaded<ProjectDetail> | null>(null);
-  const detailRef = useRef<HTMLDivElement>(null);
+  const layoutRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     budgetDashboardApi
@@ -120,9 +121,9 @@ export function ProjectDashboardScreen() {
   };
   const selectProject = (code: string) => {
     setSelected(code);
-    // On narrow screens the detail sits below the list: bring it into view.
+    // The documents table takes the list's place; on narrow screens make sure the top of it is in view.
     if (typeof window !== "undefined" && window.matchMedia("(max-width: 1100px)").matches) {
-      window.setTimeout(() => detailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+      window.setTimeout(() => layoutRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
     }
   };
 
@@ -152,24 +153,37 @@ export function ProjectDashboardScreen() {
             <h2 id="pd-kpi-title" className="bd-section-title">جمع شرکت در این بازه <span>میلیارد ریال</span></h2>
             <div className="bd-grid bd-grid--kpi">
               <Kpi label="درآمد عملیاتی" value={formatMilliard(totals.revenue)} hint="کد ۴۱۱۰؛ برابر داشبورد بودجه" />
-              <Kpi label="هزینهٔ عملیاتی" value={formatMilliard(totals.cost)} hint="جمع کدهای ۱۱۱۷، ۵۱۱۲، ۶۱۱۳ و ۶۱۱۲؛ برابر داشبورد بودجه" />
+              <Kpi label="هزینهٔ عملیاتی" value={formatMilliard(totals.cost)} hint="جمع کدهای ۱۱۱۷، ۵۱۱۱، ۵۱۱۲، ۶۱۱۳ و ۶۱۱۲؛ برابر داشبورد بودجه" />
               <Kpi label="سود ناخالص" value={formatMilliard(totals.gross_profit)} tone={signClass(totals.gross_profit)} sub={`حاشیه سود ${formatMargin(totals.margin)}`} />
               <Kpi label="پروژه‌های فعال" value={formatCount(totals.project_count)} sub={`${formatCount(totals.profitable_count)} سودده · ${formatCount(totals.loss_count)} زیان‌ده`} hint="پروژه‌ای که در بازه درآمد یا هزینه‌ی عملیاتی دارد" />
             </div>
           </section>
 
-          <div className="pd-layout">
-            <ProjectList overview={overview} selected={selected} onSelect={selectProject} />
-            <div className="pd-aside" ref={detailRef}>
+          <div className="pd-layout" ref={layoutRef}>
+            {selected === null || fiscalYear === null ? (
+              <ProjectList overview={overview} selected={selected} onSelect={selectProject} />
+            ) : (
+              <ProjectDocuments
+                key={selected}
+                code={selected}
+                name={detail?.name ?? overview.projects.find((project) => project.code === selected)?.name ?? `پروژه ${selected}`}
+                fiscalYear={fiscalYear}
+                from={fromMonth}
+                to={toMonth}
+                reference={detail?.period ?? null}
+                onBack={() => { setSelected(null); setDetailResult(null); }}
+              />
+            )}
+            <div className="pd-aside">
               {selected === null && (
                 <section className="bd-panel pd-placeholder" aria-label="جزئیات پروژه">
                   <h2 className="bd-panel__title">جزئیات پروژه</h2>
-                  <p className="bd-empty">یک پروژه را از فهرست انتخاب کنید تا روند ماهانه، ترکیب هزینه و سابقهٔ چندسالهٔ آن را ببینید.</p>
+                  <p className="bd-empty">یک پروژه را از فهرست انتخاب کنید تا روند ماهانه، ترکیب هزینه و سابقهٔ چندسالهٔ آن در این کادر، و جدول اسناد درآمد و هزینهٔ آن (جدیدترین بالاتر) به‌جای فهرست پروژه‌ها نمایش داده شود.</p>
                 </section>
               )}
               {selected !== null && detailError && <div role="alert" className="hp-inline-alert">{detailError}</div>}
               {selected !== null && !detail && !detailError && <div className="hp-skeleton" style={{ minHeight: 480 }} aria-hidden="true" />}
-              {selected !== null && detail && <ProjectDetailPanel detail={detail} stale={detailLoading} onClose={() => { setSelected(null); setDetailResult(null); }} />}
+              {selected !== null && detail && <ProjectDetailPanel detail={detail} stale={detailLoading} />}
             </div>
           </div>
 

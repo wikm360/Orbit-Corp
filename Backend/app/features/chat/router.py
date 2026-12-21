@@ -1,22 +1,24 @@
+import json
 import uuid
+from pathlib import Path
 
 import jwt as pyjwt
-from fastapi import APIRouter, Depends, File, Query, UploadFile, WebSocket, WebSocketDisconnect, status as ws_status
-from fastapi.responses import StreamingResponse
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile, WebSocket, WebSocketDisconnect, status as ws_status
+from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.database import async_session_factory, get_db
 from app.core.dependencies import UserContext, get_current_user_context
-from app.core.exceptions import BadRequestError, ForbiddenError
+from app.core.exceptions import BadRequestError, ForbiddenError, NotFoundError
 from app.core.security import decode_access_token
 from app.features.access_control.service import get_user_led_team_ids, get_user_team_ids
 from app.features.auth.models import User
 from app.features.chat import service, turns
 from app.features.chat.dependencies import require_conversation_access
 from app.features.chat.financial import messages_for_reader
-from app.features.chat.models import Conversation, ConversationType
+from app.features.chat.models import Conversation, ConversationType, Message
 from app.features.chat.schemas import (
     ChatRequest,
     ConversationCreate,
@@ -25,6 +27,7 @@ from app.features.chat.schemas import (
     ConversationUpdate,
     GroupMessageCreate,
     MessageRead,
+    VoiceMessageResponse,
 )
 from app.features.chat.ws import manager as ws_manager
 from app.features.documents import service as documents_service
@@ -42,6 +45,8 @@ from app.features.usage.service import enforce_quota
 router = APIRouter(prefix="/chat", tags=["chat"])
 settings = get_settings()
 _SSE_HEADERS = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
+# Cap on the waveform the client sends with a voice clip (rendering data only, not audio).
+_MAX_PEAK_VALUES = 128
 
 
 @router.post("")
@@ -247,6 +252,81 @@ async def get_conversation_document_preview(
     if document.conversation_id != conversation.id:
         raise BadRequestError("This document does not belong to the given conversation")
     return await documents_service.get_document_preview(db, document)
+
+
+@router.post("/conversations/{conversation_id}/voice", response_model=VoiceMessageResponse)
+async def send_voice_message(
+    file: UploadFile = File(...),
+    duration_seconds: float = Form(...),
+    peaks: str = Form("[]"),
+    context: UserContext = Depends(get_current_user_context),
+    conversation: Conversation = Depends(require_conversation_access),
+    db: AsyncSession = Depends(get_db),
+):
+    """Posts a voice message: the clip is transcribed by the STT service and saved as a regular
+    message whose `content` is the transcript. Personal chats immediately start the assistant's
+    turn (attach to it with `GET …/stream?message_id=`); group chats follow the text rule and only
+    answer when the transcript starts with the trigger token. `turn_started=false` on a personal
+    chat means the clip was saved but no turn is running (STT failed, or another turn was active)."""
+    await enforce_quota(context.user)  # 429 before anything is saved, like the text endpoint
+    wav_bytes = await file.read()
+    max_bytes = settings.voice_max_size_mb * 1024 * 1024
+    if len(wav_bytes) > max_bytes:
+        raise BadRequestError("Voice recording exceeds the maximum allowed size")
+    if not 0 < duration_seconds <= settings.voice_max_duration_seconds:
+        raise BadRequestError("Voice recording duration is out of the allowed range")
+    try:
+        peak_values = [float(value) for value in json.loads(peaks)]
+    except ValueError:
+        raise BadRequestError("peaks must be a JSON array of numbers")
+    if len(peak_values) > _MAX_PEAK_VALUES or any(value < 0 or value > 1 for value in peak_values):
+        raise BadRequestError("peaks must contain at most 128 normalised values in [0, 1]")
+
+    outcome = await service.send_voice_message(db, context, conversation, wav_bytes, duration_seconds, peak_values)
+    return VoiceMessageResponse(
+        message=messages_for_reader([outcome.message], context.can_use_accounting)[0],
+        turn_started=outcome.turn_started,
+        assistant_message_id=outcome.assistant_message_id,
+    )
+
+
+@router.get("/conversations/{conversation_id}/messages/{message_id}/audio")
+async def get_voice_message_audio(
+    message_id: uuid.UUID,
+    context: UserContext = Depends(get_current_user_context),
+    conversation: Conversation = Depends(require_conversation_access),
+    db: AsyncSession = Depends(get_db),
+):
+    """Streams the recording of a voice message (16 kHz mono WAV) for playback."""
+    message = await db.get(Message, message_id)
+    if message is None or message.conversation_id != conversation.id:
+        raise NotFoundError("Message not found")
+    if not message.audio_path:
+        raise BadRequestError("This message has no recording")
+    clip = Path(settings.upload_dir) / message.audio_path
+    if not clip.is_file():
+        raise NotFoundError("Recording not found")
+    return FileResponse(clip, media_type="audio/wav", filename=f"voice-{message_id}.wav")
+
+
+@router.post("/conversations/{conversation_id}/messages/{message_id}/transcribe", response_model=VoiceMessageResponse)
+async def retry_voice_transcription(
+    message_id: uuid.UUID,
+    context: UserContext = Depends(get_current_user_context),
+    conversation: Conversation = Depends(require_conversation_access),
+    db: AsyncSession = Depends(get_db),
+):
+    """Re-runs speech-to-text over a voice message whose first attempt failed. Only the sender may retry."""
+    await enforce_quota(context.user)
+    message = await db.get(Message, message_id)
+    if message is None or message.conversation_id != conversation.id:
+        raise NotFoundError("Message not found")
+    outcome = await service.retry_transcription(db, context, conversation, message)
+    return VoiceMessageResponse(
+        message=messages_for_reader([outcome.message], context.can_use_accounting)[0],
+        turn_started=outcome.turn_started,
+        assistant_message_id=outcome.assistant_message_id,
+    )
 
 
 async def _authenticate_websocket(db: AsyncSession, token: str) -> UserContext | None:

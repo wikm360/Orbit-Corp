@@ -15,13 +15,15 @@ import { Icon } from "./icons";
 interface ChatHistoryPanelProps {
   user: User | null;
   onClose: () => void;
+  /** Load the history even when the current page is not /chat (the mobile drawer lists it from any section). */
+  loadEverywhere?: boolean;
 }
 
 /**
  * Sub-sidebar content for the chat section: new-chat actions, search, and the conversation history grouped by
  * project. Owns its own data loading, so it only fetches while the chat section is on screen.
  */
-export function ChatHistoryPanel({ user, onClose }: ChatHistoryPanelProps) {
+export function ChatHistoryPanel({ user, onClose, loadEverywhere = false }: ChatHistoryPanelProps) {
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -65,7 +67,7 @@ export function ChatHistoryPanel({ user, onClose }: ChatHistoryPanelProps) {
   }, [conversations, normalizedSearch, projects]);
 
   const loadConversations = useCallback(async () => {
-    if (pathname !== "/chat") return;
+    if (!loadEverywhere && pathname !== "/chat") return;
     setIsLoading(true);
     try {
       const [items, workspace] = await Promise.all([
@@ -90,7 +92,7 @@ export function ChatHistoryPanel({ user, onClose }: ChatHistoryPanelProps) {
     } finally {
       setIsLoading(false);
     }
-  }, [activeConversationId, pathname, user]);
+  }, [activeConversationId, loadEverywhere, pathname, user]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => void loadConversations(), 0);
@@ -106,10 +108,10 @@ export function ChatHistoryPanel({ user, onClose }: ChatHistoryPanelProps) {
   // While any reply is still being written server-side (possibly in a chat we left), keep the list's live dots fresh.
   const hasActiveTurn = conversations.some((conversation) => conversation.has_active_turn);
   useEffect(() => {
-    if (!hasActiveTurn || pathname !== "/chat") return;
+    if (!hasActiveTurn || (!loadEverywhere && pathname !== "/chat")) return;
     const timer = window.setInterval(() => void loadConversations(), 5000);
     return () => window.clearInterval(timer);
-  }, [hasActiveTurn, loadConversations, pathname]);
+  }, [hasActiveTurn, loadConversations, loadEverywhere, pathname]);
 
   function startNewConversation() {
     router.push(`/chat?new=${Date.now()}`);

@@ -45,6 +45,7 @@
 | `assistant_status` | `{reply_to_message_id, status, tool?, args?}` |
 | `assistant_delta` | `{reply_to_message_id, delta}` |
 | `conversation_updated` | `{conversation_id, title}` |
+| `message_updated` | `{message}` — جایگزینی درجا در کلاینت؛ فعلاً فقط برای retry ترنسکرایب پیام صوتی (`chat/service.retry_transcription`) |
 | `document_status` | `{document_id, status, filename}` — از worker پس از ingestion سند همین گفتگو |
 
 ## reconnect و catch-up
