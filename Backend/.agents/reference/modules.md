@@ -142,3 +142,6 @@
 
 ## `app/features/daily_payments/` (فقط با `DAILY_PAYMENTS_ENABLED=true`)
 آپلود پرداختی‌های روز → تطبیق شخص/پروژه → سند حسابداری راهکاران (فایل ۵۰ ستونی؛ هیچ چیزی در راهکاران نوشته نمی‌شود). `models.py` (۵ جدول `dp_*`، migration `0047_daily_payments`) · `parser.py` (پارسر خالص اکسل، تشخیص ستون برچسب‌محور) · `rahkaran.py` (سه SELECT ثابت روی viewهای `ai` با اتصال مشترک `executor` + نردبان تطبیق نام + regex/LLM شبا) · `decision.py` (موتور معین، تابع خالص با `rules_version`) · `export.py` (قالب سند، formula-injection guard) · `service.py`/`router.py` (الگوی استاندارد feature؛ دسترسی `can_use_accounting` + مالکیت سازنده/ادمین) · `seed_data.py` (seed نگاشت پروژه از codes.txt) ← [../flows/daily-payments.md](../flows/daily-payments.md).
+
+- `core/capabilities.py` — registry قابلیت‌های عمومی (`projects.read_all`)؛ `core/dependencies.build_user_context` تنها سازندهٔ `UserContext` (REST+WebSocket) و `can_read_project`؛ `agent/scope.py`: `resolve_retrieval_scope` (خواندن) و `resolve_member_scope` (فقط عضو، حافظه). جزئیات: [../03-access-control.md](../03-access-control.md).
+- `core/policy.py` — تصمیم‌های دسترسی پروژه (participate/read/write/manage)؛ تست ماتریسی: `tests/features/access_control/test_permission_matrix.py`.

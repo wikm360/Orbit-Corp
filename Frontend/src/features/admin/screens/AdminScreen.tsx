@@ -1,156 +1,112 @@
 "use client";
 
-import { FormEvent, useMemo, useState } from "react";
-import { Badge } from "@/shared/components/ui/Badge";
+import "../admin.css";
+
+import { ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/shared/components/ui/Button";
-import { Input } from "@/shared/components/ui/Input";
-import { Select } from "@/shared/components/ui/Select";
-import { MultiSelect, MultiSelectOption } from "@/shared/components/ui/MultiSelect";
 import { useAuthStore } from "@/features/auth/hooks/useAuthStore";
-import { User, UserRole } from "@/shared/types";
-import { TokenQuotaControls } from "../components/TokenQuotaControls";
+import type { AccessPreset, CapabilityInfo } from "@/shared/lib/workspaceApi";
+import { PageHeader } from "@/shared/ui";
+import { adminApi } from "../api/adminApi";
 import { BackupAdminPanel } from "../components/BackupAdminPanel";
 import { BrandingPanel } from "../components/BrandingPanel";
-import { RahkaranDbPanel } from "../components/RahkaranDbPanel";
-import { QuotaAdminPanel } from "../components/QuotaAdminPanel";
-import { UserQuotaControls } from "../components/UserQuotaControls";
 import { DocumentAdminTable } from "../components/DocumentAdminTable";
+import { PresetsTab } from "../components/PresetsTab";
+import { ProjectsTab } from "../components/ProjectsTab";
+import { QuotaAdminPanel } from "../components/QuotaAdminPanel";
+import { RahkaranDbPanel } from "../components/RahkaranDbPanel";
+import { TeamsTab } from "../components/TeamsTab";
+import { UsersTab } from "../components/UsersTab";
+import { Notice, PanelHeading, Segmented } from "../components/ui";
 import { useAdmin } from "../hooks/useAdmin";
 
-const ROLE_LABEL: Record<UserRole, string> = { super_admin: "مدیر ارشد", admin: "مدیر", user: "کاربر" };
-const TEAM_ROLE_OPTIONS = [{ value: "member", label: "عضو" }, { value: "leader", label: "سرپرست" }];
-const USER_ROLE_OPTIONS = [{ value: "user", label: "کاربر" }, { value: "admin", label: "مدیر" }, { value: "super_admin", label: "مدیر ارشد" }];
+type TabId = "users" | "teams" | "projects" | "presets" | "cost" | "docs" | "system";
+type SystemView = "rahkaran" | "branding" | "backup";
 
-/** The delegable accesses of one user (backend refuses what is filtered out here: super_admin targets and admins for workspace). */
-function accessOptions(user: User): MultiSelectOption[] {
-  const options: MultiSelectOption[] = [
-    { value: "accounting", label: "دسترسی مالی", description: "ابزار پرس‌وجوی حسابداری راهکاران در چت و داشبورد بودجه" },
-    { value: "technical_office", label: "دفتر فنی", description: "قراردادها، صورت‌وضعیت‌ها و ثبت درآمد" },
-    { value: "daily_payments", label: "پرداختی‌های روزانه", description: "صفحه‌ی پرداختی‌های روزانه؛ مستقل از دسترسی مالی" },
-  ];
-  if (user.accounting_access) options.push({ value: "budget_management", label: "مدیریت بودجه", description: "بارگذاری و تأیید نسخه‌های بودجه‌ی داشبورد" });
-  if (user.role === "user") options.push({ value: "workspace", label: "مدیریت فضای کاری", description: "ساخت تیم/پروژه و مدیریت اعضا" });
-  options.push({ value: "user_management", label: "مدیریت کاربران", description: "ساخت و ویرایش کاربران عادی" });
-  return options;
-}
-
-function accessValues(user: User): string[] {
-  const values: string[] = [];
-  if (user.accounting_access) values.push("accounting");
-  if (user.technical_office_access) values.push("technical_office");
-  if (user.daily_payments_access) values.push("daily_payments");
-  if (user.budget_management_access) values.push("budget_management");
-  if (user.role === "user" && user.workspace_access) values.push("workspace");
-  if (user.user_management_access) values.push("user_management");
-  return values;
-}
+const icon = (d: ReactNode) => <svg className="ad-tab__icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{d}</svg>;
+const TAB_ICONS: Record<TabId, ReactNode> = {
+  users: icon(<><circle cx="9" cy="8" r="3.2" /><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5" /><path d="M16 5.5a3 3 0 0 1 0 5.6M18 14.2c1.6.6 2.7 2.2 3 4.8" /></>),
+  projects: icon(<><path d="M3.5 7.5a1.5 1.5 0 0 1 1.5-1.5h4l2 2.2h8A1.5 1.5 0 0 1 20.5 9.7v8.8A1.5 1.5 0 0 1 19 20H5a1.5 1.5 0 0 1-1.5-1.5Z" /></>),
+  presets: icon(<><path d="M12 3.5 14.3 8l5 .7-3.6 3.5.9 5-4.6-2.4L7.4 17.2l.9-5L4.7 8.7l5-.7Z" /></>),
+  teams: icon(<><rect x="3.5" y="4" width="7" height="7" rx="1.6" /><rect x="13.5" y="4" width="7" height="7" rx="1.6" /><rect x="8.5" y="14" width="7" height="6" rx="1.6" /></>),
+  cost: icon(<><circle cx="12" cy="12" r="8.5" /><path d="M14.6 9.2c-.5-.8-1.5-1.2-2.6-1.2-1.4 0-2.5.7-2.5 1.8s1 1.5 2.5 1.9 2.5.8 2.5 1.9-1.1 1.8-2.5 1.8c-1.1 0-2.1-.4-2.6-1.2M12 6.5V8m0 8v1.5" /></>),
+  docs: icon(<><path d="M7 3.5h7l4 4V20a.5.5 0 0 1-.5.5h-10.5A.5.5 0 0 1 6.5 20V4a.5.5 0 0 1 .5-.5Z" /><path d="M14 3.5V8h4M9.5 12.5h5M9.5 16h5" /></>),
+  system: icon(<><ellipse cx="12" cy="6" rx="7" ry="2.8" /><path d="M5 6v6c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8V6M5 12v6c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8v-6" /></>),
+};
 
 export function AdminScreen() {
   const currentUser = useAuthStore((state) => state.user);
-  const { users, teams, memberships, isLoading, isMutating, error, refresh, createTeam, assignUserToTeam, removeUserFromTeam, setUserRole, setAccountingAccess, setUserManagementAccess, setWorkspaceAccess, setTokenLimit, extendTokenLimit, resetTokenUsage, setTechnicalOfficeAccess, setDailyPaymentsAccess, setBudgetManagementAccess} = useAdmin();
-  const [newTeamName, setNewTeamName] = useState("");
-  const [selectedUser, setSelectedUser] = useState<Record<string, string>>({});
-  const [selectedRole, setSelectedRole] = useState<Record<string, "leader" | "member">>({});
-
+  const admin = useAdmin();
+  const { users, teams, memberships, isLoading, isMutating, error, refresh } = admin;
   const isSuperAdmin = currentUser?.role === "super_admin";
+  const [tab, setTabState] = useState<TabId>("users");
+  const [systemView, setSystemView] = useState<SystemView>("rahkaran");
+  const [capabilities, setCapabilities] = useState<CapabilityInfo[]>([]);
+  const [presets, setPresets] = useState<AccessPreset[]>([]);
+  useEffect(() => { adminApi.capabilities().then(setCapabilities).catch(() => setCapabilities([])); }, []);
+  const loadPresets = useCallback(async () => { try { setPresets(await adminApi.presets()); } catch { setPresets([]); } }, []);
+  useEffect(() => { const timer = window.setTimeout(() => void loadPresets(), 0); return () => window.clearTimeout(timer); }, [loadPresets]);
 
-  /** One handler per access key; the hook's `mutate` refreshes users after each toggle. */
-  const accessActions = useMemo(() => ({
-    accounting: setAccountingAccess,
-    technical_office: setTechnicalOfficeAccess,
-    daily_payments: setDailyPaymentsAccess,
-    budget_management: setBudgetManagementAccess,
-    workspace: setWorkspaceAccess,
-    user_management: setUserManagementAccess,
-  }), [setAccountingAccess, setTechnicalOfficeAccess, setDailyPaymentsAccess, setBudgetManagementAccess, setWorkspaceAccess, setUserManagementAccess]);
+  // Keep the active tab in the URL hash so a reload / shared link lands on the same section.
+  useEffect(() => {
+    const fromHash = window.location.hash.replace("#", "") as TabId;
+    if (["users", "teams", "projects", "presets", "cost", "docs", "system"].includes(fromHash)) setTimeout(() => setTabState(fromHash), 0);
+  }, []);
+  const setTab = useCallback((next: TabId) => { setTabState(next); window.history.replaceState(null, "", `#${next}`); }, []);
 
-  async function handleCreateTeam(event: FormEvent) {
-    event.preventDefault();
-    if (!newTeamName.trim()) return;
-    try { await createTeam(newTeamName.trim()); setNewTeamName(""); } catch { /* Error is shown in the panel. */ }
-  }
+  const userActions = useMemo(() => ({
+    isMutating, setRole: admin.setUserRole, setCapability: admin.setCapability, setTokenLimit: admin.setTokenLimit, extendTokenLimit: admin.extendTokenLimit, resetTokenUsage: admin.resetTokenUsage,
+  }), [isMutating, admin.setUserRole, admin.setCapability, admin.setTokenLimit, admin.extendTokenLimit, admin.resetTokenUsage]);
 
-  if (isLoading) return <main className="mx-auto max-w-6xl p-6 text-sm text-gray-500">در حال بارگذاری پنل مدیریت...</main>;
+  const teamActions = useMemo(() => ({ isMutating, createTeam: admin.createTeam, assign: admin.assignUserToTeam, remove: admin.removeUserFromTeam }),
+    [isMutating, admin.createTeam, admin.assignUserToTeam, admin.removeUserFromTeam]);
 
-  return <main className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6 lg:p-8">
-    <div className="flex items-center justify-between gap-3">
-      <div><h1 className="text-2xl font-bold text-gray-900">پنل مدیریت</h1><p className="mt-1 text-sm text-gray-500">کاربران، تیم‌ها و اسناد سازمان</p></div>
-      <Button type="button" variant="ghost" size="sm" onClick={() => void refresh()} disabled={isMutating}>به‌روزرسانی</Button>
+  if (isLoading && users.length === 0) return <main className="ad-page"><p className="text-sm text-[var(--text-muted)]">در حال بارگذاری پنل مدیریت…</p></main>;
+
+  const tabs: { id: TabId; label: string; long?: boolean; count?: number }[] = [
+    { id: "users", label: "کاربران", count: users.length },
+    { id: "teams", label: "تیم‌ها", count: teams.length },
+    { id: "projects", label: "پروژه‌ها" },
+    { id: "presets", label: "قالب‌ها", count: presets.length },
+    { id: "cost", label: "هزینه و سهمیه", long: true },
+    { id: "docs", label: "اسناد" },
+    { id: "system", label: "سیستم" },
+  ];
+  const stats = [
+    { label: "کاربران", value: users.length, detail: `${users.filter((u) => u.role !== "user").length.toLocaleString("fa-IR")} مدیر` },
+    { label: "تیم‌ها", value: teams.length, detail: `${Object.values(memberships).reduce((sum, list) => sum + list.length, 0).toLocaleString("fa-IR")} عضویت` },
+    { label: "دسترسی مالی", value: users.filter((u) => u.accounting_access).length, detail: "کاربر دارای ابزار حسابداری" },
+    { label: "دفتر فنی", value: users.filter((u) => u.technical_office_access).length, detail: "کاربر دارای دسترسی" },
+  ];
+
+  return <main className="ad-page">
+    <PageHeader eyebrow="سازمان" title="پنل مدیریت" description="کاربران، دسترسی‌ها، هزینه و تنظیمات سیستم در یک‌جا."
+      actions={<Button type="button" variant="secondary" size="sm" onClick={() => void refresh(true)} disabled={isMutating}>به‌روزرسانی</Button>} />
+    {error && <Notice>{error}</Notice>}
+
+    <div className="ad-summary" aria-label="خلاصه">{stats.map((stat) => <div key={stat.label} className="ad-stat">
+      <p className="ad-stat__label">{stat.label}</p><p className="ad-stat__value">{stat.value.toLocaleString("fa-IR")}</p><p className="ad-stat__detail">{stat.detail}</p>
+    </div>)}</div>
+
+    <div className="ad-tabs" role="tablist" aria-label="بخش‌های پنل مدیریت">
+      {tabs.map((t) => <button key={t.id} type="button" role="tab" id={`ad-tab-${t.id}`} aria-selected={tab === t.id} aria-controls="ad-tabpanel" className="ad-tab" onClick={() => setTab(t.id)}>
+        {TAB_ICONS[t.id]}<span className={t.long ? "ad-tab__label--long" : undefined}>{t.label}</span>{t.count !== undefined && <span className="ad-tab__count">{t.count.toLocaleString("fa-IR")}</span>}
+      </button>)}
     </div>
-    {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-    <RahkaranDbPanel />
-    <section className="rounded-2xl border border-gray-200 bg-white p-5">
-      <h2 className="mb-4 font-semibold text-gray-800">تیم‌ها</h2>
-      <form onSubmit={handleCreateTeam} className="mb-5 flex flex-wrap gap-2">
-        <Input aria-label="نام تیم جدید" placeholder="نام تیم جدید" maxLength={80} value={newTeamName} onChange={(event) => setNewTeamName(event.target.value)} />
-        <Button type="submit" isLoading={isMutating} disabled={!newTeamName.trim()}>ایجاد تیم</Button>
-      </form>
-      <div className="space-y-5">{teams.map((team) => {
-        const currentMembers = memberships[team.id] ?? [];
-        const availableUsers = users.filter((user) => !currentMembers.some((member) => member.user.id === user.id));
-        return <div key={team.id} className="rounded-xl border border-gray-100 p-4">
-          <h3 className="font-medium text-gray-900">{team.name}</h3>
-          <div className="mt-3 space-y-2">{currentMembers.map((member) => <div key={member.user.id} className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="min-w-0 flex-1 break-all">{member.user.full_name || member.user.email}</span>
-            <Select size="sm" aria-label={`نقش ${member.user.email} در ${team.name}`} value={member.role} disabled={isMutating} onValueChange={(nextValue) => void assignUserToTeam(member.user.id, team.id, nextValue as "leader" | "member").catch(() => {})} options={TEAM_ROLE_OPTIONS} className="w-36" />
-            <Button type="button" variant="ghost" size="sm" disabled={isMutating} onClick={() => void removeUserFromTeam(member.user.id, team.id).catch(() => {})}>حذف عضویت</Button>
-          </div>)}</div>
-          {availableUsers.length > 0 && <div className="mt-4 flex flex-wrap gap-2">
-            <Select aria-label={`کاربر برای تیم ${team.name}`} value={selectedUser[team.id] ?? ""} onValueChange={(nextValue) => setSelectedUser((current) => ({ ...current, [team.id]: nextValue }))} options={availableUsers.map((user) => ({ value: user.id, label: user.full_name || user.email, description: user.full_name ? user.email : undefined }))} placeholder="انتخاب کاربر" className="min-w-56 flex-1" />
-            <Select aria-label={`نقش در تیم ${team.name}`} value={selectedRole[team.id] ?? "member"} onValueChange={(nextValue) => setSelectedRole((current) => ({ ...current, [team.id]: nextValue as "leader" | "member" }))} options={TEAM_ROLE_OPTIONS} className="w-36" />
-            <Button type="button" size="sm" disabled={isMutating || !selectedUser[team.id]} onClick={() => void assignUserToTeam(selectedUser[team.id] ?? "", team.id, selectedRole[team.id] ?? "member").then(() => setSelectedUser((current) => ({ ...current, [team.id]: "" }))).catch(() => {})}>افزودن</Button>
-          </div>}
-        </div>;
-      })}</div>
-    </section>
-    {isSuperAdmin && <BackupAdminPanel />}
-    {isSuperAdmin && <BrandingPanel />}
-    <QuotaAdminPanel canEdit={isSuperAdmin} />
-    <section className="rounded-2xl border border-gray-200 bg-white p-5">
-      <h2 className="mb-1 font-semibold text-gray-800">کاربران</h2>
-      <p className="mb-1 text-xs text-gray-500">سقف مصرف: هر کاربر طبق پلن سطح خودش سقف دلاری دارد و در صورت نیاز استثنای جداگانه؛ با رسیدن به سقف، چت و گزارش حجم و آپلود او متوقف می‌شود. تغییر سقف و پلن فقط با مدیر ارشد است (مدیر فقط می‌بیند). «سقف توکنی» قدیمی هم کنار آن کار می‌کند.</p>
-      <p className="mb-1 text-xs text-gray-500">مدیریت کاربران: ساخت کاربر، تغییر ایمیل، ریست رمز و حذف کاربران عادی از صفحه‌ی جداگانه‌ی «مدیریت کاربران» — بدون دسترسی به بقیه‌ی پنل مدیریت. مناسب تیم IT سازمان؛ فقط مدیر ارشد می‌دهد یا می‌گیرد.</p>
-      <p className="mb-1 text-xs text-gray-500">مدیریت فضای کاری: ساخت تیم و پروژه، افزودن/حذف اعضای تیم و پروژه و تعیین دسترسی اعضا در صفحه‌ی «فضای کاری». این دسترسی محتوای پروژه‌ها (اسناد، چت، حافظه) را باز نمی‌کند و دارنده نمی‌تواند خودش را عضو کند. مدیران همیشه دارند؛ فقط مدیر ارشد می‌دهد یا می‌گیرد.</p>
-      <p className="mb-1 text-xs text-gray-500">دفتر فنی: قراردادها، صورت‌وضعیت‌ها و ثبت درآمد (منوی «دفتر فنی»). فقط مدیر ارشد به هر کاربری می‌دهد یا می‌گیرد؛ مدیر ارشد همیشه دارد.</p>
-      <p className="mb-1 text-xs text-gray-500">پرداختی‌های روزانه: صفحه‌ی «پرداختی‌های روزانه» (تبدیل فایل اکسل به سند حسابداری). کاملاً مستقل از دسترسی مالی است — داشتن دسترسی مالی این صفحه را باز نمی‌کند. مصرف مدل هوش مصنوعی این بخش هم به‌نام سازنده ثبت و از سقف او کم می‌شود. فقط مدیر ارشد می‌دهد یا می‌گیرد.</p>
-      <p className="mb-1 text-xs text-gray-500">مدیریت بودجه: بارگذاری، بررسی و تأیید نسخه‌های بودجه‌ی داشبورد؛ دارنده باید دسترسی مالی هم داشته باشد. فقط مدیر ارشد این مجوز را واگذار می‌کند.</p>
-      <p className="mb-4 text-xs text-gray-500">دسترسی مالی: استفاده از ابزار پرس‌وجوی پایگاه داده‌ی حسابداری راهکاران در چت و داشبورد بودجه. شامل «پرداختی‌های روزانه» نمی‌شود. فقط مدیر ارشد می‌تواند آن را به هر کاربری (با هر نقش) بدهد یا بگیرد؛ مدیر ارشد همیشه دسترسی دارد.</p>
-      <div className="space-y-3">{users.map((user) => {
-        const options = accessOptions(user);
-        return <div key={user.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-3 text-sm">
-          <span className="flex min-w-0 flex-wrap items-center gap-2">
-            <span className="break-all">{user.full_name || user.email} — {ROLE_LABEL[user.role]}</span>
-            {user.accounting_access ? <Badge tone="green">دسترسی مالی</Badge> : <Badge tone="gray">بدون دسترسی مالی</Badge>}
-            {user.technical_office_access && <Badge tone="green">دفتر فنی</Badge>}
-            {user.daily_payments_access && <Badge tone="green">پرداختی‌های روزانه</Badge>}
-            {user.budget_management_access && <Badge tone="green">مدیریت بودجه</Badge>}
-            {user.user_management_access && <Badge tone="green">مدیریت کاربران</Badge>}
-            {user.role === "user" && user.workspace_access && <Badge tone="green">مدیریت فضای کاری</Badge>}
-          </span>
-          {isSuperAdmin && <span className="flex flex-wrap items-center gap-2">
-            {user.role === "super_admin"
-              ? <span className="text-xs text-gray-500">همیشه دسترسی دارد</span>
-              : <MultiSelect
-                aria-label={`دسترسی‌های ${user.email}`}
-                values={accessValues(user)}
-                options={options}
-                onToggle={(value, checked) => void accessActions[value as keyof typeof accessActions](user.id, checked).catch(() => {})}
-                disabled={isMutating}
-                placeholder="دسترسی‌ها"
-                size="sm"
-                className="w-64"
-              />}
-            <Select aria-label={`نقش سازمانی ${user.email}`} value={user.role} disabled={isMutating || user.id === currentUser.id} onValueChange={(nextValue) => void setUserRole(user.id, nextValue as UserRole).catch(() => {})} options={USER_ROLE_OPTIONS} className="w-36" />
-          </span>}
-          <UserQuotaControls user={user} canEdit={isSuperAdmin} />
-          <TokenQuotaControls user={user} busy={isMutating} editable={isSuperAdmin}
-            onSetLimit={(limit) => setTokenLimit(user.id, limit)} onExtend={(add) => extendTokenLimit(user.id, add)} onReset={() => resetTokenUsage(user.id)} />
-        </div>;
-      })}</div>
-    </section>
-    <section className="rounded-2xl border border-gray-200 bg-white p-5">
-      <h2 className="mb-4 font-semibold text-gray-800">همه اسناد</h2>
-      <DocumentAdminTable />
-    </section>
+
+    <div id="ad-tabpanel" role="tabpanel" aria-labelledby={`ad-tab-${tab}`}>
+      {tab === "users" && <UsersTab users={users} currentUserId={currentUser?.id} isSuperAdmin={isSuperAdmin} actions={userActions} capabilities={capabilities} teams={teams} presets={presets} bulk={{ applyPreset: admin.applyPreset, bulkCapability: admin.bulkCapability }} />}
+      {tab === "teams" && <TeamsTab teams={teams} users={users} memberships={memberships} actions={teamActions} />}
+      {tab === "projects" && <ProjectsTab />}
+      {tab === "presets" && <PresetsTab presets={presets} capabilities={capabilities} canEdit={isSuperAdmin} onChanged={loadPresets} />}
+      {tab === "cost" && <QuotaAdminPanel canEdit={isSuperAdmin} />}
+      {tab === "docs" && <section className="ad-card"><PanelHeading title="همهٔ اسناد سازمان" description="جست‌وجو در نام فایل و پردازش مجدد از ابتدا." /><DocumentAdminTable /></section>}
+      {tab === "system" && <div className="ad-stack">
+        {isSuperAdmin && <Segmented label="بخش سیستم" value={systemView} onChange={setSystemView} options={[{ value: "rahkaran", label: "دیتابیس راهکاران" }, { value: "branding", label: "برند سازمان" }, { value: "backup", label: "پشتیبان‌گیری" }]} />}
+        {(systemView === "rahkaran" || !isSuperAdmin) && <RahkaranDbPanel />}
+        {isSuperAdmin && systemView === "branding" && <BrandingPanel />}
+        {isSuperAdmin && systemView === "backup" && <BackupAdminPanel />}
+      </div>}
+    </div>
   </main>;
 }

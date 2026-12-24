@@ -36,6 +36,7 @@ export function ChatScreen() {
   const selectedConversationId = searchParams.get("conversation");
   const newConversationKey = searchParams.get("new");
   const [projects, setProjects] = useState<Project[]>([]);
+  const [readOnlyProjects, setReadOnlyProjects] = useState<Project[]>([]);
   const [groupProjectId, setGroupProjectId] = useState("");
   const [newLinkedProjectId, setNewLinkedProjectId] = useState("");
   const [senderNames, setSenderNames] = useState<Record<string, string>>({});
@@ -114,6 +115,7 @@ export function ChatScreen() {
     loadWorkspace(user).then((data) => {
       if (cancelled) return;
       setProjects(data.projects);
+      setReadOnlyProjects(data.readOnlyProjects);
       setGroupProjectId((current) => data.projects.some((project) => project.id === current) ? current : data.projects[0]?.id ?? "");
     }).catch((err) => { if (!cancelled) setActionError(friendlyErrorMessage(err, "دریافت پروژه‌ها ناموفق بود.")); });
     return () => { cancelled = true; };
@@ -232,14 +234,14 @@ export function ChatScreen() {
   }
 
   const group = conversation?.type === "project_group";
-  const projectName = projects.find((project) => project.id === activeProjectId)?.name;
+  const projectName = [...projects, ...readOnlyProjects].find((project) => project.id === activeProjectId)?.name;
 
   return <main className="chat-surface relative flex h-full min-h-0 flex-col overflow-hidden">
     <h1 className="chat-accessibility-anchor">{conversation?.title || "دانش سازمان"}</h1>
     {group && <p className="chat-accessibility-anchor" role="status">{projectName || "گفتگوی پروژه"} · {connectionState === "connected" ? "متصل" : connectionState === "reconnecting" ? "در حال اتصال مجدد…" : "در حال اتصال…"}</p>}
     <TokenQuotaBanner />
     {actionError && <p role="alert" className="mx-4 mt-3 rounded-xl bg-red-50 p-3 text-xs text-red-700">{actionError}</p>}
-    <div className="min-h-0 flex-1"><ChatWindow key={composerKey} messages={messages} isStreaming={isStreaming} isSending={isSending} isUploadingDocument={isUploadingDocument} isDocumentProcessing={hasProcessingDocuments} isDocumentStatusLoading={isDocumentStatusLoading} conversationDocuments={conversationDocuments} isLoadingConversation={isLoadingConversation || linkingProject} error={error} reasoningEffort={reasoningEffort} onReasoningEffortChange={effortSelectable ? updateReasoningEffort : undefined} onSend={(text) => void sendMessage(text, newLinkedProjectId || null, effortToSend)} onSendVoice={(voice) => void sendVoice(voice, newLinkedProjectId || null, effortToSend)} onVoiceError={setError} voiceHelpers={voiceHelpers} group={group} senderNames={senderNames} onUpload={handleUpload} availableDocuments={availableDocs} agentActivities={agentActivities} onStop={stopResponse} activeProjectName={projectName} projectOptions={[{ value: "", label: "بدون پروژه" }, ...projects.map((project) => ({ value: project.id, label: project.name }))]} selectedProjectId={conversationId ? conversation?.linked_project_id ?? "" : newLinkedProjectId} onProjectChange={(projectId) => conversationId ? void changeLinkedProject(projectId || null) : setNewLinkedProjectId(projectId)} /></div>
+    <div className="min-h-0 flex-1"><ChatWindow key={composerKey} messages={messages} isStreaming={isStreaming} isSending={isSending} isUploadingDocument={isUploadingDocument} isDocumentProcessing={hasProcessingDocuments} isDocumentStatusLoading={isDocumentStatusLoading} conversationDocuments={conversationDocuments} isLoadingConversation={isLoadingConversation || linkingProject} error={error} reasoningEffort={reasoningEffort} onReasoningEffortChange={effortSelectable ? updateReasoningEffort : undefined} onSend={(text) => void sendMessage(text, newLinkedProjectId || null, effortToSend)} onSendVoice={(voice) => void sendVoice(voice, newLinkedProjectId || null, effortToSend)} onVoiceError={setError} voiceHelpers={voiceHelpers} group={group} senderNames={senderNames} onUpload={handleUpload} availableDocuments={availableDocs} agentActivities={agentActivities} onStop={stopResponse} activeProjectName={projectName} projectOptions={[{ value: "", label: "بدون پروژه" }, ...projects.map((project) => ({ value: project.id, label: project.name })), ...readOnlyProjects.map((project) => ({ value: project.id, label: `${project.name} · فقط خواندنی` }))]} selectedProjectId={conversationId ? conversation?.linked_project_id ?? "" : newLinkedProjectId} onProjectChange={(projectId) => conversationId ? void changeLinkedProject(projectId || null) : setNewLinkedProjectId(projectId)} /></div>
     <Modal isOpen={groupModalOpen} onClose={closeGroupModal} title="گفتگوی گروهی">
       <form onSubmit={(event) => { event.preventDefault(); void createGroup(); }} className="space-y-4">
         <div><label htmlFor="group-project" className="mb-2 block text-sm font-medium text-slate-700">پروژه</label><Select id="group-project" required disabled={creatingGroup || projects.length === 0} value={groupProjectId} onValueChange={setGroupProjectId} options={projects.map((project) => ({ value: project.id, label: project.name, description: project.description }))} placeholder="پروژه‌ای در دسترس نیست" /></div>

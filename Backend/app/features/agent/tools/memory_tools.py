@@ -2,7 +2,7 @@ import json
 from typing import Any
 
 from app.features.agent.schemas import ToolExecutionResult
-from app.features.agent.scope import resolve_retrieval_scope
+from app.features.agent.scope import resolve_member_scope
 from app.features.agent.tools.base import BaseTool
 from app.features.memory import service as memory_service
 from app.features.memory.models import MemoryCategory
@@ -33,7 +33,7 @@ class RecallProjectInsightsTool(BaseTool):
     async def execute(
         self, *, db, context, conversation, query: str, category: str | None = None, **_: Any
     ) -> ToolExecutionResult:
-        project_id = resolve_retrieval_scope(context, conversation)
+        project_id = resolve_member_scope(context, conversation)
         if project_id is None:
             return ToolExecutionResult(text="This conversation isn't linked to any project.")
 
@@ -71,7 +71,7 @@ class RememberProjectInsightTool(BaseTool):
     async def execute(
         self, *, db, context, conversation, fact: str, category: str, **_: Any
     ) -> ToolExecutionResult:
-        project_id = resolve_retrieval_scope(context, conversation)
+        project_id = resolve_member_scope(context, conversation)
         if project_id is None:
             return ToolExecutionResult(text="This conversation isn't linked to any project.")
 

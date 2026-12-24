@@ -65,7 +65,7 @@ export function BrandingPanel() {
     color_accent: "#8B7CF6",
   }), "هویت سازمان ذخیره شد.");
 
-  return <section className="space-y-5 rounded-2xl border border-gray-200 bg-white p-5">
+  return <section className="ad-card space-y-5">
     <div>
       <h2 className="font-semibold text-gray-800">هویت سازمان (برند)</h2>
       <p className="mt-1 text-xs text-gray-500">نام، لوگو و متن‌های صفحه‌ی ورود این نصب. رنگ‌های رابط از سیستم هویت Dark Emerald Glass پیروی می‌کنند.</p>

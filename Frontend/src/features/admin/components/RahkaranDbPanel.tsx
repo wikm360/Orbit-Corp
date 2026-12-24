@@ -59,7 +59,7 @@ export function RahkaranDbPanel() {
 
   if (!status) {
     return (
-      <section className="rounded-2xl border border-gray-200 bg-white p-5" aria-label="دیتابیس حسابداری راهکاران">
+      <section className="ad-card" aria-label="دیتابیس حسابداری راهکاران">
         <h2 className="font-semibold text-gray-800">دیتابیس حسابداری راهکاران</h2>
         {error ? <p role="alert" className="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p> : <p className="mt-3 text-sm text-gray-500">در حال دریافت وضعیت…</p>}
       </section>
@@ -80,7 +80,7 @@ export function RahkaranDbPanel() {
   const freshness = Object.entries(status.data_as_of).find(([label]) => label.includes("آخرین تاریخ"));
 
   return (
-    <section className="rounded-2xl border border-gray-200 bg-white p-5" aria-labelledby="rahkaran-db-title">
+    <section className="ad-card" aria-labelledby="rahkaran-db-title">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <h2 id="rahkaran-db-title" className="font-semibold text-gray-800">دیتابیس حسابداری راهکاران</h2>

@@ -4,12 +4,14 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import policy
 from app.core.database import get_db
 from app.core.dependencies import (
     UserContext,
     get_current_user_context,
     forbid_self_grant,
     require_project_access,
+    require_project_manager,
     require_project_membership_manager,
     require_team_workspace_manager,
 )
@@ -26,6 +28,12 @@ router = APIRouter(tags=["projects"])
 class ProjectCreate(BaseModel):
     name: str
     description: str | None = None
+    # Private = hidden from holders of the org-wide read-only grant (`projects.read_all`). Members are unaffected.
+    is_private: bool = False
+
+
+class ProjectPrivacyUpdate(BaseModel):
+    is_private: bool
 
 
 class ProjectRead(BaseModel):
@@ -37,6 +45,9 @@ class ProjectRead(BaseModel):
     description: str | None
     # What the caller may do here: everything for admins/the team's leader, else the delegated permissions.
     my_permissions: list[str] = []
+    is_private: bool = False
+    # "member": belongs to the project (or leads its team / is admin); "read_only": visible only through `projects.read_all`.
+    access: str = "member"
 
 
 class ProjectMemberRead(BaseModel):
@@ -53,6 +64,8 @@ def _project_read(project: Project, context: UserContext) -> ProjectRead:
     return ProjectRead(
         id=project.id, team_id=project.team_id, name=project.name, description=project.description,
         my_permissions=[p for p in PROJECT_PERMISSIONS if p in effective],
+        is_private=project.is_private,
+        access="read_only" if context.reads_via_read_all(project.id) and not context.leads_team(project.team_id) else "member",
     )
 
 
@@ -67,7 +80,7 @@ async def create_project(
     context: UserContext = Depends(require_team_workspace_manager),
     db: AsyncSession = Depends(get_db),
 ):
-    project = await service.create_project(db, team_id, payload.name, payload.description, context.id, add_creator=context.leads_team(team_id))
+    project = await service.create_project(db, team_id, payload.name, payload.description, context.id, add_creator=context.leads_team(team_id), is_private=payload.is_private)
     return _project_read(project, context)
 
 
@@ -91,7 +104,22 @@ async def list_my_projects(
     context: UserContext = Depends(get_current_user_context),
     db: AsyncSession = Depends(get_db),
 ):
-    return [_project_read(p, context) for p in await service.list_user_projects(db, context.id)]
+    own = await service.list_user_projects(db, context.id)
+    # Public projects readable through `projects.read_all` come after the user's own (flagged `access="read_only"`).
+    own_ids = {p.id for p in own}
+    extra = await service.list_projects_by_ids(db, context.read_all_project_ids - own_ids)
+    return [_project_read(p, context) for p in [*own, *extra]]
+
+
+@router.put("/projects/{project_id}/privacy", response_model=ProjectRead)
+async def set_project_privacy(
+    payload: ProjectPrivacyUpdate,
+    project: Project = Depends(require_project_manager),
+    context: UserContext = Depends(get_current_user_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """Private/public switch of one project: its team's leader or an admin (not a delegated workspace manager)."""
+    return _project_read(await service.set_project_privacy(db, project, payload.is_private), context)
 
 
 @router.get("/projects/{project_id}", response_model=ProjectRead)
@@ -112,7 +140,7 @@ async def list_project_members(
     project = await db.get(Project, project_id)
     if project is None:
         raise NotFoundError("Project not found")
-    if not (context.is_project_member(project.id) or context.can_manage_team(project.team_id)):
+    if not policy.can_view_project_members(context, project):
         raise ForbiddenError("You are not a member of this project")
     rows = await service.list_project_members(db, project.id)
     return [ProjectMemberRead(user=UserRead.model_validate(user), permissions=list(membership.permissions or [])) for user, membership in rows]

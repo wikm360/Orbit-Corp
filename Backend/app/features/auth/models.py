@@ -2,10 +2,19 @@ import enum
 import uuid
 from datetime import datetime
 
-from sqlalchemy import BigInteger, Boolean, DateTime, Enum, ForeignKey, String, false, func, text
-from sqlalchemy.dialects.postgresql import UUID as PG_UUID
+from sqlalchemy import BigInteger, Boolean, DateTime, Enum, ForeignKey, Index, String, false, func, text
+from sqlalchemy.dialects.postgresql import JSONB, UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.core.capabilities import (
+    ACCOUNTING,
+    BUDGET_MANAGEMENT,
+    CAPABILITIES,
+    DAILY_PAYMENTS,
+    TECHNICAL_OFFICE,
+    USER_MANAGEMENT,
+    WORKSPACE,
+)
 from app.core.database import Base
 
 
@@ -89,31 +98,48 @@ class User(Base):
         DateTime(timezone=True), server_default=func.now()
     )
 
+    # Effective access flags: role-implied, an explicit capability grant, or (transition) the legacy column.
     @property
     def has_accounting_access(self) -> bool:
-        """Effective access: super admins always, everyone else only when explicitly granted."""
-        return self.role == UserRole.SUPER_ADMIN or bool(self.accounting_access)
+        return self.has_capability(ACCOUNTING)
 
     @property
     def has_technical_office_access(self) -> bool:
-        return self.role == UserRole.SUPER_ADMIN or bool(self.technical_office_access)
+        return self.has_capability(TECHNICAL_OFFICE)
 
     @property
     def has_daily_payments_access(self) -> bool:
-        """Effective access to /daily-payments: super admins always, everyone else only when explicitly granted."""
-        return self.role == UserRole.SUPER_ADMIN or bool(self.daily_payments_access)
+        return self.has_capability(DAILY_PAYMENTS)
 
     @property
     def has_budget_management_access(self) -> bool:
-        return self.role == UserRole.SUPER_ADMIN or bool(self.budget_management_access)
+        return self.has_capability(BUDGET_MANAGEMENT)
 
     @property
     def has_user_management_access(self) -> bool:
-        return self.role == UserRole.SUPER_ADMIN or bool(self.user_management_access)
+        return self.has_capability(USER_MANAGEMENT)
 
     @property
     def has_workspace_access(self) -> bool:
-        return self.role in (UserRole.SUPER_ADMIN, UserRole.ADMIN) or bool(self.workspace_access)
+        return self.has_capability(WORKSPACE)
+
+    def has_capability(self, key: str) -> bool:
+        """Effective capability (core/capabilities.py): implied by the role, explicitly granted, or - while the legacy
+        columns still exist - set on the legacy `users.*_access` column."""
+        capability = CAPABILITIES.get(key)
+        if capability is None:
+            return False
+        if self.role.value in capability.implied_roles:
+            return True
+        # A user object that never went through a query (built in memory) has no loaded grants: reading the relationship
+        # would lazy-load inside async code, so only consult it when it is actually loaded.
+        if "capability_grants" in self.__dict__ and any(grant.capability == key and grant.scope_type is None for grant in self.capability_grants):
+            return True
+        return bool(capability.legacy_column and getattr(self, capability.legacy_column, False))
+
+    @property
+    def capability_keys(self) -> list[str]:
+        return sorted(key for key in CAPABILITIES if self.has_capability(key))
 
     @property
     def is_impersonated(self) -> bool:
@@ -129,6 +155,48 @@ class User(Base):
         cascade="all, delete-orphan",
         foreign_keys="TeamMembership.user_id",
     )
+    # Always loaded with the user: every request needs the effective capabilities (one extra IN query, no lazy IO).
+    capability_grants: Mapped[list["UserCapability"]] = relationship(
+        cascade="all, delete-orphan", lazy="selectin", foreign_keys="UserCapability.user_id"
+    )
+
+
+class UserCapability(Base):
+    """One explicit grant of a registry capability (core/capabilities.py) to a user. `scope_type/scope_id` are NULL for a
+    plain switch and set for resource-scoped grants (e.g. read-only access to one project or one team's projects)."""
+
+    __tablename__ = "user_capabilities"
+    __table_args__ = (
+        Index(
+            "uq_user_capability_scope",
+            "user_id",
+            "capability",
+            text("coalesce(scope_type, '')"),
+            text("coalesce(scope_id, '00000000-0000-0000-0000-000000000000'::uuid)"),
+            unique=True,
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    capability: Mapped[str] = mapped_column(String(64), nullable=False)
+    scope_type: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    scope_id: Mapped[uuid.UUID | None] = mapped_column(PG_UUID(as_uuid=True), nullable=True)
+    granted_by: Mapped[uuid.UUID | None] = mapped_column(PG_UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    granted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class AccessPreset(Base):
+    """A named bundle of (unscoped) capabilities an admin can apply to many users at once."""
+
+    __tablename__ = "access_presets"
+
+    id: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(String(120), unique=True, nullable=False)
+    description: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    capabilities: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb"))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(PG_UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class RefreshToken(Base):

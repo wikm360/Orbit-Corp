@@ -13,7 +13,7 @@
 | /memories | → memory/MemoryScreen | حافظه‌های پروژه، جست‌وجو، فیلتر تأیید و CRUD بر اساس دسترسی. |
 | /workspace | → workspace/WorkspaceScreen | تیم، پروژه و عضویت‌ها؛ منو بر پایهٔ workspace_access؛ UI به primitiveهای Hostpay منتقل شده، بازبینی پذیرش با نشست واقعی باقی است. |
 | /profile | → profile/ProfileScreen | نمایه، مصرف/سهمیهٔ کاربر؛ `shared/ui` و حالت‌های loading/error/empty روی صفحه مهاجرت شده‌اند، پذیرش بصری با نشست واقعی باقی است. |
-| /admin | → admin/AdminScreen | پنل مدیر: کاربر/تیم، دسترسی، سهمیه، برندینگ، اسناد و backup؛ admin/super_admin. |
+| /admin | → admin/AdminScreen | پنل مدیر با ۷ تب (hash در URL: `#users/#teams/#projects/#presets/#cost/#docs/#system`؛ «قالب‌ها»: بسته‌های دسترسی؛ در «کاربران» حالت «انتخاب گروهی» برای اعمال قالب/دسترسی روی چند نفر و کارت «دسترسی به پروژه یا تیم مشخص»؛ تب «پروژه‌ها»: سوییچ خصوصی/عمومی هر پروژه): کاربران (لیست جست‌وجوپذیر + جزئیات: نقش segmented، دسترسی‌ها با سوییچ، سهمیه)، تیم‌ها (لیست + اعضا)، هزینه و سهمیه (نمای کلی/پلن‌ها/قیمت مدل‌ها)، اسناد، سیستم (راهکاران، برند، backup؛ دو مورد آخر فقط super_admin). admin/super_admin. |
 | /user-management | → user-management/UserManagementScreen | مدیریت کاربران و رمز عبور؛ منو بر اساس access flag. |
 | /budget-dashboard | → budget-dashboard/BudgetDashboardScreen | عملکرد راهکاران در برابر بودجه‌ی تعدیل‌شده‌ی ضریب‌دار و انتخاب بازه‌ی ماهانه؛ مشاهده با accounting access و import/تأیید با budget_management_access. |
 | /daily-payments | page قاب‌بندی‌شده → daily-payments/DailyPaymentsScreen | import پرداخت روزانه، تطبیق، صف اجرا و خروجی سند؛ دسترسی و module probe جداگانه. |
@@ -46,7 +46,7 @@
 | documents | api/documentsApi.ts, hooks/useFileManager.ts, hooks/useBatchUpload.ts, lib/fileManager.ts, lib/batchUpload.ts, screens/DocumentsScreen.tsx؛ فایل‌منیجر، پوشه‌ها، batch upload، preview/viewer و archive. |
 | memory | api/memoryApi.ts, hooks/useProjectMemories.ts, MemoryScreen.tsx, فرم/کارت؛ حافظهٔ پروژه. |
 | workspace | WorkspaceScreen.tsx و shared/lib/workspaceApi.ts؛ مدیریت تیم‌ها، پروژه‌ها و membership. |
-| admin | api/adminApi.ts, hooks/useAdmin.ts, AdminScreen.tsx؛ پنل‌هایی برای کاربران/اسناد/backup/branding/quota. |
+| admin | api/adminApi.ts, hooks/useAdmin.ts (refresh(silent) بعد از هر mutation بدون وضعیت loading تمام‌صفحه), screens/AdminScreen.tsx (shell+تب‌ها), components/{UsersTab,UserDetail,TeamsTab,QuotaAdminPanel,ui.tsx}، lib/access.ts (نام/آواتار؛ سوییچ‌های دسترسی از `GET /admin/capabilities` می‌آیند)، admin.css (کلاس‌های `ad-*` فقط با توکن). |
 | user-management | UserManagementScreen.tsx؛ مدیریت کاربران و reset password. |
 | profile | ProfileScreen.tsx + profile.css؛ هویت (آواتار/نقش/دسترسی‌ها)، خروج از حساب (`useAuthStore.logout` ← `/login`)، سهمیهٔ سه‌پنجره‌ای و مصرف ماه/روزانه؛ فقط توکن‌ها و پنل‌های تخت (کلاس‌های `pf-*`). |
 | budget-dashboard | api/budgetDashboardApi.ts, screens/BudgetDashboardScreen.tsx (+ components/* و budget-dashboard.css با کلاس‌های `bd-*` و فقط توکن‌های tokens.css)، lib/format.ts و lib/variance.ts؛ انتخابگر بازهٔ ماهانه، کارت ضریب تحقق، KPIهای زنجیرهٔ مالی (۴۱۱۰ → سود قبل از مالیات) و PnlChainTable با کد هر ردیف، نمودارهای ECharts (EChart.tsx)، جدول ماهیت‌ها، نسبت‌ها و پنل مدیریت بودجه (بازشونده). مقایسهٔ سال قبل حذف شده؛ فقط بودجهٔ تعدیل‌شده. |

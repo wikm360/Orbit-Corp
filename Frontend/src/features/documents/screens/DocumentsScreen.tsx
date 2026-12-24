@@ -14,7 +14,8 @@ export function DocumentsScreen() {
   const [projectId, setProjectId] = useState<string | null>(null);
   const [workspaceError, setWorkspaceError] = useState<string | null>(null);
 
-  const selectedProject = workspace?.projects.find((project) => project.id === projectId);
+  const allProjects = workspace ? [...workspace.projects, ...workspace.readOnlyProjects] : [];
+  const selectedProject = allProjects.find((project) => project.id === projectId);
   const canManageProject = Boolean(selectedProject && (user?.role === "admin" || user?.role === "super_admin" || workspace?.managedTeamIds.has(selectedProject.team_id) || hasProjectPermission(selectedProject, "documents")));
 
   useEffect(() => {
@@ -24,9 +25,8 @@ export function DocumentsScreen() {
       .then((data) => {
         if (cancelled) return;
         setWorkspace(data);
-        setProjectId((current) =>
-          data.projects.some((project) => project.id === current) ? current : data.projects[0]?.id ?? null
-        );
+        const all = [...data.projects, ...data.readOnlyProjects];
+        setProjectId((current) => all.some((project) => project.id === current) ? current : all[0]?.id ?? null);
       })
       .catch((err) => {
         if (!cancelled) setWorkspaceError(friendlyErrorMessage(err, "دریافت پروژه‌ها ناموفق بود."));
@@ -51,12 +51,12 @@ export function DocumentsScreen() {
         </p>
       )}
       {!workspace && !workspaceError && <ListSkeleton rows={3} />}
-      {workspace && workspace.projects.length === 0 && (
+      {workspace && allProjects.length === 0 && (
         <p className="rounded-xl bg-white p-4 text-sm text-gray-500">
           پروژه‌ای در دسترس شما نیست. از بخش فضای کاری پروژه بسازید یا درخواست عضویت کنید.
         </p>
       )}
-      {workspace && workspace.projects.length > 0 && (
+      {workspace && allProjects.length > 0 && (
         <>
           <div className="mb-6 flex flex-col gap-2 sm:max-w-sm">
             <label htmlFor="documents-project" className="text-sm font-medium text-gray-700">
@@ -66,7 +66,7 @@ export function DocumentsScreen() {
               id="documents-project"
               value={projectId ?? ""}
               onValueChange={setProjectId}
-              options={workspace.projects.map((project) => ({ value: project.id, label: project.name, description: project.description }))}
+              options={allProjects.map((project) => ({ value: project.id, label: project.access === "read_only" ? `${project.name} · فقط خواندنی` : project.name, description: project.description }))}
             />
           </div>
           {projectId && <FileManager key={projectId} projectId={projectId} canManage={canManageProject} />}

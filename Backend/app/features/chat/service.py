@@ -9,6 +9,7 @@ from typing import NamedTuple
 from sqlalchemy import func, or_, select, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import policy
 from app.core.config import get_settings
 from app.core.database import async_session_factory
 from app.core.dependencies import UserContext
@@ -73,17 +74,15 @@ async def create_conversation(
 ) -> Conversation:
     if payload.type == ConversationType.PROJECT_GROUP:
         project = await get_project(db, payload.project_id)
-        if not (context.is_project_member(project.id) or context.leads_team(project.team_id)):
+        if not policy.can_participate_in_project(context, project):
             raise ForbiddenError("You are not a member of this project")
         # Deliberately not `project.name` - a group chat's title is its own
         # independent, editable field, not a stand-in for the project name.
         title = payload.title or DEFAULT_GROUP_TITLE
         linked_project_id = None
     else:
-        if payload.linked_project_id is not None and not context.is_project_member(
-            payload.linked_project_id
-        ):
-            raise ForbiddenError("You are not a member of the project you're trying to link")
+        if payload.linked_project_id is not None and not context.can_read_project(payload.linked_project_id):
+            raise ForbiddenError("You do not have access to the project you're trying to link")
         title = payload.title or DEFAULT_PERSONAL_TITLE
         linked_project_id = payload.linked_project_id
 
@@ -113,8 +112,8 @@ async def update_conversation(
     a group conversation must still send it as `null` (the field is
     required in the request schema), which is a harmless no-op here."""
     if conversation.type == ConversationType.PERSONAL:
-        if linked_project_id is not None and not context.is_project_member(linked_project_id):
-            raise ForbiddenError("You are not a member of the project you're trying to link")
+        if linked_project_id is not None and not context.can_read_project(linked_project_id):
+            raise ForbiddenError("You do not have access to the project you're trying to link")
         conversation.linked_project_id = linked_project_id
     elif linked_project_id is not None:
         raise BadRequestError("Only personal conversations can have a linked project")

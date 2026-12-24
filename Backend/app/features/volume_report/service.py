@@ -32,6 +32,8 @@ from app.features.volume_report.models import (
 from app.features.volume_report.schemas import ConfirmItem, FileSelection, ReportCreate
 from app.features.volume_report.seed import bump_catalog_version, current_catalog_version, ensure_seeded
 
+from app.core import policy
+
 logger = logging.getLogger(__name__)
 settings = get_settings()
 
@@ -45,7 +47,7 @@ async def check_project_access(db: AsyncSession, context: UserContext, project_i
     project = await db.get(Project, project_id)
     if project is None:
         raise NotFoundError("Project not found")
-    if not (context.is_project_member(project.id) or context.leads_team(project.team_id)):
+    if not policy.can_participate_in_project(context, project):
         raise ForbiddenError("You are not a member of this project")
     return project
 

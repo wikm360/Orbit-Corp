@@ -264,7 +264,7 @@ async def test_provider_retries_a_stream_dropped_before_any_output_but_not_after
     provider = lp.OpenAICompatibleLLMProvider(base_url="http://x/v1", api_key="k", model="m")
     attempts = {"n": 0}
 
-    async def flaky(messages, tools, tool_calls_out, tool_choice="auto"):
+    async def flaky(messages, tools, tool_calls_out, tool_choice="auto", reasoning_effort=None):
         attempts["n"] += 1
         if attempts["n"] < 3:
             raise httpx.RemoteProtocolError("incomplete chunked read")
@@ -276,7 +276,7 @@ async def test_provider_retries_a_stream_dropped_before_any_output_but_not_after
 
     attempts["n"] = 0
 
-    async def dies_midway(messages, tools, tool_calls_out, tool_choice="auto"):
+    async def dies_midway(messages, tools, tool_calls_out, tool_choice="auto", reasoning_effort=None):
         attempts["n"] += 1
         yield "نیمه"
         raise httpx.RemoteProtocolError("incomplete chunked read")

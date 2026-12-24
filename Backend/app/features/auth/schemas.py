@@ -43,6 +43,8 @@ class UserRead(BaseModel):
     user_management_access: bool = Field(default=False, validation_alias="has_user_management_access")
     # Effective access to team/project administration (the workspace page): admins always; others only when granted.
     workspace_access: bool = Field(default=False, validation_alias="has_workspace_access")
+    # Effective generic capabilities (core/capabilities.py), e.g. "projects.read_all".
+    capabilities: list[str] = Field(default_factory=list, validation_alias="capability_keys")
     # Token quota (`token_limit` None = unlimited; super admins are never limited).
     token_limit: int | None = None
     tokens_used: int = 0

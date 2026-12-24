@@ -11,7 +11,19 @@ export const workspaceApi = {
   removeTeamMember: (teamId: string, userId: string) => apiRequest<void>(`/teams/${teamId}/members/${userId}`, { method: "DELETE" }),
   teamProjects: (teamId: string) => apiRequest<Project[]>(`/teams/${teamId}/projects`),
   myProjects: () => apiRequest<Project[]>("/projects/mine"),
-  createProject: (teamId: string, name: string, description?: string) => apiRequest<Project>(`/teams/${teamId}/projects`, { method: "POST", body: { name, description: description || null } }),
+  createProject: (teamId: string, name: string, description?: string, isPrivate = false) => apiRequest<Project>(`/teams/${teamId}/projects`, { method: "POST", body: { name, description: description || null, is_private: isPrivate } }),
+  setProjectPrivacy: (projectId: string, isPrivate: boolean) => apiRequest<Project>(`/projects/${projectId}/privacy`, { method: "PUT", body: { is_private: isPrivate } }),
+  capabilities: () => apiRequest<CapabilityInfo[]>("/admin/capabilities"),
+  setUserCapability: (userId: string, key: string, enabled: boolean) => apiRequest<User>(`/admin/users/${userId}/capabilities/${key}`, { method: "PUT", body: { enabled } }),
+  adminProjects: () => apiRequest<AdminProject[]>("/admin/projects"),
+  userGrants: (userId: string) => apiRequest<ScopedGrant[]>(`/admin/users/${userId}/grants`),
+  addUserGrant: (userId: string, capability: string, scopeType: "project" | "team", scopeId: string) => apiRequest<ScopedGrant[]>(`/admin/users/${userId}/grants`, { method: "POST", body: { capability, scope_type: scopeType, scope_id: scopeId } }),
+  removeUserGrant: (userId: string, grantId: string) => apiRequest<ScopedGrant[]>(`/admin/users/${userId}/grants/${grantId}`, { method: "DELETE" }),
+  presets: () => apiRequest<AccessPreset[]>("/admin/presets"),
+  savePreset: (id: string | null, body: { name: string; description: string | null; capabilities: string[] }) => apiRequest<AccessPreset>(id ? `/admin/presets/${id}` : "/admin/presets", { method: id ? "PUT" : "POST", body }),
+  deletePreset: (id: string) => apiRequest<void>(`/admin/presets/${id}`, { method: "DELETE" }),
+  applyPreset: (id: string, userIds: string[], mode: "add" | "replace") => apiRequest<BulkResult>(`/admin/presets/${id}/apply`, { method: "POST", body: { user_ids: userIds, mode } }),
+  bulkCapability: (key: string, userIds: string[], enabled: boolean) => apiRequest<BulkResult>(`/admin/capabilities/${key}/bulk`, { method: "POST", body: { user_ids: userIds, enabled } }),
   projectMembers: (projectId: string) => apiRequest<ProjectMembership[]>(`/projects/${projectId}/members`),
   addProjectMember: (projectId: string, userId: string) => apiRequest<void>(`/projects/${projectId}/members`, { method: "POST", body: { user_id: userId } }),
   removeProjectMember: (projectId: string, userId: string) => apiRequest<void>(`/projects/${projectId}/members/${userId}`, { method: "DELETE" }),
@@ -52,9 +64,18 @@ export const workspaceApi = {
   stopImpersonation: () => apiRequest<TokenResponse>("/admin/stop-impersonation", { method: "POST" }),
 };
 
+export interface CapabilityInfo { key: string; label: string; description: string; note: string; group: string; implied_roles: string[]; requires: string[]; scoped_types: string[] }
+export interface ScopedGrant { id: string; capability: string; scope_type: "project" | "team"; scope_id: string; scope_name: string | null; granted_at: string }
+export interface AccessPreset { id: string; name: string; description: string | null; capabilities: string[] }
+export interface BulkResult { updated: number; skipped?: string[]; failed?: { user_id: string; reason: string }[] }
+export interface AdminProject { id: string; name: string; team_id: string; team_name: string; is_private: boolean }
+
 export interface WorkspaceOverview {
   teams: Team[];
+  /** Projects the user belongs to (or manages). */
   projects: Project[];
+  /** Public projects visible only through the org-wide read-only grant (`projects.read_all`). */
+  readOnlyProjects: Project[];
   managedTeamIds: Set<string>;
 }
 
@@ -68,11 +89,12 @@ export async function loadWorkspace(user: User, options: { manageAll?: boolean }
     Promise.all(teams.map((team) => workspaceApi.teamProjects(team.id).catch(() => [] as Project[]))),
     isAdmin ? Promise.resolve([]) : Promise.all(teams.map((team) => workspaceApi.teamMembers(team.id).catch(() => [] as TeamMembership[]))),
   ]);
-  const projects = Array.from(new Map([...myProjects, ...teamProjects.flat()].map((project) => [project.id, project])).values());
+  const readOnlyProjects = myProjects.filter((project) => project.access === "read_only");
+  const projects = Array.from(new Map([...myProjects.filter((project) => project.access !== "read_only"), ...teamProjects.flat()].map((project) => [project.id, project])).values());
   const managedTeamIds = new Set(isAdmin
     ? teams.map((team) => team.id)
     : teams.filter((team, index) => memberships[index]?.some((membership) => membership.user.id === user.id && membership.role === "leader")).map((team) => team.id));
-  return { teams, projects, managedTeamIds };
+  return { teams, projects, readOnlyProjects, managedTeamIds };
 }
 
 /** Whether the caller may use a delegated project permission here: the backend reports the effective set (leaders/admins hold all). */

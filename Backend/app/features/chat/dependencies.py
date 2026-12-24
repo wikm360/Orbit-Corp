@@ -3,6 +3,7 @@ import uuid
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import policy
 from app.core.database import get_db
 from app.core.dependencies import UserContext, get_current_user_context
 from app.core.exceptions import ForbiddenError, NotFoundError
@@ -26,9 +27,7 @@ async def require_conversation_access(
             raise ForbiddenError("This is another user's personal conversation")
         return conversation
 
-    if context.is_project_member(conversation.project_id):
-        return conversation
     project = await db.get(Project, conversation.project_id)
-    if project is not None and context.leads_team(project.team_id):
+    if project is not None and policy.can_participate_in_project(context, project):
         return conversation
     raise ForbiddenError("You are not a member of this project")

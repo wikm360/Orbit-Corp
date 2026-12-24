@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import BadRequestError, ConflictError, ForbiddenError, NotFoundError
 from app.core.security import hash_password
+from app.core.capabilities import USER_MANAGEMENT
 from app.features.auth.models import RefreshToken, User, UserRole
 
 logger = logging.getLogger(__name__)
@@ -17,7 +18,7 @@ def can_manage(actor: User, target: User) -> bool:
     permission (so it cannot be used to take over an admin, or a peer manager, by resetting their password)."""
     if actor.role == UserRole.SUPER_ADMIN:
         return True
-    return target.role == UserRole.USER and not target.user_management_access
+    return target.role == UserRole.USER and not target.has_user_management_access
 
 
 async def _get_target(db: AsyncSession, actor: User, user_id: uuid.UUID, *, allow_self: bool = False) -> User:
@@ -95,16 +96,6 @@ async def delete_user(db: AsyncSession, actor: User, user_id: uuid.UUID) -> None
 
 
 async def set_access(db: AsyncSession, user_id: uuid.UUID, *, enabled: bool, granted_by: uuid.UUID) -> User:
-    user = await db.get(User, user_id)
-    if user is None:
-        raise NotFoundError("User not found")
-    if user.role == UserRole.SUPER_ADMIN:
-        raise BadRequestError("Super admins always have user-management access; it cannot be changed")
-    if user.user_management_access != enabled:
-        user.user_management_access = enabled
-        user.user_management_access_granted_by = granted_by if enabled else None
-        user.user_management_access_granted_at = datetime.now(timezone.utc) if enabled else None
-        await db.commit()
-        await db.refresh(user)
-        logger.info("User-management access %s for %s by %s", "granted" if enabled else "revoked", user.id, granted_by)
-    return user
+    from app.features.admin.service import set_capability
+
+    return await set_capability(db, user_id, USER_MANAGEMENT, enabled=enabled, granted_by=granted_by)

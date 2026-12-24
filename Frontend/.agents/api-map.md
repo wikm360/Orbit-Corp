@@ -26,3 +26,7 @@
 - چت پاسخ SSE را chunk به chunk parse می‌کند (features/chat/lib/eventStream.ts) و وضعیت ابزار/agent را از eventها به فعالیت فارسی تبدیل می‌کند (agentStatus.ts). تغییرات این parser را با تست contract بررسی کن.
 - probeهای module روی API backend انجام می‌شوند؛ منوی sidebar ممکن است هنگام probe در حالت نامعلوم باشد. خاموش/روشن‌کردن این featureها صرفاً با تغییر UI انجام نمی‌شود.
 - برای endpoint schema، فیلدهای permission و وضعیت دقیق، به features/<domain>/types.ts و متد متناظر در api/*Api.ts مراجعه کن. برای گزارش حجم، FRONTEND_PLAN.md سابقهٔ جزئیات قراردادی و تست‌ها را دارد؛ نسخهٔ روز کد API مرجع است.
+
+
+## قابلیت‌ها و حریم پروژه
+`GET /admin/capabilities`، `PUT /admin/users/{id}/capabilities/{key}`، `GET /admin/projects` (پنل مدیریت)؛ `PUT /projects/{id}/privacy` و فیلد `is_private` در ساخت پروژه (Workspace)؛ `Project.access` (`read_only` = فقط از مسیر `projects.read_all`) و `User.capabilities`. `loadWorkspace` پروژه‌های فقط‌خواندنی را جدا در `readOnlyProjects` می‌دهد (چت: انتخابگر پروژه با برچسب «فقط خواندنی»؛ اسناد: مشاهده بدون کنترل مدیریتی)؛ بقیهٔ مصرف‌کننده‌ها (گروه چت، حافظه، گزارش حجم، سایدبار) فقط `projects` عضو را می‌بینند.

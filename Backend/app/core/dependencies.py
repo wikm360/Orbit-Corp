@@ -1,12 +1,14 @@
+import logging
 from dataclasses import dataclass, field
 from uuid import UUID
 
 import jwt
 from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.capabilities import PROJECTS_READ, PROJECTS_READ_ALL
 from app.core.database import get_db
 from app.core.exceptions import ForbiddenError, NotFoundError, UnauthorizedError
 from app.core.security import decode_access_token
@@ -17,6 +19,7 @@ from app.features.projects.permissions import PROJECT_PERMISSIONS
 from app.features.projects.service import get_user_project_permissions
 
 bearer_scheme = HTTPBearer()
+logger = logging.getLogger(__name__)
 
 ADMIN_ROLES = (UserRole.SUPER_ADMIN, UserRole.ADMIN)
 
@@ -34,6 +37,9 @@ class UserContext:
     led_team_ids: list[UUID] = field(default_factory=list)
     project_ids: list[UUID] = field(default_factory=list)
     project_permissions: dict[UUID, frozenset[str]] = field(default_factory=dict)
+    # Projects this user may *read* without membership: public ones via `projects.read_all` plus anything covered by a
+    # scoped `projects.read` grant (empty for everyone else; admins already read everything via `is_project_member`). Read-only by construction: it never feeds writes, memory or chats.
+    read_all_project_ids: frozenset[UUID] = frozenset()
     impersonator: User | None = None
 
     @property
@@ -87,6 +93,18 @@ class UserContext:
     def is_project_member(self, project_id: UUID) -> bool:
         return self.is_admin or project_id in self.project_ids
 
+    def has_capability(self, key: str) -> bool:
+        return self.user.has_capability(key)
+
+    def can_read_project(self, project_id: UUID) -> bool:
+        """Read the project's documents/files and use it as the knowledge base of a personal chat: members, admins, or
+        holders of `projects.read_all` for a non-private project. Everything that writes keeps using membership/permissions."""
+        return self.is_project_member(project_id) or project_id in self.read_all_project_ids
+
+    def reads_via_read_all(self, project_id: UUID) -> bool:
+        """True when read access to this project comes only from the org-wide grant (used for audit logging/read-only UI)."""
+        return project_id in self.read_all_project_ids and not self.is_project_member(project_id)
+
     def project_permission_set(self, project_id: UUID, team_id: UUID) -> frozenset[str]:
         """Effective delegated permissions: everything for admins/the team's leader, else what the membership grants."""
         if self.leads_team(team_id):
@@ -128,21 +146,46 @@ async def get_current_user(
     return user
 
 
-async def get_current_user_context(
-    user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-) -> UserContext:
+async def build_user_context(db: AsyncSession, user: User) -> UserContext:
+    """Single place that assembles a `UserContext` (REST dependency and WebSocket handshake both use it)."""
     team_ids = await get_user_team_ids(db, user.id)
     led_team_ids = await get_user_led_team_ids(db, user.id)
     project_permissions = await get_user_project_permissions(db, user.id)
+    read_only_ids: set[UUID] = set()
+    if user.role not in ADMIN_ROLES:
+        if user.has_capability(PROJECTS_READ_ALL):
+            rows = await db.execute(select(Project.id).where(Project.is_private.is_(False)))
+            read_only_ids.update(rows.scalars().all())
+        # Resource-scoped read grants (one project / all projects of one team): they also open PRIVATE projects.
+        grants = user.capability_grants if "capability_grants" in user.__dict__ else []
+        scoped = [g for g in grants if g.capability == PROJECTS_READ and g.scope_id is not None]
+        project_scopes = [g.scope_id for g in scoped if g.scope_type == "project"]
+        team_scopes = [g.scope_id for g in scoped if g.scope_type == "team"]
+        if project_scopes or team_scopes:
+            conditions = []
+            if project_scopes:
+                conditions.append(Project.id.in_(project_scopes))
+            if team_scopes:
+                conditions.append(Project.team_id.in_(team_scopes))
+            rows = await db.execute(select(Project.id).where(or_(*conditions)))
+            read_only_ids.update(rows.scalars().all())
+    read_all = frozenset(read_only_ids)
     return UserContext(
         user=user,
         team_ids=team_ids,
         led_team_ids=led_team_ids,
         project_ids=list(project_permissions),
         project_permissions=project_permissions,
+        read_all_project_ids=read_all,
         impersonator=getattr(user, "_impersonator", None),
     )
+
+
+async def get_current_user_context(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> UserContext:
+    return await build_user_context(db, user)
 
 
 def require_role(*roles: UserRole):
@@ -288,10 +331,16 @@ async def require_project_access(
     context: UserContext = Depends(get_current_user_context),
     db: AsyncSession = Depends(get_db),
 ) -> Project:
-    """Any project member, the parent team's leader(s), or an org admin — read access."""
+    """Any project member, the parent team's leader(s), an org admin, or a holder of `projects.read_all` (non-private
+    projects only) — read access. Write endpoints use `require_project_permission`/`require_project_manager` instead."""
     project = await db.get(Project, project_id)
     if project is None:
         raise NotFoundError("Project not found")
-    if not (context.is_project_member(project.id) or context.leads_team(project.team_id)):
-        raise ForbiddenError("You are not a member of this project")
-    return project
+    from app.core import policy
+
+    if policy.can_participate_in_project(context, project):
+        return project
+    if policy.can_read_project_content(context, project):
+        logger.info("read-all access: user=%s project=%s", context.id, project.id)
+        return project
+    raise ForbiddenError("You are not a member of this project")

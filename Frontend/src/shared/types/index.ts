@@ -19,6 +19,8 @@ export interface User {
   user_management_access?: boolean;
   /** Effective access to team/project administration (the workspace page): admins always, everyone else only when a super admin granted it. */
   workspace_access?: boolean;
+  /** Effective generic capabilities from the backend registry, e.g. "projects.read_all". */
+  capabilities?: string[];
   /** Token quota: `token_limit` null = unlimited (super admins are never limited). */
   token_limit?: number | null;
   tokens_used?: number;
@@ -57,6 +59,10 @@ export interface Project {
   description: string | null;
   /** What the caller may do in this project: everything for admins/the team leader, else the delegated permissions. */
   my_permissions?: ProjectPermission[];
+  /** Private projects are hidden from holders of the org-wide read-only grant (`projects.read_all`). */
+  is_private?: boolean;
+  /** "read_only": visible only through `projects.read_all` (no writes, no memory, no group chat). */
+  access?: "member" | "read_only";
 }
 
 export interface TokenUsageReport {

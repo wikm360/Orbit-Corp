@@ -8,12 +8,12 @@ from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import policy
 from app.core.config import get_settings
 from app.core.database import async_session_factory, get_db
-from app.core.dependencies import UserContext, get_current_user_context
+from app.core.dependencies import UserContext, build_user_context, get_current_user_context
 from app.core.exceptions import BadRequestError, ForbiddenError, NotFoundError
 from app.core.security import decode_access_token
-from app.features.access_control.service import get_user_led_team_ids, get_user_team_ids
 from app.features.auth.models import User
 from app.features.chat import service, turns
 from app.features.chat.dependencies import require_conversation_access
@@ -39,7 +39,6 @@ from app.features.documents.schemas import (
     DocumentUploadResponse,
 )
 from app.features.projects.models import Project
-from app.features.projects.service import get_user_project_permissions
 from app.features.usage.service import enforce_quota
 
 router = APIRouter(prefix="/chat", tags=["chat"])
@@ -354,11 +353,7 @@ async def _authenticate_websocket(db: AsyncSession, token: str) -> UserContext |
     if user is None:
         return None
 
-    team_ids = await get_user_team_ids(db, user.id)
-    led_team_ids = await get_user_led_team_ids(db, user.id)
-    project_permissions = await get_user_project_permissions(db, user.id)
-    return UserContext(user=user, team_ids=team_ids, led_team_ids=led_team_ids,
-                       project_ids=list(project_permissions), project_permissions=project_permissions)
+    return await build_user_context(db, user)
 
 
 @router.websocket("/conversations/{conversation_id}/ws")
@@ -383,10 +378,8 @@ async def conversation_websocket(
         if conversation.type == ConversationType.PERSONAL:
             allowed = conversation.created_by == context.id or context.is_admin
         else:
-            allowed = context.is_project_member(conversation.project_id)
-            if not allowed:
-                project = await db.get(Project, conversation.project_id)
-                allowed = project is not None and context.leads_team(project.team_id)
+            project = await db.get(Project, conversation.project_id)
+            allowed = project is not None and policy.can_participate_in_project(context, project)
 
         if not allowed:
             await websocket.close(code=ws_status.WS_1008_POLICY_VIOLATION)

@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import { Button } from "@/shared/components/ui/Button";
-import { Input } from "@/shared/components/ui/Input";
+import { ProgressBar } from "@/shared/ui";
 import { adminApi } from "../api/adminApi";
+import { Disclosure, Field, Notice } from "./ui";
 import type { TokenUsageReport, User } from "@/shared/types";
 
 const PURPOSE_LABEL: Record<string, string> = { chat: "چت", sql: "پرس‌وجوی مالی", rerank: "رتبه‌بندی جست‌وجو", vr_agent: "گزارش حجم", ocr: "OCR اسناد", embedding: "embedding" };
@@ -35,31 +36,30 @@ export function TokenQuotaControls({ user, editable, busy, onSetLimit, onExtend,
   }
   const run = (action: () => Promise<unknown>) => void action().then(() => setAmount("")).catch(() => {});
 
-  if (user.role === "super_admin") return <p className="text-xs text-gray-500">مصرف توکن: نامحدود (مدیر ارشد هرگز محدود نمی‌شود)</p>;
+  if (user.role === "super_admin") return null;
 
-  return <div className="w-full space-y-2 rounded-xl bg-slate-50 p-3 text-xs">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <span className="font-medium text-gray-700">مصرف توکن: {fa(used)}{limit !== null ? ` از ${fa(limit)}` : " (بدون سقف)"}</span>
-      <button type="button" className="text-teal-700 hover:underline" onClick={() => void toggleReport()}>{report ? "بستن جزئیات" : "جزئیات مصرف"}</button>
-    </div>
-    {limit !== null && <div className="h-2 overflow-hidden rounded-full bg-slate-200" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} aria-label={`مصرف توکن ${user.email}`}>
-      <div className={`h-full rounded-full transition-all ${exhausted ? "bg-rose-500" : percent >= 80 ? "bg-amber-500" : "bg-teal-600"}`} style={{ width: `${percent}%` }} />
-    </div>}
-    {exhausted && <p className="text-rose-700">سقف تمام شده است؛ کاربر تا تمدید یا ریست نمی‌تواند چت کند.</p>}
-    {editable && <div className="flex flex-wrap items-center gap-2">
-      <Input aria-label={`تعداد توکن برای ${user.email}`} inputMode="numeric" placeholder="تعداد توکن" value={amount} onChange={(event) => setAmount(event.target.value)} className="w-40" />
-      <Button type="button" size="sm" variant="secondary" disabled={busy || !valid} onClick={() => run(() => onSetLimit(value))}>تعیین سقف</Button>
-      <Button type="button" size="sm" variant="secondary" disabled={busy || !valid || limit === null} onClick={() => run(() => onExtend(value))}>تمدید (افزودن)</Button>
-      <Button type="button" size="sm" variant="ghost" disabled={busy || used === 0} onClick={() => run(onReset)}>ریست مصرف</Button>
-      <Button type="button" size="sm" variant="ghost" disabled={busy || limit === null} onClick={() => run(() => onSetLimit(null))}>حذف سقف</Button>
-    </div>}
-    {reportError && <p className="text-rose-700">دریافت جزئیات مصرف ناموفق بود.</p>}
-    {report && <div className="space-y-1 border-t border-slate-200 pt-2 text-gray-700">
-      <p>از {new Date(report.period_start).toLocaleDateString("fa-IR")} (دوره‌ی جاری):</p>
-      {report.by_purpose.length === 0 ? <p className="text-gray-500">مصرفی ثبت نشده است.</p> : <ul className="space-y-0.5">{report.by_purpose.map((row) => <li key={`${row.purpose}-${row.counts_toward_quota}`}>
+  return <Disclosure title="سقف توکنی (روش قدیمی)" meta={`${fa(used)}${limit !== null ? ` از ${fa(limit)}` : " · بدون سقف"} توکن`}>
+    {limit !== null && <ProgressBar value={percent} label={`مصرف توکن ${user.email}`} tone={exhausted ? "danger" : percent >= 80 ? "violet" : "mint"} />}
+    {exhausted && <Notice>سقف تمام شده است؛ کاربر تا تمدید یا ریست نمی‌تواند چت کند.</Notice>}
+    {editable && <>
+      <div className="ad-form-row">
+        <Field label="تعداد توکن" className="ad-field--grow"><input className="ad-input" aria-label={`تعداد توکن برای ${user.email}`} inputMode="numeric" placeholder="مثلاً ۵۰۰۰۰۰" value={amount} onChange={(event) => setAmount(event.target.value)} /></Field>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" size="sm" variant="secondary" disabled={busy || !valid} onClick={() => run(() => onSetLimit(value))}>تعیین سقف</Button>
+        <Button type="button" size="sm" variant="secondary" disabled={busy || !valid || limit === null} onClick={() => run(() => onExtend(value))}>تمدید (افزودن)</Button>
+        <Button type="button" size="sm" variant="ghost" disabled={busy || used === 0} onClick={() => run(onReset)}>ریست مصرف</Button>
+        <Button type="button" size="sm" variant="ghost" disabled={busy || limit === null} onClick={() => run(() => onSetLimit(null))}>حذف سقف</Button>
+      </div>
+    </>}
+    <Button type="button" size="sm" variant="ghost" onClick={() => void toggleReport()}>{report ? "بستن جزئیات مصرف" : "جزئیات مصرف"}</Button>
+    {reportError && <Notice>دریافت جزئیات مصرف ناموفق بود.</Notice>}
+    {report && <div className="space-y-1 text-xs text-[var(--text-secondary)]">
+      <p>از {new Date(report.period_start).toLocaleDateString("fa-IR")} (دورهٔ جاری):</p>
+      {report.by_purpose.length === 0 ? <p className="text-[var(--text-muted)]">مصرفی ثبت نشده است.</p> : <ul className="space-y-0.5">{report.by_purpose.map((row) => <li key={`${row.purpose}-${row.counts_toward_quota}`}>
         {PURPOSE_LABEL[row.purpose] ?? row.purpose}: {fa(row.prompt_tokens + row.completion_tokens)} توکن ({fa(row.calls)} فراخوانی){row.counts_toward_quota ? "" : " — فقط ثبت، بدون محدودیت"}
       </li>)}</ul>}
-      {report.daily.length > 0 && <p className="text-gray-500">مصرف روزانه (۳۰ روز اخیر): {report.daily.slice(-7).map((day) => `${new Date(day.date).toLocaleDateString("fa-IR", { month: "numeric", day: "numeric" })}: ${fa(day.tokens)}`).join(" · ")}</p>}
+      {report.daily.length > 0 && <p className="text-[var(--text-muted)]">۷ روز اخیر: {report.daily.slice(-7).map((day) => `${new Date(day.date).toLocaleDateString("fa-IR", { month: "numeric", day: "numeric" })}: ${fa(day.tokens)}`).join(" · ")}</p>}
     </div>}
-  </div>;
+  </Disclosure>;
 }

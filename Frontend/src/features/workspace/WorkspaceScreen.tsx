@@ -25,6 +25,7 @@ export function WorkspaceScreen() {
   const [loadedTeamId, setLoadedTeamId] = useState("");
   const [loadedProjectId, setLoadedProjectId] = useState("");
   const [newProjectName, setNewProjectName] = useState("");
+  const [newProjectPrivate, setNewProjectPrivate] = useState(false);
   const [newTeamMemberId, setNewTeamMemberId] = useState("");
   const [newProjectMemberId, setNewProjectMemberId] = useState("");
   const [directory, setDirectory] = useState<DirectoryUser[]>([]);
@@ -86,8 +87,9 @@ export function WorkspaceScreen() {
   async function createProject(event: FormEvent) {
     event.preventDefault();
     if (!newProjectName.trim() || !teamId) return;
-    await mutate(() => workspaceApi.createProject(teamId, newProjectName.trim()));
+    await mutate(() => workspaceApi.createProject(teamId, newProjectName.trim(), undefined, newProjectPrivate));
     setNewProjectName("");
+    setNewProjectPrivate(false);
   }
 
   async function addTeamMember(event: FormEvent) {
@@ -138,10 +140,14 @@ export function WorkspaceScreen() {
       </GlassPanel>
       <GlassPanel className="hp-workspace-section">
         <div className="hp-panel__heading"><div><h2 className="hp-panel__title">پروژه‌های تیم</h2><p className="hp-panel__description">اعضای پروژه و سطح دسترسی آن‌ها را بررسی کنید.</p></div>{selectedProject && <StatusPill tone="mint">{selectedProject.name}</StatusPill>}</div>
-        {canManage && <form onSubmit={createProject} className="hp-workspace-form"><Input aria-label="نام پروژه جدید" placeholder="نام پروژه جدید" value={newProjectName} onChange={(event) => setNewProjectName(event.target.value)} /><Button type="submit" disabled={isBusy || !newProjectName.trim()}>ایجاد پروژه</Button></form>}
+        {canManage && <form onSubmit={createProject} className="hp-workspace-form"><Input aria-label="نام پروژه جدید" placeholder="نام پروژه جدید" value={newProjectName} onChange={(event) => setNewProjectName(event.target.value)} /><label className="hp-workspace-permission" title="پروژهٔ خصوصی برای دارندگان «مشاهدهٔ همهٔ پروژه‌ها» دیده نمی‌شود"><input type="checkbox" checked={newProjectPrivate} onChange={(event) => setNewProjectPrivate(event.target.checked)} />پروژهٔ خصوصی</label><Button type="submit" disabled={isBusy || !newProjectName.trim()}>ایجاد پروژه</Button></form>}
         {teamProjects.length === 0 ? <p className="hp-empty-state">پروژه‌ای برای این تیم در دسترس نیست.</p> : <>
           <Select aria-label="پروژه" value={activeProjectId} onValueChange={setProjectId} options={teamProjects.map((project) => ({ value: project.id, label: project.name, description: project.description }))} className="max-w-sm" />
           {selectedProject?.description && <p className="mt-2 text-sm text-gray-500">{selectedProject.description}</p>}
+          {selectedProject && <div className="hp-workspace-form" style={{ marginBlock: "var(--sp-3)" }}>
+            <StatusPill tone={selectedProject.is_private ? "violet" : "mint"}>{selectedProject.is_private ? "خصوصی" : "عمومی (قابل مشاهده برای دارندگان دسترسی مشاهدهٔ همه)"}</StatusPill>
+            {canManage && <Button type="button" variant="secondary" size="sm" disabled={isBusy} onClick={() => void mutate(() => workspaceApi.setProjectPrivacy(selectedProject.id, !selectedProject.is_private))}>{selectedProject.is_private ? "عمومی کردن" : "خصوصی کردن"}</Button>}
+          </div>}
           {projectMembersLoading ? <p className="hp-panel__description" aria-live="polite">در حال دریافت اعضای پروژه…</p> : visibleProjectMembers.length === 0 ? <p className="hp-empty-state">عضوی برای این پروژه ثبت نشده است.</p> : <div className="hp-workspace-member-list hp-workspace-member-list--projects">{visibleProjectMembers.map((membership) => {
             const isLeader = visibleTeamMembers.some((member) => member.user.id === membership.user.id && member.role === "leader");
             const granted = membership.permissions ?? [];

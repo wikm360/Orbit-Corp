@@ -104,6 +104,7 @@ async def create_project(
     description: str | None,
     created_by: uuid.UUID,
     add_creator: bool = True,
+    is_private: bool = False,
 ) -> Project:
     existing = await db.execute(
         select(Project).where(Project.team_id == team_id, Project.name == name)
@@ -111,7 +112,7 @@ async def create_project(
     if existing.scalar_one_or_none() is not None:
         raise ConflictError("A project with this name already exists in this team")
 
-    project = Project(team_id=team_id, name=name, description=description, created_by=created_by)
+    project = Project(team_id=team_id, name=name, description=description, created_by=created_by, is_private=is_private)
     db.add(project)
     await db.commit()
     await db.refresh(project)
@@ -170,3 +171,17 @@ async def remove_project_member(db: AsyncSession, project_id: uuid.UUID, user_id
         raise NotFoundError("Membership not found")
     await db.delete(membership)
     await db.commit()
+
+
+async def list_projects_by_ids(db: AsyncSession, project_ids) -> list[Project]:
+    if not project_ids:
+        return []
+    result = await db.execute(select(Project).where(Project.id.in_(list(project_ids))).order_by(Project.name))
+    return list(result.scalars().all())
+
+
+async def set_project_privacy(db: AsyncSession, project: Project, is_private: bool) -> Project:
+    project.is_private = is_private
+    await db.commit()
+    await db.refresh(project)
+    return project

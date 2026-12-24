@@ -2,14 +2,17 @@ import os
 import shutil
 import tempfile
 import uuid
+from datetime import datetime
+from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Query, Response, UploadFile
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.background import BackgroundTask
 from starlette.responses import FileResponse, HTMLResponse
 
+from app.core.capabilities import CAPABILITIES
 from app.core.database import async_session_factory, get_db
 from app.core.dependencies import (
     get_current_user_context,
@@ -55,6 +58,65 @@ class UserCreateRequest(BaseModel):
 
 class AccountingAccessUpdate(BaseModel):
     enabled: bool
+
+
+class CapabilityRead(BaseModel):
+    key: str
+    label: str
+    description: str
+    note: str = ""
+    group: str = "features"
+    implied_roles: list[str] = []
+    requires: list[str] = []
+    scoped_types: list[str] = []
+
+
+class ScopedGrantRead(BaseModel):
+    id: uuid.UUID
+    capability: str
+    scope_type: str
+    scope_id: uuid.UUID
+    scope_name: str | None = None
+    granted_at: datetime
+
+
+class ScopedGrantCreate(BaseModel):  # noqa: N801
+    capability: str
+    scope_type: str
+    scope_id: uuid.UUID
+
+
+class PresetRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    name: str
+    description: str | None = None
+    capabilities: list[str] = []
+
+
+class PresetWrite(BaseModel):
+    name: str
+    description: str | None = None
+    capabilities: list[str] = []
+
+
+class PresetApply(BaseModel):
+    user_ids: list[uuid.UUID]
+    mode: Literal["add", "replace"] = "add"
+
+
+class BulkCapability(BaseModel):
+    user_ids: list[uuid.UUID]
+    enabled: bool
+
+
+class AdminProjectRead(BaseModel):
+    id: uuid.UUID
+    name: str
+    team_id: uuid.UUID
+    team_name: str
+    is_private: bool
 
 
 class UserManagementAccessUpdate(BaseModel):
@@ -238,6 +300,81 @@ async def set_user_role(user_id: uuid.UUID, payload: UserRoleUpdate, db: AsyncSe
     """Granting ADMIN/SUPER_ADMIN is reserved for super admins, to avoid a
     plain admin escalating themselves or others."""
     return await service.set_user_role(db, user_id, payload.role)
+
+
+@router.get("/capabilities", response_model=list[CapabilityRead])
+async def list_capabilities():
+    """The generic capability registry (labels/descriptions drive the admin UI's switch list)."""
+    return [CapabilityRead(key=c.key, label=c.label, description=c.description, note=c.note, group=c.group, implied_roles=list(c.implied_roles), requires=list(c.requires), scoped_types=list(c.scoped_types)) for c in CAPABILITIES.values()]
+
+
+@router.put("/users/{user_id}/capabilities/{capability}", response_model=UserRead, dependencies=[Depends(require_super_admin)])
+async def set_user_capability(
+    user_id: uuid.UUID,
+    capability: str,
+    payload: AccountingAccessUpdate,
+    context: UserContext = Depends(get_current_user_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """Super admins grant or revoke one registry capability (e.g. `projects.read_all`) for a user."""
+    return await service.set_capability(db, user_id, capability, enabled=payload.enabled, granted_by=context.id)
+
+
+@router.get("/users/{user_id}/grants", response_model=list[ScopedGrantRead])
+async def list_user_grants(user_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
+    """Resource-scoped grants of one user (read-only access to a specific project or team)."""
+    return await service.list_scoped_grants(db, user_id)
+
+
+@router.post("/users/{user_id}/grants", response_model=list[ScopedGrantRead], dependencies=[Depends(require_super_admin)])
+async def add_user_grant(user_id: uuid.UUID, payload: ScopedGrantCreate, context: UserContext = Depends(get_current_user_context), db: AsyncSession = Depends(get_db)):
+    return await service.add_scoped_grant(db, user_id, capability=payload.capability, scope_type=payload.scope_type, scope_id=payload.scope_id, granted_by=context.id)
+
+
+@router.delete("/users/{user_id}/grants/{grant_id}", response_model=list[ScopedGrantRead], dependencies=[Depends(require_super_admin)])
+async def remove_user_grant(user_id: uuid.UUID, grant_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
+    return await service.remove_scoped_grant(db, user_id, grant_id)
+
+
+@router.post("/capabilities/{capability}/bulk", dependencies=[Depends(require_super_admin)])
+async def bulk_capability(capability: str, payload: BulkCapability, context: UserContext = Depends(get_current_user_context), db: AsyncSession = Depends(get_db)):
+    """Grant/revoke one capability for many users at once; per-user failures are reported, not fatal."""
+    return await service.bulk_set_capability(db, capability, payload.user_ids, enabled=payload.enabled, granted_by=context.id)
+
+
+@router.get("/presets", response_model=list[PresetRead])
+async def list_presets(db: AsyncSession = Depends(get_db)):
+    return await service.list_presets(db)
+
+
+@router.post("/presets", response_model=PresetRead, status_code=201, dependencies=[Depends(require_super_admin)])
+async def create_preset(payload: PresetWrite, context: UserContext = Depends(get_current_user_context), db: AsyncSession = Depends(get_db)):
+    return await service.save_preset(db, None, name=payload.name, description=payload.description, capabilities=payload.capabilities, created_by=context.id)
+
+
+@router.put("/presets/{preset_id}", response_model=PresetRead, dependencies=[Depends(require_super_admin)])
+async def update_preset(preset_id: uuid.UUID, payload: PresetWrite, context: UserContext = Depends(get_current_user_context), db: AsyncSession = Depends(get_db)):
+    return await service.save_preset(db, preset_id, name=payload.name, description=payload.description, capabilities=payload.capabilities, created_by=context.id)
+
+
+@router.delete("/presets/{preset_id}", status_code=204, dependencies=[Depends(require_super_admin)])
+async def remove_preset(preset_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
+    await service.delete_preset(db, preset_id)
+
+
+@router.post("/presets/{preset_id}/apply", dependencies=[Depends(require_super_admin)])
+async def apply_preset(preset_id: uuid.UUID, payload: PresetApply, context: UserContext = Depends(get_current_user_context), db: AsyncSession = Depends(get_db)):
+    """Apply a preset to many users: `add` grants its capabilities, `replace` also revokes the user's other plain ones."""
+    return await service.apply_preset(db, preset_id, payload.user_ids, mode=payload.mode, granted_by=context.id)
+
+
+@router.get("/projects", response_model=list[AdminProjectRead])
+async def list_all_projects(db: AsyncSession = Depends(get_db)):
+    """Every project with its team and privacy flag (admin panel; toggle via `PUT /projects/{id}/privacy`)."""
+    from app.features.access_control.models import Team
+
+    rows = await db.execute(select(Project, Team.name).join(Team, Team.id == Project.team_id).order_by(Team.name, Project.name))
+    return [AdminProjectRead(id=p.id, name=p.name, team_id=p.team_id, team_name=team_name, is_private=p.is_private) for p, team_name in rows.all()]
 
 
 @router.put(
