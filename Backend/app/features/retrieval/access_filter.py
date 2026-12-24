@@ -22,3 +22,11 @@ def accessible_documents_filter(
     if project_id is not None:
         conditions.append(Document.project_id == project_id)
     return (Document.status == DocumentStatus.READY) & or_(*conditions)
+
+
+def project_documents_filter(project_id: uuid.UUID) -> ColumnElement[bool]:
+    """Filter for the project file manager's content search (no conversation involved): READY documents of this project.
+
+    Same rule as `accessible_documents_filter` for the project knowledge base. The caller has already proven project
+    membership (`require_project_access`); conversation uploads are never included."""
+    return (Document.status == DocumentStatus.READY) & (Document.project_id == project_id)

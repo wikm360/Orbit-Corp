@@ -91,6 +91,7 @@ test('file manager API calls hit the project endpoints with the documented bodie
   await documentsApi.listFiles('p1', null);
   await documentsApi.listFiles('p1', 'f 1');
   await documentsApi.searchFiles('p1', 'گزارش ۱');
+  await documentsApi.searchFiles('p1', 'بند ۱۲', 'content');
   await documentsApi.createFolder('p1', 'New', null);
   await documentsApi.renameFolder('p1', 'f1', 'B');
   await documentsApi.renameDocument('p1', 'd1', 'x.pdf');
@@ -105,6 +106,7 @@ test('file manager API calls hit the project endpoints with the documented bodie
     'GET /projects/p1/files',
     'GET /projects/p1/files?folder_id=f%201',
     `GET /projects/p1/files/search?q=${encodeURIComponent('گزارش ۱')}`,
+    `GET /projects/p1/files/search?q=${encodeURIComponent('بند ۱۲')}&scope=content`,
     'POST /projects/p1/folders',
     'PATCH /projects/p1/folders/f1',
     'PATCH /projects/p1/documents/d1',
@@ -116,10 +118,10 @@ test('file manager API calls hit the project endpoints with the documented bodie
     'DELETE /projects/p1/archives/a1',
     'POST /projects/p1/documents/batch',
   ]);
-  assert.deepEqual(calls[3].body, { name: 'New', parent_id: null });
-  assert.deepEqual(calls[6].body, { ...selection, target_folder_id: 'f2', on_conflict: 'fail' });
-  assert.deepEqual(calls[7].body, { ...selection, target_folder_id: null, on_conflict: 'rename' });
-  assert.equal(calls[12].formData.get('folder_id'), 'f9');
+  assert.deepEqual(calls[4].body, { name: 'New', parent_id: null });
+  assert.deepEqual(calls[7].body, { ...selection, target_folder_id: 'f2', on_conflict: 'fail' });
+  assert.deepEqual(calls[8].body, { ...selection, target_folder_id: null, on_conflict: 'rename' });
+  assert.equal(calls[13].formData.get('folder_id'), 'f9');
 });
 
 test('requests are planned by file count and by bytes; a file bigger than the byte budget travels alone', () => {
@@ -164,4 +166,15 @@ test('a failed request is reported per file and still counts as sent so progress
   const result = await uploadFileBatches([f], async () => { throw new TypeError('offline'); }, undefined, () => true, (p) => { last = p; });
   assert.equal(result.rejected, 1);
   assert.equal(last.loadedBytes, last.totalBytes);
+});
+
+test('search highlights are split into plain and marked parts, tolerating overlaps and out-of-range offsets', () => {
+  const { highlightParts } = load('features/documents/lib/searchHighlight.ts');
+  assert.deepEqual(highlightParts('abcdef', [[1, 3], [2, 4]]), [
+    { text: 'a', mark: false }, { text: 'bc', mark: true }, { text: 'd', mark: true }, { text: 'ef', mark: false },
+  ]);
+  assert.deepEqual(highlightParts('abc', [[2, 99], [-5, 1]]), [
+    { text: 'a', mark: true }, { text: 'b', mark: false }, { text: 'c', mark: true },
+  ]);
+  assert.deepEqual(highlightParts('abc', []), [{ text: 'abc', mark: false }]);
 });

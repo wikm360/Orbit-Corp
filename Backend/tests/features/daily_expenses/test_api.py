@@ -119,7 +119,7 @@ async def test_multi_invoice_tanhoh_voucher_is_dated_by_the_ledger_and_lines_kee
     d = await detail(client, admin, batch["id"])
     assert [e["amount"] for e in d["entries"]] == ["33600000.00", "16250000.00", "3800000.00"]
     assert {e["level4_code"] for e in d["entries"]} == {"204060"}  # «کریمی-شهابی» ↔ «حامد کریمی - علی شهابی»
-    assert d["voucher_date"] == "1405/09/21" and d["rahkaran_last_date"] == "1405/09/21"  # newest voucher in Rahkaran, not an invoice date
+    assert d["voucher_date"] == "1405/09/21" and d["rahkaran_last_date"] == "1405/09/21"  # the last سند عطف in Rahkaran, not an invoice date
     assert not any(w["code"].startswith("voucher_date") for w in d["warnings"])
     assert d["header_description"] == "بابت 3 فقره فاکتور خوراکی و مصرفی و حمل = کریمی-شهابی"
 
@@ -407,10 +407,45 @@ async def test_spoken_vendor_account_becomes_level5_of_the_debit_and_falls_back_
     assert (await job(client, admin, batch["id"], "run"))["job_state"] == "done"
     debits = [l for l in (await detail(client, admin, batch["id"]))["lines"] if l["side"] == "debit"]
     assert [l["level5_code"] for l in debits] == ["208100", "204611", "204611"]  # vendor first, else the payee
-    assert "- فروشگاه نان بربری حسینی" in debits[0]["description"]
+    assert " - نان بربری حسینی " in debits[0]["description"]  # the title found in Rahkaran, not the spoken «فروشگاه …»
     # fixing the shop by hand sets the account and the edit makes the stored lines stale
     fixed = await client.put(f"{PREFIX}/{batch['id']}/entries/{second['id']}", json={"vendor_code": "208100", "vendor_matched_name": "نان بربری حسینی"}, headers=admin)
     assert fixed.json()["vendor_code"] == "208100" and "vendor_unmatched" not in fixed.json()["flags"]
     changed = await client.put(f"{PREFIX}/{batch['id']}/entries/{first['id']}", json={"vendor": "جای دیگر"}, headers=admin)
     assert changed.json()["vendor_code"] is None  # another shop was typed → the old account is dropped
     assert (await detail(client, admin, batch["id"]))["status"] == "analyzed"
+
+
+async def test_real_sample_vendors_shop_descriptor_payment_evidence_and_unknown_shops(client, admin, llm, rahkaran_stub):
+    """The user's real voice sample: «خانم نجف آبادی» is a seller (not the payee), whose account carries the shop in
+    parentheses; «زمزم و بهنوش» has no title match but was paid before; the two others have no account at all."""
+    rahkaran_stub["vendor_payments"] = {"زمزم": [("201824", 14), ("251487", 1)]}
+    llm["answer"] = {"doc_number_words": None, "payee": "ابوذر عبدی", "project": "چنگوله", "notes": [], "invoices": [
+        invoice("خوراکی", "111720", "شانزده میلیون ریال", "چهارده هفت و چهارصد و پنج", vendor="نمایندگی زمزم و بهنوش"),
+        invoice("خوراکی", "111720", "بیست و پنج میلیون ریال", "چهارده هفت چهارصد و پنج", vendor="مجموعه عطار جل"),
+        invoice("خوراکی", "111720", "بیست و چهار میلیون", None, vendor="سبزی خرد کنی، خانم نجف آبادی", items=["سبزی"]),
+        invoice("خوراکی", "111720", "بیست و چهار میلیون", None, vendor="سبزی خرد کنی، خانم نجف آبادی", items=["سبزی"]),
+        invoice("خوراکی", "111720", "بیست و شش میلیون ریال", None, vendor="شرکت بهنوش ایران"),
+    ]}
+    batch = await create(client, admin)
+    assert (await job(client, admin, batch["id"], "analyze"))["job_state"] == "done"
+    d = await detail(client, admin, batch["id"])
+    zamzam, attar, sabzi1, sabzi2, behnoush = d["entries"]
+    assert zamzam["vendor_code"] == "201824" and "vendor_evidence_match" in zamzam["flags"]
+    assert attar["vendor_code"] is None and "vendor_unmatched" in attar["flags"]
+    assert sabzi1["vendor_code"] == sabzi2["vendor_code"] == "204059"  # shop descriptor + owner → one account, not the 6 «نجف آبادی»s
+    assert behnoush["vendor_code"] is None and "vendor_unmatched" in behnoush["flags"]
+    assert (await job(client, admin, batch["id"], "run"))["job_state"] == "done"
+    debits = [l for l in (await detail(client, admin, batch["id"]))["lines"] if l["side"] == "debit"]
+    assert [l["level5_code"] for l in debits] == ["201824", "204611", "204059", "204059", "204611"]
+    assert "صدیقه نجف آبادی (سبزی خردکنی)" in debits[2]["description"]  # the account's own title is written
+    # the accountant confirms the evidence match once and wants it remembered for the next voucher
+    saved = await client.put(f"{PREFIX}/{batch['id']}/entries/{zamzam['id']}", json={"vendor_code": "201824", "vendor_matched_name": "سجاد منتظری", "remember_vendor": True}, headers=admin)
+    assert saved.status_code == 200 and "vendor_evidence_match" not in saved.json()["flags"]
+    rahkaran_stub["vendor_payments"] = {}
+    second = await create(client, admin)
+    llm["answer"] = {"doc_number_words": None, "payee": "ابوذر عبدی", "project": "چنگوله", "notes": [], "invoices": [
+        invoice("خوراکی", "111720", "یک میلیون ریال", None, vendor="نمایندگی زمزم و بهنوش")]}
+    assert (await job(client, admin, second["id"], "analyze"))["job_state"] == "done"
+    again = (await detail(client, admin, second["id"]))["entries"][0]
+    assert again["vendor_code"] == "201824" and not any(f.startswith("vendor_") for f in again["flags"])  # alias = automatic

@@ -43,7 +43,7 @@
 | auth | api/authApi.ts, hooks/useAuthStore.ts, screens/LoginScreen.tsx, types.ts؛ نشست، ورود/ثبت‌نام، نقش/توکن. |
 | branding | BrandingProvider.tsx, BrandLogo.tsx؛ branding پویا در کل اپ و لوگو. داده و CSS در shared/lib/branding.ts. |
 | chat | api/chatApi.ts, api/accountingApi.ts, hooks/useChat.ts, screens/ChatScreen.tsx؛ ChatWindow, MessageBubble, SourceCitation, SqlResultCard, MentionDropdown، وضعیت agent و export docx. |
-| documents | api/documentsApi.ts, hooks/useFileManager.ts, hooks/useBatchUpload.ts, lib/fileManager.ts, lib/batchUpload.ts, screens/DocumentsScreen.tsx؛ فایل‌منیجر، پوشه‌ها، batch upload، preview/viewer و archive. |
+| documents | api/documentsApi.ts, hooks/useFileManager.ts, hooks/useBatchUpload.ts, lib/fileManager.ts, lib/batchUpload.ts, screens/DocumentsScreen.tsx؛ فایل‌منیجر، پوشه‌ها، batch upload، preview/viewer و archive. جست‌وجو: سوییچ «نام | محتوا» (`scope` در `useFileManager`، ذخیره در localStorage `orbit.fileSearchScope`)؛ نتایج با همان `FileTable` رندر می‌شوند (مسیر پوشه زیر نام؛ در حالت محتوا snippetهای `SearchSnippets` با highlight و صفحه که viewer را روی همان صفحه باز می‌کنند). |
 | memory | api/memoryApi.ts, hooks/useProjectMemories.ts, MemoryScreen.tsx, فرم/کارت؛ حافظهٔ پروژه. |
 | workspace | WorkspaceScreen.tsx و shared/lib/workspaceApi.ts؛ مدیریت تیم‌ها، پروژه‌ها و membership. |
 | admin | api/adminApi.ts, hooks/useAdmin.ts (refresh(silent) بعد از هر mutation بدون وضعیت loading تمام‌صفحه), screens/AdminScreen.tsx (shell+تب‌ها), components/{UsersTab,UserDetail,TeamsTab,QuotaAdminPanel,ui.tsx}، lib/access.ts (نام/آواتار؛ سوییچ‌های دسترسی از `GET /admin/capabilities` می‌آیند)، admin.css (کلاس‌های `ad-*` فقط با توکن). |

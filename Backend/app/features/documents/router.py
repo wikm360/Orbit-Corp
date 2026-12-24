@@ -1,4 +1,6 @@
 import uuid
+from dataclasses import asdict
+from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,6 +27,7 @@ from app.features.documents.schemas import (
     FolderRead,
     FolderUpdate,
 )
+from app.features.retrieval import content_search
 from app.features.projects.models import Project
 from app.features.projects.permissions import DOCUMENTS
 
@@ -127,10 +130,18 @@ async def list_folder(
 @router.get("/projects/{project_id}/files/search", response_model=list[DocumentSearchHit])
 async def search_files(
     q: str,
+    scope: Literal["name", "content"] = "name",
     project: Project = Depends(require_project_access),
     db: AsyncSession = Depends(get_db),
 ):
-    return await folder_service.search_documents(db, project.id, q)
+    """`scope=name`: file names (case-insensitive substring). `scope=content`: the text inside READY files, ranked, with
+    snippets and page numbers (see features/retrieval/content_search.py)."""
+    if scope == "name":
+        return await folder_service.search_documents(db, project.id, q)
+    hits = await content_search.search_content(db, project.id, q)
+    return [
+        {"document": h.document, "path": h.path, "match": "content", "score": h.score, "snippets": [asdict(sn) for sn in h.snippets]} for h in hits
+    ]
 
 
 @router.get("/projects/{project_id}/folders", response_model=list[FolderRead])

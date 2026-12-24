@@ -43,11 +43,24 @@ FROM ai.ledger_lines
 WHERE counterparty_dl_code IN ({code_ph}) AND is_valid_for_reports = 1 AND credit > 0 AND sl_code = '111003'
   AND CHARINDEX(N'= ', line_description) > 0 AND voucher_date >= DATEADD(month, -18, GETDATE())
 """
-# Date of the newest voucher already booked (future-dated typos can't poison it: capped at today).
+# Date of the LAST «سند عطف» (accountant's rule): the voucher with the highest permanent serial (voucher_sequence = the
+# «عطف» number descriptions quote, e.g. «عطف 11529/1405») of the latest fiscal year — NOT the newest calendar date
+# (measured: the highest serial can carry an older date than the newest-dated voucher).
 SQL_LAST_VOUCHER_DATE = """
-SELECT MAX(voucher_date) AS last_date
+SELECT TOP 1 voucher_date AS last_date
 FROM ai.ledger_lines
-WHERE is_valid_for_reports = 1 AND voucher_date <= CAST(GETDATE() AS date)
+WHERE is_valid_for_reports = 1
+ORDER BY fiscal_year DESC, voucher_sequence DESC
+"""
+# Who was PAID with a description that quotes the shop's words («پرداخت … به نام X ( نمایندگی زمزم و بهنوش )»): a debit on a
+# payable (211…) or the prepayment account is a payment TO that counterparty. Patterns are bound parameters.
+SQL_VENDOR_PAYMENTS = """
+SELECT TOP 15 l.counterparty_dl_code, COUNT_BIG(*) AS hits
+FROM ai.ledger_lines l
+WHERE l.is_valid_for_reports = 1 AND l.counterparty_dl_code IS NOT NULL AND l.debit > 0
+  AND (l.sl_code LIKE '211%' OR l.sl_code = '111904') AND {conditions}
+GROUP BY l.counterparty_dl_code
+ORDER BY COUNT_BIG(*) DESC
 """
 _SHORT_STYLE = re.compile(r"^[^\s\-]+ ?- ?[^\s\-]+$")  # «کریمی-شهابی» — one word either side of the dash
 
@@ -70,8 +83,16 @@ class ExpenseReader(RahkaranReader):
         self._last_date: str | None = None
         self._last_date_read = False
 
+    async def vendor_payment_evidence(self, tokens: list[str]) -> list[tuple[str, int]]:
+        """[(account code, payments quoting ALL tokens)] — the slow description scan, run only for shops no title explains."""
+        if not tokens:
+            return []
+        conditions = " AND ".join(["CHARINDEX(%s, l.line_description + ' ' + l.voucher_description) > 0"] * len(tokens))
+        rows = await _query(SQL_VENDOR_PAYMENTS.format(conditions=conditions), tuple(tokens), 15)
+        return [(str(r["counterparty_dl_code"]).strip(), int(r.get("hits") or 0)) for r in rows]
+
     async def last_voucher_date(self) -> str | None:
-        """Jalali yyyy/mm/dd of the latest voucher in Rahkaran — the date a new expense voucher is booked on."""
+        """Jalali yyyy/mm/dd of the last «سند عطف» (highest serial of the latest fiscal year) — the new voucher's date."""
         if not self._last_date_read:
             rows = await _query(SQL_LAST_VOUCHER_DATE, (), 1)
             value = rows[0].get("last_date") if rows else None

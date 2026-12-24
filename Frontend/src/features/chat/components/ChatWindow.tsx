@@ -1,4 +1,4 @@
-import { KeyboardEvent, ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
+import { KeyboardEvent, ReactNode, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { Document } from "@/features/documents/types";
@@ -117,7 +117,7 @@ function ProjectPicker({
       : { top: rect.bottom + 6, left, width, maxHeight: Math.min(wanted, spaceBelow - 6) });
   }, [options]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return;
     placePopup();
     const onOutside = (event: PointerEvent) => {

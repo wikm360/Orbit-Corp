@@ -4,10 +4,15 @@ import { friendlyErrorMessage } from "@/shared/lib/errorMessages";
 import { documentsApi } from "../api/documentsApi";
 import { uploadFileBatches } from "../lib/batchUpload";
 import { type Clipboard, hasActiveWork, selectionFromKeys } from "../lib/fileManager";
-import type { BatchUploadResponse, DocumentSearchHit, FileSelection, FolderListing, OnConflict } from "../types";
+import type { BatchUploadResponse, DocumentSearchHit, FileSelection, FolderListing, OnConflict, SearchScope } from "../types";
 import type { BatchUploadHandler } from "./useBatchUpload";
 
 const POLL_MS = 3000;
+const SCOPE_STORAGE_KEY = "orbit.fileSearchScope";
+/** Typing pauses before a search runs; content search is heavier, so it waits a little longer. */
+const DEBOUNCE_MS: Record<SearchScope, number> = { name: 300, content: 500 };
+/** Content search needs this many characters (the server refuses fewer). */
+export const MIN_CONTENT_QUERY = 2;
 
 /** A move/copy refused with 409; the user may retry it keeping both names. */
 export interface PendingConflict {
@@ -26,9 +31,29 @@ export function useFileManager(projectId: string | null) {
   const [conflict, setConflict] = useState<PendingConflict | null>(null);
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<DocumentSearchHit[] | null>(null);
+  const [scope, setScopeState] = useState<SearchScope>("name");
+  const [searchError, setSearchError] = useState<string | null>(null);
   const requestRef = useRef(0);
   const sessionRef = useRef(0);
   const folderRef = useRef<string | null>(null);
+
+  // The chosen scope is remembered (read after mount so server and client render the same first frame).
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      try {
+        if (window.localStorage.getItem(SCOPE_STORAGE_KEY) === "content") setScopeState("content");
+      } catch { /* storage unavailable: keep the default */ }
+    }, 0);
+    return () => clearTimeout(timer);
+  }, []);
+
+  const setScope = useCallback((next: SearchScope) => {
+    setScopeState(next);
+    setHits(null); // hits of the other scope have a different shape
+    setSearchError(null);
+    setSelected(new Set());
+    try { window.localStorage.setItem(SCOPE_STORAGE_KEY, next); } catch { /* not persisted */ }
+  }, []);
 
   // A different project is a different tree: drop everything that belonged to the old one.
   useEffect(() => {
@@ -106,24 +131,39 @@ export function useFileManager(projectId: string | null) {
     });
   }, []);
 
-  const selectAll = useCallback((all: boolean) => {
-    setSelected(all && listing ? new Set([...listing.folders.map((f) => `f:${f.folder.id}`), ...listing.documents.map((d) => `d:${d.id}`)]) : new Set());
-  }, [listing]);
+  /** Selects exactly `keys` (what the table shows: the open folder or the search hits); no keys clears it. */
+  const selectAll = useCallback((keys: string[]) => setSelected(new Set(keys)), []);
 
-  // Search is debounced and ignores answers that arrive after the query changed.
+  // Search is debounced and ignores answers that arrive after the query or scope changed (the old request is aborted).
+  // It also re-runs when the listing reloads (after a rename/delete/move, or a status poll) so hits never show stale rows.
   useEffect(() => {
-    if (!projectId || !query.trim()) {
-      const timer = setTimeout(() => setHits(null), 0);
+    const text = query.trim();
+    if (!projectId || !text || (scope === "content" && text.length < MIN_CONTENT_QUERY)) {
+      const timer = setTimeout(() => { setHits(null); setSearchError(null); }, 0);
       return () => clearTimeout(timer);
     }
-    let cancelled = false;
+    const controller = new AbortController();
     const timer = setTimeout(() => {
-      documentsApi.searchFiles(projectId, query.trim())
-        .then((result) => { if (!cancelled) setHits(result); })
-        .catch((err) => { if (!cancelled) setError(friendlyErrorMessage(err, "جست‌وجو ناموفق بود.")); });
-    }, 300);
-    return () => { cancelled = true; clearTimeout(timer); };
-  }, [projectId, query]);
+      documentsApi.searchFiles(projectId, text, scope, controller.signal)
+        .then((result) => {
+          if (controller.signal.aborted) return;
+          setHits(result);
+          setSearchError(null);
+          // Only what is listed can stay selected, so an action never touches a row the user cannot see.
+          const alive = new Set(result.map((hit) => `d:${hit.document.id}`));
+          setSelected((current) => {
+            const next = new Set([...current].filter((key) => alive.has(key)));
+            return next.size === current.size ? current : next;
+          });
+        })
+        .catch((err) => {
+          if (controller.signal.aborted) return;
+          setHits([]);
+          setSearchError(friendlyErrorMessage(err, "جست‌وجو ناموفق بود."));
+        });
+    }, DEBOUNCE_MS[scope]);
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [projectId, query, scope, listing]);
 
   /** Runs one mutation: busy flag, error banner, then a fresh listing. Returns whether it succeeded. */
   const mutate = useCallback(async (action: () => Promise<unknown>, fallback: string): Promise<boolean> => {
@@ -229,8 +269,8 @@ export function useFileManager(projectId: string | null) {
   }, [projectId, load]);
 
   return {
-    folderId, listing, isLoading, error, selected, clipboard, busy, conflict, query, hits,
-    setQuery, setError, dismissConflict: () => setConflict(null),
+    folderId, listing, isLoading, error, selected, clipboard, busy, conflict, query, hits, scope, searchError,
+    setQuery, setScope, setError, dismissConflict: () => setConflict(null),
     refresh, open, toggle, selectAll, createFolder, renameItem, remove, retry, reprocessFresh, cancel,
     place, copyToClipboard, paste, uploadFiles,
     dismissArchive: async (archiveId: string) => { if (projectId) await mutate(() => documentsApi.dismissArchive(projectId, archiveId), "حذف رکورد ناموفق بود."); },

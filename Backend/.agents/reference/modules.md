@@ -59,7 +59,7 @@
 | `reembed.py` | CLI re-embed اسناد و حافظه پس از تغییر مدل embedding |
 | `ingestion/pipeline.py` | `IngestionStep`ها، `DEFAULT_PIPELINE`, `run_ingestion_pipeline(_sync)`, `_notify_conversation` |
 ### retrieval
-`access_filter.py` (`accessible_documents_filter`) · `service.py` (`Retriever`, `VectorRetriever`, `HybridRetriever`, `RerankingRetriever`, `parse_rerank_indexes`, `RetrievedChunk`, `query_terms`, `reciprocal_rank_fusion`, `get_retriever`).
+`access_filter.py` (`accessible_documents_filter`, `project_documents_filter`) · `content_search.py` (`parse_query`, `verify_chunk`, `search_content`؛ جست‌وجوی متن داخل فایل‌های پروژه برای File Manager) · `service.py` (`Retriever`, `VectorRetriever`, `HybridRetriever`, `RerankingRetriever`, `parse_rerank_indexes`, `RetrievedChunk`, `query_terms`, `reciprocal_rank_fusion`, `get_retriever`).
 ### memory
 `models.py` · `schemas.py` · `service.py` (`remember`, `recall`, `list_project_memories`, `get_memory`, `update_memory`, `delete_memory`) · `router.py`.
 ### chat

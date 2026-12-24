@@ -43,7 +43,14 @@ const crumbs = (id) => { const out = []; for (let f = folders.find((x) => x.id =
       }
       if (endpoint === '/projects/p1/files/search') {
         const q = url.searchParams.get('q').toLowerCase();
-        return json(docs.filter((d) => d.filename.toLowerCase().includes(q)).map((document) => ({ document, path: crumbs(document.folder_id).map((f) => f.name) })));
+        if (url.searchParams.get('scope') === 'content') {
+          // Mock content index: every ready document "contains" its own name plus a fixed sentence on page 3.
+          return json(docs.filter((d) => d.status === 'ready' && `مبلغ تعدیل ${d.filename}`.toLowerCase().includes(q)).map((document) => ({
+            document, path: crumbs(document.folder_id).map((f) => f.name), match: 'content', score: 1,
+            snippets: [{ page: 3, text: 'مبلغ تعدیل شماره ۲ پرداخت می‌شود', highlights: [[5, 10]] }],
+          })));
+        }
+        return json(docs.filter((d) => d.filename.toLowerCase().includes(q)).map((document) => ({ document, path: crumbs(document.folder_id).map((f) => f.name), match: 'name', snippets: [] })));
       }
       if (endpoint === '/projects/p1/folders' && method === 'POST') {
         const { name, parent_id } = body();
@@ -191,10 +198,34 @@ const crumbs = (id) => { const out = []; for (let f = folders.find((x) => x.id =
 
     // 9. search with path, then jump to the folder
     await page.getByLabel('جست‌وجوی نام فایل').fill('x2');
-    await page.getByRole('list', { name: 'نتایج جست‌وجو' }).getByText('ریشهٔ پروژه / قراردادها / bundle').waitFor();
-    await page.getByRole('button', { name: 'نمایش در پوشه' }).click();
+    const hitRow = page.getByTestId('document-row').filter({ hasText: 'x2.txt' });
+    await hitRow.getByText('ریشهٔ پروژه / قراردادها / bundle').waitFor();
+    // Same table as the folder view: name opens the viewer, row has a checkbox, rename works on the hit.
+    await hitRow.getByRole('button', { name: 'مشاهده x2.txt' }).waitFor();
+    await hitRow.getByRole('checkbox').check();
+    assert.equal(await page.getByRole('button', { name: 'تغییر نام', exact: true }).first().isEnabled(), true, 'toolbar acts on the selected hit');
+    await hitRow.getByRole('checkbox').uncheck();
+    await hitRow.getByRole('button', { name: 'نمایش x2.txt در پوشه' }).click();
     await page.getByTestId('document-row').filter({ hasText: 'x2.txt' }).waitFor();
     console.log('PASS: search shows the folder path and opens the folder');
+
+    // 9b. content scope: switch, snippet with page + highlight, min length, remembered choice
+    const ready = addDoc('contract-ready.txt', null, 'ready');
+    await page.getByRole('radio', { name: 'محتوا' }).click();
+    const box = page.getByLabel('جست‌وجو در محتوای فایل‌ها');
+    await box.fill('ت');
+    await page.getByText('حداقل ۲ نویسه').waitFor();
+    await box.fill('تعدیل');
+    const contentRow = page.getByTestId('document-row').filter({ hasText: ready.filename });
+    await contentRow.getByText('صفحهٔ ۳').waitFor();
+    assert.equal(await contentRow.locator('mark').innerText(), 'تعدیل');
+    assert.equal(await page.getByTestId('document-row').count(), docs.filter((d) => d.status === 'ready').length, 'only ready files are listed');
+    await page.reload();
+    await page.getByTestId('folder-row').first().waitFor();
+    assert.equal(await page.getByRole('radio', { name: 'محتوا' }).getAttribute('aria-checked'), 'true', 'scope is remembered');
+    await page.getByRole('radio', { name: 'نام' }).click();
+    assert.equal(await page.getByLabel('جست‌وجوی نام فایل').isVisible(), true);
+    console.log('PASS: content search shows snippets with page and highlight');
 
     // 10. members can browse but not change anything
     membership = 'member';

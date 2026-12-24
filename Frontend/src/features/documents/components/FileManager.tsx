@@ -8,14 +8,13 @@ import { toFaDigits } from "@/shared/lib/utils";
 import { useVolumeEnabled } from "@/features/volume-reports/hooks/useVolumeEnabled";
 import { documentsApi } from "../api/documentsApi";
 import { useBatchUpload } from "../hooks/useBatchUpload";
-import { useFileManager } from "../hooks/useFileManager";
+import { MIN_CONTENT_QUERY, useFileManager } from "../hooks/useFileManager";
 import { canDropOn, docKey, folderKey, selectionFromKeys, selectionSize } from "../lib/fileManager";
-import type { Document, FileSelection } from "../types";
+import type { Document, FileSelection, FolderListing, SearchScope } from "../types";
 import { ArchiveImportCard } from "./ArchiveImportCard";
 import { DocumentViewerModal } from "./DocumentViewerModal";
 import { ConflictDialog, DeleteDialog, NameDialog } from "./FileDialogs";
 import { DRAG_TYPE, FileTable, readDragged } from "./FileTable";
-import { StatusBadge } from "./StatusBadge";
 
 const formatMegabytes = (bytes: number) => (bytes / 1024 / 1024).toFixed(bytes >= 10 * 1024 * 1024 ? 0 : 1);
 
@@ -30,7 +29,16 @@ export function FileManager({ projectId, canManage }: { projectId: string; canMa
   const [dialog, setDialog] = useState<Dialog>(null);
   const files = useRef<HTMLInputElement>(null);
   const folder = useRef<HTMLInputElement>(null);
-  const { listing, selected } = fm;
+  const { selected } = fm;
+  const searching = fm.query.trim().length > 0;
+  // While searching, the toolbar and the table work on the hits instead of the open folder.
+  const listing = useMemo<FolderListing | null>(() => {
+    if (!searching) return fm.listing;
+    return { folder_id: null, breadcrumb: [], folders: [], documents: (fm.hits ?? []).map((hit) => hit.document), archives: [] };
+  }, [searching, fm.listing, fm.hits]);
+  const contentSearch = fm.scope === "content";
+  const snippets = useMemo(() => Object.fromEntries((fm.hits ?? []).map((hit) => [hit.document.id, hit.snippets ?? []])), [fm.hits]);
+  const locations = useMemo(() => Object.fromEntries((fm.hits ?? []).map((hit) => [hit.document.id, hit.path])), [fm.hits]);
 
   const selection = useMemo(() => selectionFromKeys(selected), [selected]);
   const count = selectionSize(selection);
@@ -48,6 +56,8 @@ export function FileManager({ projectId, canManage }: { projectId: string; canMa
     ? listing.documents.find((d) => docKey(d.id) === singleKey) ?? null
     : null;
   const [viewingDoc, setViewingDoc] = useState<Document | null>(null);
+  const [viewingPage, setViewingPage] = useState<number | null>(null);
+  const openViewer = (doc: Document, page?: number | null) => { setViewingPage(page ?? null); setViewingDoc(doc); };
   const [downloadingDocId, setDownloadingDocId] = useState<string | null>(null);
 
   const handleDownload = async (doc: Document) => {
@@ -72,7 +82,6 @@ export function FileManager({ projectId, canManage }: { projectId: string; canMa
   };
 
   const pasteHere = fm.clipboard && fm.clipboard.projectId === projectId;
-  const searching = fm.query.trim().length > 0;
   const acceptedFiles = report?.items.filter((item) => item.status === "accepted").length ?? 0;
   const rejected = report?.items.filter((item) => item.status === "rejected") ?? [];
 
@@ -87,7 +96,7 @@ export function FileManager({ projectId, canManage }: { projectId: string; canMa
         <span className="mx-1 h-5 w-px bg-gray-200" aria-hidden="true" />
         <Button type="button" size="sm" variant="ghost" disabled={!count} onClick={() => fm.copyToClipboard("cut")}>برش</Button>
         <Button type="button" size="sm" variant="ghost" disabled={!count} onClick={() => fm.copyToClipboard("copy")}>کپی</Button>
-        <Button type="button" size="sm" variant="ghost" disabled={!pasteHere || fm.busy} onClick={() => void fm.paste()}>
+        <Button type="button" size="sm" variant="ghost" disabled={!pasteHere || fm.busy || searching} onClick={() => void fm.paste()}>
           چسباندن{pasteHere && fm.clipboard ? ` (${toFaDigits(selectionSize(fm.clipboard.selection))})` : ""}
         </Button>
         <Button type="button" size="sm" variant="ghost" disabled={!singleKey} onClick={() => singleKey && setDialog({ kind: "rename", key: singleKey })}>تغییر نام</Button>
@@ -98,7 +107,7 @@ export function FileManager({ projectId, canManage }: { projectId: string; canMa
       </>}
       {singleDoc && (
         <>
-          <Button type="button" size="sm" variant="ghost" onClick={() => setViewingDoc(singleDoc)}>مشاهده</Button>
+          <Button type="button" size="sm" variant="ghost" onClick={() => openViewer(singleDoc)}>مشاهده</Button>
           <Button type="button" size="sm" variant="ghost" disabled={downloadingDocId === singleDoc.id} onClick={() => void handleDownload(singleDoc)}>دانلود</Button>
         </>
       )}
@@ -110,7 +119,8 @@ export function FileManager({ projectId, canManage }: { projectId: string; canMa
         </Button>
       )}
       <div className="ms-auto flex items-center gap-2">
-        <input type="search" value={fm.query} onChange={(event) => fm.setQuery(event.target.value)} placeholder="جست‌وجوی نام فایل…" aria-label="جست‌وجوی نام فایل" className="w-44 rounded-lg border border-gray-300 px-3 py-1.5 text-xs focus:border-teal-600 focus:outline-none" />
+        <ScopeSwitch value={fm.scope} onChange={fm.setScope} />
+        <input type="search" value={fm.query} onChange={(event) => fm.setQuery(event.target.value)} placeholder={contentSearch ? "جست‌وجو در متن فایل‌ها…" : "جست‌وجوی نام فایل…"} aria-label={contentSearch ? "جست‌وجو در محتوای فایل‌ها" : "جست‌وجوی نام فایل"} className={`${contentSearch ? "w-56" : "w-44"} rounded-lg border border-gray-300 px-3 py-1.5 text-xs focus:border-teal-600 focus:outline-none`} />
         <Button type="button" variant="ghost" size="sm" onClick={() => void fm.refresh()} disabled={fm.isLoading}>به‌روزرسانی</Button>
       </div>
     </div>
@@ -124,6 +134,8 @@ export function FileManager({ projectId, canManage }: { projectId: string; canMa
           : <Crumb label={crumb.name} onOpen={() => fm.open(crumb.id)} onDropItems={canManage ? (dragged) => dropOnFolder(dragged, crumb.id) : undefined} />}
       </span>)}
     </nav>}
+
+    {searching && contentSearch && <p className="mb-2 text-xs text-gray-500">فقط متن فایل‌های «آماده» جست‌وجو می‌شود؛ فایل‌های در حال پردازش بعد از آماده شدن پیدا می‌شوند.</p>}
 
     {fm.error && <p role="alert" className="mb-3 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{fm.error}</p>}
 
@@ -146,31 +158,35 @@ export function FileManager({ projectId, canManage }: { projectId: string; canMa
       {listing.archives.map((archive) => <ArchiveImportCard key={archive.id} archive={archive} canManage={canManage} onDismiss={(id) => void fm.dismissArchive(id)} />)}
     </div>}
 
-    {searching
-      ? <SearchResults
-          hits={fm.hits}
-          onShow={(folderId) => fm.open(folderId)}
-          onView={(doc) => setViewingDoc(doc)}
-          onDownload={(doc) => void handleDownload(doc)}
-        />
-      : fm.isLoading && !listing
-        ? <div className="space-y-3" aria-label="در حال بارگذاری اسناد">{[0, 1, 2].map((item) => <div key={item} className="h-10 animate-pulse rounded-xl bg-gray-100" />)}</div>
-        : listing && <FileTable
-          listing={listing}
-          selected={selected}
-          onToggle={fm.toggle}
-          onToggleAll={fm.selectAll}
-          onOpen={fm.open}
-          canManage={canManage}
-          cutKeys={cutKeys}
-          onDropOnFolder={dropOnFolder}
-          onRetry={(id) => void fm.retry({ document_ids: [id], folder_ids: [] })}
-          onReprocessFresh={(id) => void fm.reprocessFresh({ document_ids: [id], folder_ids: [] })}
-          onCancel={(id) => void fm.cancel({ document_ids: [id], folder_ids: [] })}
-          onRename={(key) => setDialog({ kind: "rename", key })}
-          onView={(doc) => setViewingDoc(doc)}
-          onDownload={(doc) => void handleDownload(doc)}
-        />}
+    {fm.isLoading && !listing && !searching
+      ? <div className="space-y-3" aria-label="در حال بارگذاری اسناد">{[0, 1, 2].map((item) => <div key={item} className="h-10 animate-pulse rounded-xl bg-gray-100" />)}</div>
+      : searching && fm.searchError
+        ? <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{fm.searchError}</p>
+        : searching && contentSearch && fm.query.trim().length < MIN_CONTENT_QUERY
+          ? <p className="py-6 text-center text-sm text-gray-400">برای جست‌وجو در متن فایل‌ها حداقل {toFaDigits(MIN_CONTENT_QUERY)} نویسه بنویسید.</p>
+        : searching && fm.hits === null
+        ? <p className="py-6 text-center text-sm text-gray-400">در حال جست‌وجو…</p>
+        : searching && listing?.documents.length === 0
+          ? <p className="py-6 text-center text-sm text-gray-400">{contentSearch ? "در متن هیچ فایل آماده‌ای این عبارت پیدا نشد." : "فایلی با این نام پیدا نشد."}</p>
+          : listing && <FileTable
+            listing={listing}
+            selected={selected}
+            onToggle={fm.toggle}
+            onToggleAll={(all) => fm.selectAll(all ? [...listing.folders.map((f) => folderKey(f.folder.id)), ...listing.documents.map((d) => docKey(d.id))] : [])}
+            onOpen={fm.open}
+            canManage={canManage}
+            cutKeys={cutKeys}
+            onDropOnFolder={dropOnFolder}
+            onRetry={(id) => void fm.retry({ document_ids: [id], folder_ids: [] })}
+            onReprocessFresh={(id) => void fm.reprocessFresh({ document_ids: [id], folder_ids: [] })}
+            onCancel={(id) => void fm.cancel({ document_ids: [id], folder_ids: [] })}
+            onRename={(key) => setDialog({ kind: "rename", key })}
+            onView={openViewer}
+            onDownload={(doc) => void handleDownload(doc)}
+            locations={searching ? locations : undefined}
+            snippets={searching && contentSearch ? snippets : undefined}
+            onShowInFolder={searching ? fm.open : undefined}
+          />}
 
     {dialog?.kind === "new-folder" && <NameDialog title="پوشهٔ جدید" submitLabel="ساخت" onSubmit={fm.createFolder} onClose={() => setDialog(null)} />}
     {dialog?.kind === "rename" && <NameDialog title="تغییر نام" initial={renameInitial} submitLabel="ذخیره" onSubmit={(name) => fm.renameItem(dialog.key, name)} onClose={() => setDialog(null)} />}
@@ -180,6 +196,7 @@ export function FileManager({ projectId, canManage }: { projectId: string; canMa
     <DocumentViewerModal
       projectId={projectId}
       document={viewingDoc}
+      initialPage={viewingPage}
       isOpen={Boolean(viewingDoc)}
       onClose={() => setViewingDoc(null)}
     />
@@ -198,28 +215,22 @@ function Crumb({ label, onOpen, onDropItems }: { label: string; onOpen: () => vo
   ><bdi>{label}</bdi></button>;
 }
 
-function SearchResults({
-  hits,
-  onShow,
-  onView,
-  onDownload,
-}: {
-  hits: { document: Document; path: string[] }[] | null;
-  onShow: (folderId: string | null) => void;
-  onView: (doc: Document) => void;
-  onDownload: (doc: Document) => void;
-}) {
-  if (hits === null) return <p className="text-sm text-gray-400">در حال جست‌وجو…</p>;
-  if (hits.length === 0) return <p className="py-6 text-center text-sm text-gray-400">فایلی با این نام پیدا نشد.</p>;
-  return <ul className="divide-y divide-gray-100 text-sm" aria-label="نتایج جست‌وجو">
-    {hits.map(({ document, path }) => <li key={document.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-      <div className="min-w-0"><p className="break-words font-medium text-gray-800"><bdi>{document.filename}</bdi></p><p className="text-xs text-gray-500"><bdi>{["ریشهٔ پروژه", ...path].join(" / ")}</bdi></p></div>
-      <div className="flex items-center gap-2">
-        <StatusBadge status={document.status} />
-        <Button type="button" variant="ghost" size="sm" onClick={() => onView(document)}>مشاهده</Button>
-        <Button type="button" variant="ghost" size="sm" onClick={() => onDownload(document)}>دانلود</Button>
-        <Button type="button" variant="ghost" size="sm" onClick={() => onShow(document.folder_id ?? null)}>نمایش در پوشه</Button>
-      </div>
-    </li>)}
-  </ul>;
+const SCOPES: { value: SearchScope; label: string }[] = [
+  { value: "name", label: "نام" },
+  { value: "content", label: "محتوا" },
+];
+
+/** Name | content switch next to the search box. */
+function ScopeSwitch({ value, onChange }: { value: SearchScope; onChange: (scope: SearchScope) => void }) {
+  return <div role="radiogroup" aria-label="محدودهٔ جست‌وجو" className="inline-flex overflow-hidden rounded-lg border border-gray-300 text-xs">
+    {SCOPES.map((scope) => <button
+      key={scope.value}
+      type="button"
+      role="radio"
+      aria-checked={value === scope.value}
+      title={scope.value === "name" ? "جست‌وجو فقط در نام فایل‌ها" : "جست‌وجو در متن داخل فایل‌ها (فقط فایل‌های آماده)"}
+      onClick={() => onChange(scope.value)}
+      className={`px-2.5 py-1.5 ${value === scope.value ? "bg-teal-600 text-white" : "bg-white text-gray-600 hover:bg-gray-50"}`}
+    >{scope.label}</button>)}
+  </div>;
 }

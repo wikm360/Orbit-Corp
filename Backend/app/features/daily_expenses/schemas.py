@@ -120,7 +120,8 @@ class EntryUpdate(BaseModel):
     vendor: str | None = None
     vendor_code: str | None = Field(default=None, max_length=20)  # Rahkaran account of the shop (""/null = clear)
     vendor_matched_name: str | None = None
-    confirm_vendor: bool = False  # accept an automatic (fuzzy) vendor match
+    confirm_vendor: bool = False  # accept an automatic (fuzzy / payment-evidence) vendor match
+    remember_vendor: bool = False  # with vendor_code: store «spoken shop → account» in the shared alias memory
     invoice_count: int | None = Field(default=None, ge=1, le=500)
     invoice_number: str | None = None
     amount: Decimal | None = Field(default=None, gt=0)

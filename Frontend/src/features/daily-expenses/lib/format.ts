@@ -64,6 +64,7 @@ export const FLAG_LABEL: Record<string, string> = {
   project_suggested_from_history: "پروژه: پیشنهاد از سابقه",
   prepayment_applied: "پیش‌پرداخت مصرف شد",
   vendor_fuzzy_match: "فروشنده: تطبیق تقریبی",
+  vendor_evidence_match: "فروشنده: از سوابق پرداخت",
   vendor_unmatched: "فروشنده در راهکاران پیدا نشد",
 };
 
@@ -88,6 +89,7 @@ export const ATTENTION_FLAGS = new Set([
   "equipment_unresolved",
   "multi_moein_balance",
   "vendor_fuzzy_match",
+  "vendor_evidence_match",
 ]);
 
 /** «پروژه بدون کد» وقتی دلیل دقیق‌تری هست تکراری است. */

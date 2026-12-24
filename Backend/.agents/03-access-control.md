@@ -138,6 +138,7 @@ Document.status == READY  AND  ( Document.conversation_id == :conversation_id
 - این فیلتر **داخل خود query برداری** اعمال می‌شود (نه بعد از آن) تا chunk غیرمجاز هرگز به LLM نرسد.
 - `conversation_id` عمداً non-optional است: `== None` در SQLAlchemy به `IS NULL` تبدیل می‌شود و اسناد پروژه را بی‌قید باز می‌کرد.
 - ابزارهای خواندن سند (`get_document_info`, `read_document_pages`, `read_entire_document`) از `_get_accessible_document` استفاده می‌کنند که همین فیلتر را روی یک سند اعمال می‌کند؛ پس مدل با حدس زدن UUID نمی‌تواند سند پروژه‌ی دیگر را بخواند (نتیجه: «Document not found or not accessible»).
+- **جست‌وجوی محتوا در File Manager** (`retrieval/content_search.py`) conversation ندارد و از `project_documents_filter(project_id)` در **همان فایل** استفاده می‌کند: `status == READY AND project_id == :project_id` (اسناد گفتگو هرگز). فقط پشت `require_project_access`.
 - `uploaded_by` فقط metadata است و **هیچ‌وقت دسترسی نمی‌دهد**.
 
 ## اصل «ابزار به آرگومان مدل اعتماد نمی‌کند»

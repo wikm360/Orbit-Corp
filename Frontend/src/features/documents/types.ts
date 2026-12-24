@@ -64,9 +64,22 @@ export interface FolderListing {
   archives: ArchiveImport[];
 }
 
+/** `name`: file names only. `content`: the extracted text inside ready files. */
+export type SearchScope = "name" | "content";
+
+/** A matching passage; `highlights` are [start, end) offsets into `text`. */
+export interface SearchSnippet {
+  page: number | null;
+  text: string;
+  highlights: [number, number][];
+}
+
 export interface DocumentSearchHit {
   document: Document;
   path: string[];
+  match?: SearchScope;
+  score?: number | null;
+  snippets?: SearchSnippet[];
 }
 
 /** What a file manager has selected; folders include everything inside them. */

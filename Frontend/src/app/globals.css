@@ -1554,6 +1554,16 @@ html[data-grid-calm="true"] .dot-grid-background { opacity: 0.14; }
   transition-duration: 160ms;
 }
 .orbit-canvas :is(input:not([type="checkbox"]):not([type="radio"]), textarea, select) { border-radius: var(--ocean-radius-control); }
+/* AntD Select (searchable) overlays its own <input> on the selected label; the global field styling (here and in
+   core/styles/hostpay.css, which loads later with the same specificity) would paint it as an opaque box and hide the
+   label. The extra class makes this win. Both AntD class generations are covered. */
+.orbit-canvas .orbit-select .ant-select-content input.ant-select-input,
+.orbit-canvas .orbit-select .ant-select-selection-search input.ant-select-selection-search-input {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
 .orbit-canvas table { font-size: 0.82rem; font-variant-numeric: tabular-nums; }
 
 /* Skeletons. */

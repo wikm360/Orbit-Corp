@@ -6,6 +6,7 @@ from sqlalchemy import func, select
 
 from app.core.config import get_settings
 from app.features.documents import service
+from app.features.documents.chunk_paths import chunk_search_text
 from app.features.documents.models import Document, DocumentChunk, DocumentStatus
 
 
@@ -484,3 +485,89 @@ async def test_refresh_chunk_paths_backfills_chunks_indexed_before_paths_existed
     assert await refresh_chunk_paths(db_session, uuid.UUID(pid)) == 1
     assert await refresh_chunk_paths(db_session, uuid.UUID(pid)) == 0  # idempotent
     assert (await _chunk_of(db_session, doc["id"])).chunk_metadata["path"] == "Zarand/x.txt"
+
+
+# --- content search ---------------------------------------------------------------------------------------------------
+
+
+async def _indexed(db_session, document_id: str, pages: list[str], *, status=DocumentStatus.READY) -> None:
+    """Marks the uploaded document READY and gives it one chunk per page (the embedding is irrelevant for lexical search)."""
+    document = await db_session.get(Document, uuid.UUID(document_id))
+    document.status = status
+    for index, content in enumerate(pages):
+        db_session.add(
+            DocumentChunk(
+                document_id=document.id,
+                content=content,
+                chunk_index=index,
+                embedding=[0.0] * get_settings().embedding_dimensions,
+                chunk_metadata={"page": index + 1},
+                # What the ingestion stores: the normalized path first, then the normalized body.
+                search_text=chunk_search_text(document.filename, content),
+            )
+        )
+    await db_session.commit()
+
+
+async def _content(client, headers, pid, q) -> list[dict]:
+    response = await client.get(f"/api/v1/projects/{pid}/files/search", params={"q": q, "scope": "content"}, headers=headers)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+async def test_content_search_finds_text_with_page_snippet_and_highlight(client, db_session):
+    leader, pid, _, _ = await _leader_with_project(client, "csearch")
+    folder = await _folder(client, leader, pid, "Contracts")
+    doc = await _upload(client, leader, pid, "alpha.txt", folder_id=folder["id"])
+    other = await _upload(client, leader, pid, "beta.txt")
+    await _indexed(db_session, doc["id"], ["مقدمه و تعاریف", "مبلغ تعدیل شماره ۲ طبق بند ۱۲ پرداخت می‌شود"])
+    await _indexed(db_session, other["id"], ["هیچ ربطی ندارد"])
+
+    hits = await _content(client, leader, pid, "تعديل  بند 12")  # Arabic ي and ASCII digits still match
+    assert [h["document"]["id"] for h in hits] == [doc["id"]]
+    hit = hits[0]
+    assert hit["match"] == "content" and hit["path"] == ["Contracts"]
+    snippet = hit["snippets"][0]
+    assert snippet["page"] == 2
+    highlighted = {snippet["text"][s:e] for s, e in snippet["highlights"]}
+    assert highlighted == {"تعدیل", "بند", "۱۲"}
+
+
+async def test_content_search_ignores_matches_that_come_only_from_the_file_name(client, db_session):
+    leader, pid, _, _ = await _leader_with_project(client, "cpath")
+    named = await _upload(client, leader, pid, "invoice-9000.txt")
+    await _indexed(db_session, named["id"], ["متن بدون آن عبارت"])
+    assert await _content(client, leader, pid, "invoice 9000") == []
+
+
+async def test_content_search_phrase_and_or_fallback_and_typo(client, db_session):
+    leader, pid, _, _ = await _leader_with_project(client, "cmodes")
+    doc = await _upload(client, leader, pid, "a.txt")
+    await _indexed(db_session, doc["id"], ["پرداخت نهایی پیمانکار پس از تحویل موقت انجام می شود"])
+
+    assert len(await _content(client, leader, pid, '"پرداخت نهایی"')) == 1
+    assert await _content(client, leader, pid, '"نهایی پرداخت"') == []  # phrase order matters
+    # three words, one of them absent: still found because two of three are enough
+    assert len(await _content(client, leader, pid, "پرداخت پیمانکار ضمانتنامه")) == 1
+    # OCR/typing noise: one letter off
+    assert len(await _content(client, leader, pid, "پیمانکر")) == 1
+
+
+async def test_content_search_only_sees_ready_documents_of_this_project(client, db_session):
+    leader, pid, team_id, _ = await _leader_with_project(client, "cscope")
+    other_pid = await _second_project(client, leader, team_id, "other")
+    pending = await _upload(client, leader, pid, "p.txt")
+    foreign = await _upload(client, leader, other_pid, "f.txt")
+    await _indexed(db_session, pending["id"], ["کلمه یکتا"], status=DocumentStatus.PROCESSING)
+    await _indexed(db_session, foreign["id"], ["کلمه یکتا"])
+    assert await _content(client, leader, pid, "یکتا") == []
+
+
+async def test_content_search_validates_the_query_and_defaults_to_name_scope(client):
+    leader, pid, _, _ = await _leader_with_project(client, "cvalid")
+    for bad in ("a", "از و", "   "):
+        response = await client.get(f"/api/v1/projects/{pid}/files/search", params={"q": bad, "scope": "content"}, headers=leader)
+        assert response.status_code == 400, bad
+    await _upload(client, leader, pid, "kept.txt")
+    by_name = (await client.get(f"/api/v1/projects/{pid}/files/search", params={"q": "kept"}, headers=leader)).json()
+    assert by_name[0]["match"] == "name" and by_name[0]["snippets"] == []

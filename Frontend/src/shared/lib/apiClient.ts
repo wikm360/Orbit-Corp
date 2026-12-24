@@ -121,6 +121,8 @@ interface RequestOptions {
   body?: unknown;
   formData?: FormData;
   headers?: Record<string, string>;
+  /** Aborts the request (superseded searches). */
+  signal?: AbortSignal;
 }
 
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
@@ -131,7 +133,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     headers["Content-Type"] = "application/json";
     body = JSON.stringify(options.body);
   }
-  const response = await authorizedFetch(path, { method: options.method ?? "GET", headers, body });
+  const response = await authorizedFetch(path, { method: options.method ?? "GET", headers, body, signal: options.signal });
   if (!response.ok) throw new ApiError(response.status, await parseErrorMessage(response), response.headers);
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;

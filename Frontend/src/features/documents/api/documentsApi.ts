@@ -9,6 +9,7 @@ import {
   Folder,
   FolderListing,
   OnConflict,
+  SearchScope,
 } from "../types";
 import { batchFormData } from "../lib/batchUpload";
 
@@ -35,8 +36,12 @@ export const documentsApi = {
   listFolders: (projectId: string) => apiRequest<Folder[]>(`/projects/${projectId}/folders`),
   listFiles: (projectId: string, folderId: string | null) =>
     apiRequest<FolderListing>(`/projects/${projectId}/files${folderId ? `?folder_id=${encodeURIComponent(folderId)}` : ""}`),
-  searchFiles: (projectId: string, query: string) =>
-    apiRequest<DocumentSearchHit[]>(`/projects/${projectId}/files/search?q=${encodeURIComponent(query)}`),
+  /** `scope` "name" keeps the original URL (no extra parameter); "content" searches inside the files. */
+  searchFiles: (projectId: string, query: string, scope: SearchScope = "name", signal?: AbortSignal) =>
+    apiRequest<DocumentSearchHit[]>(
+      `/projects/${projectId}/files/search?q=${encodeURIComponent(query)}${scope === "content" ? "&scope=content" : ""}`,
+      signal ? { signal } : {},
+    ),
   createFolder: (projectId: string, name: string, parentId: string | null) =>
     post<Folder>(`/projects/${projectId}/folders`, { name, parent_id: parentId }),
   renameFolder: (projectId: string, folderId: string, name: string) =>

@@ -2,7 +2,8 @@ import { Button } from "@/shared/components/ui/Button";
 import { OrbitIcon } from "@/shared/components/ui/OrbitIcon";
 import { formatDate, toFaDigits } from "@/shared/lib/utils";
 import { canDropOn, countTotal, docKey, dragSelection, folderKey, summarizeCounts } from "../lib/fileManager";
-import type { Document, FileSelection, FolderListing } from "../types";
+import type { Document, FileSelection, FolderListing, SearchSnippet } from "../types";
+import { SearchSnippets } from "./SearchSnippets";
 import { StatusBadge } from "./StatusBadge";
 
 export const DRAG_TYPE = "application/x-orbit-files";
@@ -17,7 +18,7 @@ export function readDragged(event: React.DragEvent): FileSelection | null {
 }
 
 /** The rows of one folder: subfolders first, then documents. Rows are draggable (managers) and folders are drop targets. */
-export function FileTable({ listing, selected, onToggle, onToggleAll, onOpen, canManage, cutKeys, onDropOnFolder, onRetry, onReprocessFresh, onCancel, onRename, onView, onDownload }: {
+export function FileTable({ listing, selected, onToggle, onToggleAll, onOpen, canManage, cutKeys, onDropOnFolder, onRetry, onReprocessFresh, onCancel, onRename, onView, onDownload, locations, snippets, onShowInFolder }: {
   listing: FolderListing;
   selected: Set<string>;
   onToggle: (key: string) => void;
@@ -30,8 +31,13 @@ export function FileTable({ listing, selected, onToggle, onToggleAll, onOpen, ca
   onReprocessFresh?: (documentId: string) => void;
   onCancel: (documentId: string) => void;
   onRename: (key: string) => void;
-  onView?: (document: Document) => void;
+  onView?: (document: Document, page?: number | null) => void;
   onDownload?: (document: Document) => void;
+  /** Search results only: folder path of each document (by id) and a way to jump to that folder. */
+  locations?: Record<string, string[]>;
+  /** Content-search results only: matching passages by document id. */
+  snippets?: Record<string, SearchSnippet[]>;
+  onShowInFolder?: (folderId: string | null) => void;
 }) {
   const total = listing.folders.length + listing.documents.length;
   if (total === 0) return <p className="py-6 text-center text-sm text-gray-400">این پوشه خالی است.</p>;
@@ -95,7 +101,7 @@ export function FileTable({ listing, selected, onToggle, onToggleAll, onOpen, ca
           const key = docKey(doc.id);
           return <tr key={key} data-testid="document-row" className={`border-b border-gray-100 last:border-0 ${selected.has(key) ? "bg-teal-50" : ""} ${cutKeys.has(key) ? "opacity-50" : ""}`} {...dragProps(key)}>
             <td className="py-2.5"><input type="checkbox" aria-label={`انتخاب ${doc.filename}`} checked={selected.has(key)} onChange={() => onToggle(key)} /></td>
-            <td className="max-w-xs py-2.5 pe-3 font-medium text-gray-800">
+            <td className={`${snippets ? "max-w-xl" : "max-w-xs"} py-2.5 pe-3 font-medium text-gray-800`}>
               {onView ? (
                 <button
                   type="button"
@@ -112,6 +118,8 @@ export function FileTable({ listing, selected, onToggle, onToggleAll, onOpen, ca
                   <span className="break-words"><bdi>{doc.filename}</bdi></span>
                 </span>
               )}
+              {locations?.[doc.id] && <p className="mt-0.5 ps-7 text-xs font-normal text-gray-500"><bdi>{["ریشهٔ پروژه", ...(locations[doc.id] ?? [])].join(" / ")}</bdi></p>}
+              {onView && snippets?.[doc.id] && <SearchSnippets snippets={snippets[doc.id] ?? []} onOpen={(page) => onView(doc, page)} />}
             </td>
             <td className="py-2.5">
               <StatusBadge status={doc.status} />
@@ -146,6 +154,7 @@ export function FileTable({ listing, selected, onToggle, onToggleAll, onOpen, ca
                     <span className="hidden sm:inline">دانلود</span>
                   </Button>
                 )}
+                {onShowInFolder && <Button type="button" variant="ghost" size="sm" onClick={() => onShowInFolder(doc.folder_id ?? null)} aria-label={`نمایش ${doc.filename} در پوشه`}>نمایش در پوشه</Button>}
                 {canManage && (doc.status === "failed" || doc.status === "cancelled") && <Button type="button" variant="secondary" size="sm" onClick={() => onRetry(doc.id)} aria-label={`تلاش مجدد برای ${doc.filename}`}>تلاش مجدد</Button>}
                 {canManage && doc.status !== "processing" && onReprocessFresh && (
                   <Button

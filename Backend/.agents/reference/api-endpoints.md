@@ -52,7 +52,7 @@
 | endpoint | دسترسی |
 |---|---|
 | `GET /projects/{id}/files?folder_id=` (بدون `folder_id` = ریشه) | عضو پروژه |
-| `GET /projects/{id}/files/search?q=` (نام فایل، با مسیر پوشه) | عضو پروژه |
+| `GET /projects/{id}/files/search?q=&scope=name\|content` — `name` (پیش‌فرض): نام فایل با مسیر پوشه. `content`: متن داخل فایل‌های READY، رتبه‌بندی‌شده؛ هر نتیجه `match`، `score` و حداکثر ۳ `snippets` (`page`، `text`، `highlights` = offsetهای [start,end) در `text`) دارد. حداقل ۲ نویسه و حداقل یک کلمه‌ی غیرتکراری (فقط stopword = 400)؛ `"عبارت دقیق"` پشتیبانی می‌شود؛ timeout ۵ ثانیه | عضو پروژه |
 | `POST /projects/{id}/folders` `{name,parent_id?}` (201؛ 409 نام تکراری) | manager |
 | `PATCH /projects/{id}/folders/{folder}` `{name}` | manager |
 | `POST /projects/{id}/files/move` `{document_ids,folder_ids,target_folder_id,on_conflict}` | manager |

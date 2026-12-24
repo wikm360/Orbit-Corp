@@ -16,6 +16,8 @@ interface DocumentViewerModalProps {
   document: Document | null;
   isOpen: boolean;
   onClose: () => void;
+  /** Page to open on (content-search hits). */
+  initialPage?: number | null;
 }
 
 function getFileExtension(filename: string): string {
@@ -48,11 +50,13 @@ function DocumentViewerDialog({
   document,
   isOpen,
   onClose,
+  initialPage,
 }: {
   projectId: string;
   document: Document;
   isOpen: boolean;
   onClose: () => void;
+  initialPage?: number | null;
 }) {
   const filename = document.filename;
   const initialDirectRender = isPdf(filename) || isImage(filename) || isText(filename);
@@ -69,7 +73,7 @@ function DocumentViewerDialog({
   const [previewError, setPreviewError] = useState<string | null>(null);
 
   const [isDownloading, setIsDownloading] = useState(false);
-  const [activePage, setActivePage] = useState<number>(1);
+  const [activePage, setActivePage] = useState<number>(initialPage && initialPage > 0 ? initialPage : 1);
   const [copied, setCopied] = useState(false);
 
   const ext = useMemo(() => getFileExtension(filename), [filename]);
@@ -258,7 +262,7 @@ function DocumentViewerDialog({
               <>
                 {isPdf(filename, contentType) && (
                   <iframe
-                    src={blobUrl}
+                    src={initialPage && initialPage > 1 ? `${blobUrl}#page=${initialPage}` : blobUrl}
                     className="h-[65vh] w-full rounded-xl border border-gray-200"
                     title={document.filename}
                   />
@@ -402,7 +406,7 @@ function DocumentViewerDialog({
   );
 }
 
-export function DocumentViewerModal({ projectId, document, isOpen, onClose }: DocumentViewerModalProps) {
+export function DocumentViewerModal({ projectId, document, isOpen, onClose, initialPage }: DocumentViewerModalProps) {
   if (!isOpen || !document) return null;
   return (
     <DocumentViewerDialog
@@ -410,6 +414,7 @@ export function DocumentViewerModal({ projectId, document, isOpen, onClose }: Do
       document={document}
       isOpen={isOpen}
       onClose={onClose}
+      initialPage={initialPage}
     />
   );
 }

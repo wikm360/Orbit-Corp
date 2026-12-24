@@ -38,6 +38,7 @@ export function EntryEditDialog({ batchId, entry, moeins, onClose, onSaved }: Pr
   const [docNo, setDocNo] = useState(entry.doc_number ?? "");
   const [vendor, setVendor] = useState(entry.vendor ?? "");
   const [vendorCode, setVendorCode] = useState(entry.vendor_code ?? "");
+  const [rememberVendor, setRememberVendor] = useState(true);
   const [items, setItems] = useState((entry.items ?? []).join("، "));
   const [description, setDescription] = useState(entry.description ?? "");
   const [busy, setBusy] = useState(false);
@@ -70,7 +71,10 @@ export function EntryEditDialog({ batchId, entry, moeins, onClose, onSaved }: Pr
     if (dateValue && dateValue !== (entry.entry_date ?? "")) out.entry_date = dateValue;
     if (trimmed(docNo) !== (entry.doc_number ?? "")) out.doc_number = trimmed(docNo) || null;
     if (trimmed(vendor) !== (entry.vendor ?? "")) out.vendor = trimmed(vendor) || null;
-    if (trimmed(vendorCode) !== (entry.vendor_code ?? "")) out.vendor_code = trimmed(vendorCode) || null;
+    if (trimmed(vendorCode) !== (entry.vendor_code ?? "")) {
+      out.vendor_code = trimmed(vendorCode) || null;
+      if (rememberVendor && trimmed(vendorCode) && trimmed(vendor)) out.remember_vendor = true;
+    }
     else if (entry.flags.includes("vendor_fuzzy_match")) out.confirm_vendor = true; // ذخیرهٔ فرم = تأیید تطبیق تقریبی
     const itemList = items.split(/[،,\n]/).map((i) => i.trim()).filter(Boolean);
     if (itemList.join("|") !== (entry.items ?? []).join("|")) out.items = itemList;
@@ -237,6 +241,12 @@ export function EntryEditDialog({ batchId, entry, moeins, onClose, onSaved }: Pr
           <label className={labelClass} htmlFor="de-vendor-code">کد حساب فروشگاه (سطح ۵ قلم بدهکار؛ خالی = «در وجه»)</label>
           <input id="de-vendor-code" dir="ltr" value={vendorCode} onChange={(e) => setVendorCode(e.target.value)} className={`${inputClass} text-left`} />
           {entry.vendor_matched_name && <p className="text-xs opacity-70 mt-1">حساب: {entry.vendor_matched_name}</p>}
+          {trimmed(vendorCode) !== (entry.vendor_code ?? "") && trimmed(vendorCode) && trimmed(vendor) && (
+            <label className="de-check">
+              <input type="checkbox" checked={rememberVendor} onChange={(e) => setRememberVendor(e.target.checked)} />
+              برای «{trimmed(vendor)}» همیشه همین حساب را به‌خاطر بسپار
+            </label>
+          )}
         </div>
         <div>
           <label className={labelClass} htmlFor="de-count">تعداد فاکتور در این ردیف</label>

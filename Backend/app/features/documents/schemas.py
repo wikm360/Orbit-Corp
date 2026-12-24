@@ -118,9 +118,20 @@ class FolderListing(BaseModel):
     archives: list[ArchiveImportRead]
 
 
+class SearchSnippet(BaseModel):
+    """A passage of a document that matched a content search. `highlights` are [start, end) offsets into `text`."""
+
+    page: int | None = None
+    text: str
+    highlights: list[tuple[int, int]] = []
+
+
 class DocumentSearchHit(BaseModel):
     document: DocumentRead
     path: list[str]
+    match: Literal["name", "content"] = "name"
+    score: float | None = None
+    snippets: list[SearchSnippet] = []
 
 
 class FolderCreate(BaseModel):

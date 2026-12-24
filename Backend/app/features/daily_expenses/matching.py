@@ -7,6 +7,7 @@ Rules carried over: names never reach logs/SQL, the model only proposes (never a
 never blocking.
 """
 
+import re
 from collections import Counter
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -149,7 +150,42 @@ async def resolve_payees(
     return unresolved
 
 
-_VENDOR_PREFIXES = ("فروشگاه", "مغازه", "فروشنده")
+# Words that say WHAT KIND of seller it is / how to address them — never part of the account's identity.
+_VENDOR_NOISE = frozenset(
+    "و فروشگاه مغازه فروشنده شرکت مجموعه نمایندگی خانم آقای آقا جناب حاج حاجی دکتر مهندس سرکار سید".split()
+)
+VENDOR_EVIDENCE_MIN_HITS = 3  # payments to the account that quote the shop's words
+VENDOR_EVIDENCE_DOMINANCE = 3  # …and the winner must beat the runner-up by this factor
+
+
+def vendor_tokens(text: str) -> list[str]:
+    """Identity words of a spoken shop («سبزی خرد کنی، خانم نجف آبادی» → سبزی خرد کنی نجف آبادی)."""
+    return [t for t in norm_key(text).split() if t not in _VENDOR_NOISE]
+
+
+def cover_match(tokens: list[str], candidates: list[rahkaran.DlCandidate]) -> list[rahkaran.DlCandidate]:
+    """Accounts whose title (owner name AND the shop descriptor in parentheses) contains EVERY spoken identity word.
+    A spoken pair may be one written word («خرد کنی» ↔ «خردکنی») and vice-versa. ≥2 words are required, so a lone
+    common word never selects an account; ties are returned together (the caller treats them as ambiguous)."""
+    if len(tokens) < 2:
+        return []
+    found: list[rahkaran.DlCandidate] = []
+    for c in candidates:
+        have = c.tokens | c.bigrams
+        i = covered = 0
+        ok = True
+        while i < len(tokens):
+            if tokens[i] in have:
+                i += 1
+            elif i + 1 < len(tokens) and tokens[i] + tokens[i + 1] in have:
+                i += 2
+            else:
+                ok = False
+                break
+            covered += 1
+        if ok and covered >= 2:
+            found.append(c)
+    return found
 
 
 async def resolve_vendors(
@@ -157,42 +193,78 @@ async def resolve_vendors(
     candidates: list[rahkaran.DlCandidate],
     aliases: dict[str, rahkaran.DlCandidate],
     emit: Emit,
+    *,
+    reader: Any = None,
+    exclude_codes: set[str] | None = None,
 ) -> None:
     """The shop / invoice stamp the user spoke → its Rahkaran account (level 5 of the DEBIT line, ahead of the payee).
-    Deterministic rungs only (no model, no slow evidence search): confirmed alias / exact title are applied; a single
-    fuzzy hit is applied but flagged `vendor_fuzzy_match` for confirmation; anything ambiguous or unknown is left empty
-    with `vendor_unmatched` (the payee is used as before). Spoken shop-type words («فروشگاه …») are also tried stripped."""
+    Ladder per DISTINCT spoken shop (no model call):
+      1. confirmed alias / exact title (also the part before/after «،», without «فروشگاه»/«خانم»… words)  → applied
+      2. single fuzzy title hit                                                                            → applied, flagged
+      3. every identity word found in ONE title incl. its parenthetical shop descriptor                    → applied, flagged
+      4. payments in the ledger that quote the shop's words («به نام X ( نمایندگی زمزم و بهنوش )»)         → applied, flagged
+    Nothing found → `vendor_unmatched` (not blocking): the payee stays level 5 exactly as before. Names that are not in
+    Rahkaran at all (a real case: «شرکت بهنوش ایران») must stay unmatched — a wrong account is worse than none."""
+    exclude = set(exclude_codes or ())
     groups: dict[str, list[Any]] = {}
     for e in entries:
         e.vendor_code = e.vendor_matched_name = None
-        e.flags = _drop(list(e.flags or []), "vendor_unmatched", "vendor_fuzzy_match")
+        e.flags = _drop(list(e.flags or []), "vendor_unmatched", "vendor_fuzzy_match", "vendor_evidence_match")
         raw = (e.vendor or "").strip()
         norm = norm_key(raw)
         if norm:
             groups.setdefault(norm, []).append(e)
     for norm, group in groups.items():
         raw = (group[0].vendor or "").strip()
-        variants = [(raw, norm)]
-        words = norm.split()
-        if len(words) > 1 and words[0] in _VENDOR_PREFIXES:
-            stripped = " ".join(words[1:])
-            variants.append((stripped, stripped))
+        parts = [p.strip() for p in re.split(r"[،,;؛]", raw) if p.strip()]
+        spoken = [raw, *(p for p in parts if p != raw)]
+        variants: list[tuple[str, str]] = []
+        for text in spoken:
+            core = " ".join(vendor_tokens(text))
+            for cand in (norm_key(text), core):
+                if cand and (text, cand) not in variants:
+                    variants.append((text, cand))
         outcome = rahkaran.MatchOutcome()
         for variant_raw, variant_norm in variants:
             outcome = rahkaran.match_person(variant_raw, variant_norm, candidates, aliases)
             if outcome.level4_code:
                 break
-        if outcome.level4_code:
-            flags = ["vendor_fuzzy_match"] if outcome.fuzzy else []
+        code, title, flag, how = outcome.level4_code, outcome.matched_name, ("vendor_fuzzy_match" if outcome.fuzzy else None), outcome.source
+        if not code:
+            tokens = vendor_tokens(raw)
+            covered = cover_match(tokens, candidates)
+            if len(covered) == 1:
+                code, title, flag, how = covered[0].dl_code, covered[0].dl_title, "vendor_fuzzy_match", "title"
+        if not code and reader is not None:
+            hit = await _vendor_from_payments(reader, vendor_tokens(raw), candidates, exclude)
+            if hit:
+                code, title, flag, how = hit[0], hit[1], "vendor_evidence_match", "evidence"
+        if code:
             for e in group:
-                e.vendor_code, e.vendor_matched_name = outcome.level4_code, outcome.matched_name
-                e.flags = sorted(set(e.flags or []) | set(flags))
-            await emit("info", f"فروشنده «{raw}»: تطبیق {outcome.source} → {outcome.level4_code}"
-                       + ("؛ تأیید شما لازم است" if outcome.fuzzy else ""))
+                e.vendor_code, e.vendor_matched_name = code, title
+                if flag:
+                    e.flags = sorted(set(e.flags or []) | {flag})
+            await emit("info", f"فروشنده «{raw}»: تطبیق {how} → {code}" + ("؛ تأیید شما لازم است" if flag else ""))
         else:
             for e in group:
                 e.flags = sorted(set(e.flags or []) | {"vendor_unmatched"})
             await emit("warn", f"فروشنده «{raw}» در راهکاران پیدا نشد؛ سطح ۵ از «در وجه» می‌آید")
+
+
+async def _vendor_from_payments(
+    reader: Any, tokens: list[str], candidates: list[rahkaran.DlCandidate], exclude: set[str]
+) -> tuple[str, str] | None:
+    """Accounts that were PAID with a description quoting the shop's words. Needs ≥2 identity words and a clear winner."""
+    if len(tokens) < 2:
+        return None
+    by_code = {c.dl_code: c for c in candidates}
+    rows = await reader.vendor_payment_evidence(tokens[:3])
+    ranked = sorted(((code, hits) for code, hits in rows if code in by_code and code not in exclude), key=lambda r: -r[1])
+    if not ranked or ranked[0][1] < VENDOR_EVIDENCE_MIN_HITS:
+        return None
+    if len(ranked) > 1 and ranked[0][1] < VENDOR_EVIDENCE_DOMINANCE * ranked[1][1]:
+        return None
+    return ranked[0][0], by_code[ranked[0][0]].dl_title
 
 
 def apply_display_names(entries: list[Any], display_by_code: dict[str, str]) -> None:

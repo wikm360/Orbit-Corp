@@ -122,7 +122,7 @@ def _desc_entry(e: DeEntry, catalog: dict[str, DeExpenseMoein]) -> DescEntry:
         count=e.invoice_count or 1,
         label=(moein.short_label if moein else (e.category_text or "")),
         items=list(e.items or []),
-        vendor=e.vendor,
+        vendor=(e.vendor_matched_name or e.vendor),  # the account title found in Rahkaran wins over the spoken name
         date=None if "date_defaulted" in (e.flags or []) else e.entry_date,  # a date nobody spoke is not written
         invoice_number=e.invoice_number,
         payee=(e.payee_name or e.matched_name or "").strip(),
@@ -131,8 +131,8 @@ def _desc_entry(e: DeEntry, catalog: dict[str, DeExpenseMoein]) -> DescEntry:
 
 def derive_fields(batch: DeBatch, entries: list[DeEntry], catalog: dict[str, DeExpenseMoein]) -> None:
     """Voucher date / sub-number / header / total / warnings from the invoices. Fields the user typed by hand
-    (`batch.overrides`) are left alone. Rules: the voucher is dated with the newest voucher already in Rahkaran
-    (`batch.rahkaran_last_date`; the invoice dates only go into the line descriptions — if the ledger could not be read
+    (`batch.overrides`) are left alone. Rules: the voucher is dated with the last voucher (by «عطف» serial) already in Rahkaran
+    (`batch.rahkaran_last_date` = the last «سند عطف»; the invoice dates only go into the line descriptions — if the ledger could not be read
     the LAST invoice's date is the stopgap, with a warning); «شماره فرعی» = the ناسین document number (the last one
     when several differ)."""
     overrides = set(batch.overrides or [])
@@ -311,14 +311,22 @@ async def update_entry(
     if "vendor" in fields and (entry.vendor or None) != (previous_vendor or None):
         # a different shop was typed → the old account no longer applies (re-set below if the user supplied one)
         entry.vendor_code = entry.vendor_matched_name = None
-        flags = _drop_flags(flags, "vendor_unmatched", "vendor_fuzzy_match")
+        flags = _drop_flags(flags, "vendor_unmatched", "vendor_fuzzy_match", "vendor_evidence_match")
     if "vendor_code" in fields:
         code = (payload.vendor_code or "").strip()
         entry.vendor_code = code or None
         entry.vendor_matched_name = (payload.vendor_matched_name or "").strip() or None if code else None
-        flags = _drop_flags(flags, "vendor_unmatched", "vendor_fuzzy_match")
+        flags = _drop_flags(flags, "vendor_unmatched", "vendor_fuzzy_match", "vendor_evidence_match")
+        if entry.vendor_code and payload.remember_vendor and norm_key(entry.vendor or ""):
+            alias_key = norm_key(entry.vendor or "")
+            alias = (await db.execute(select(DpPersonAlias).where(DpPersonAlias.alias_norm == alias_key))).scalar_one_or_none()
+            if alias is None:
+                alias = DpPersonAlias(alias_norm=alias_key)
+                db.add(alias)
+            alias.level4_code, alias.person_name = entry.vendor_code, entry.vendor_matched_name or entry.vendor_code
+            alias.confirmed_by = context.id
     elif payload.confirm_vendor:
-        flags = _drop_flags(flags, "vendor_fuzzy_match")
+        flags = _drop_flags(flags, "vendor_fuzzy_match", "vendor_evidence_match")
     if "items" in fields and payload.items is not None:
         entry.items = [i.strip() for i in payload.items if i and i.strip()][:6]
     if "invoice_count" in fields and payload.invoice_count:
@@ -670,7 +678,9 @@ class _JobRunner:
         unresolved = await matching.resolve_payees(
             entries, candidates, aliases, self.emit, titles=titles, tanhoh=tanhoh, defer_llm=settings.de_agent_enabled
         )
-        await matching.resolve_vendors(entries, candidates, aliases, self.emit)
+        await matching.resolve_vendors(
+            entries, candidates, aliases, self.emit, reader=reader, exclude_codes=set(tanhoh) | {e.level4_code for e in entries if e.level4_code}
+        )
         await self._progress(batch, 55, "تطبیق پروژه‌ها")
         await matching.resolve_projects(self.session, entries, batch.default_project_name, reader, self.emit)
         await self._check_cancel(batch)
@@ -773,7 +783,7 @@ class _JobRunner:
                     entry_no=e.entry_no, amount=e.amount or Decimal("0"), expense_moein=e.expense_moein,
                     l5_kind=moein.l5_kind, project_code=e.project_code, payee_code=e.level4_code, vendor_code=e.vendor_code,
                     payee_key=e.level4_code or e.payee_norm, is_tanhoh=(e.level4_code in tanhoh) if e.level4_code else False,
-                    description=desc, flags=[f for f in (e.flags or []) if f in ("fuzzy_match", "llm_match", "evidence_match", "vendor_fuzzy_match", "vendor_unmatched")
+                    description=desc, flags=[f for f in (e.flags or []) if f in ("fuzzy_match", "llm_match", "evidence_match", "vendor_fuzzy_match", "vendor_evidence_match", "vendor_unmatched")
                                              or str(f).startswith("project_")],
                 )
             )

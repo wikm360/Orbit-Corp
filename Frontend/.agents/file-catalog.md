@@ -108,11 +108,13 @@
 - src/features/documents/components/FileDialogs.tsx
 - src/features/documents/components/FileManager.tsx
 - src/features/documents/components/FileTable.tsx
+- src/features/documents/components/SearchSnippets.tsx
 - src/features/documents/components/StatusBadge.tsx
 - src/features/documents/hooks/useBatchUpload.ts
 - src/features/documents/hooks/useFileManager.ts
 - src/features/documents/lib/batchUpload.ts
 - src/features/documents/lib/fileManager.ts
+- src/features/documents/lib/searchHighlight.ts
 - src/features/documents/screens/DocumentsScreen.tsx
 - src/features/documents/types.ts
 - src/features/management-presentation/components/CompanyComparisonSlide.tsx

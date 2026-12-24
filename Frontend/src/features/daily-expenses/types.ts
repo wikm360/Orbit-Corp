@@ -153,6 +153,7 @@ export interface EntryUpdate {
   vendor_code?: string | null;
   vendor_matched_name?: string | null;
   confirm_vendor?: boolean;
+  remember_vendor?: boolean;
   invoice_count?: number;
   invoice_number?: string | null;
   amount?: string;
