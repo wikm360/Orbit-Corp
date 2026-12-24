@@ -32,7 +32,7 @@ export function VoiceCapture({
   if (recorder.isBusy) return <VoiceRecorderBar recorder={recorder} />;
   return (
     <Button variant="secondary" size="sm" onClick={() => void recorder.startHandsFree()} disabled={disabled || uploading} isLoading={uploading}>
-      {uploading ? "در حال تبدیل صدا به متن…" : "🎙 ضبط صدا"}
+      {uploading ? "در حال تبدیل صدا به متن…" : "ضبط صدا"}
     </Button>
   );
 }

@@ -24,7 +24,7 @@ import "../daily-expenses.css";
 import { ATTENTION_FLAGS, NEEDS_CONFIRMATION, formatDateTime, formatNumber, formatRial, toFa, warningText } from "../lib/format";
 import type { BatchDetail, Entry, ExpenseMoein, JobState } from "../types";
 
-const EMPTY_HINT = "مثال: «شماره سند هزار و چهارصد و پنج دو صفر چهل و هفت یازده، پروژه زرند-سیریز، در وجه … یک فقره فاکتور خوراکی به مبلغ … مورخ بیست و یک مهرماه …». چند فاکتور را پشت‌سرهم بگویید.";
+const EMPTY_HINT = "متن فاکتورها را بنویسید";
 
 /** «نیازمند توجه»: مشکل واقعی در فاکتور، یا تطبیق خودکاری که هنوز تأیید نشده. */
 function needsAttention(entry: Entry): boolean {
@@ -233,7 +233,7 @@ export function DailyExpensesScreen() {
       const check = await downloadVoucherFile(detail.id);
       setExportInfo(
         check.balanced
-          ? `سند دانلود شد — ${formatNumber(check.lineCount)} قلم · جمع بدهکار = جمع بستانکار = ${formatRial(check.debitTotal)} ✓`
+          ? `سند دانلود شد — ${formatNumber(check.lineCount)} قلم · جمع بدهکار = جمع بستانکار = ${formatRial(check.debitTotal)}`
           : "سند دانلود شد ولی جمع بدهکار و بستانکار یا جمع فاکتورها نمی‌خواند!",
       );
     } catch (caught) {
@@ -256,10 +256,9 @@ export function DailyExpensesScreen() {
       <PageHeader
         eyebrow="مالی"
         title="هزینه‌های روزانه"
-        description="فاکتورهای روز را با صدا یا متن بگویید؛ تشخیص نام‌ها، پروژه‌ها و نوع هزینه‌ها و ساخت یک سند واحد راهکاران خودکار است"
         actions={
           <Button size="sm" onClick={() => void createBatch()} isLoading={busy === "create"} disabled={busy !== null}>
-            + سند جدید
+            سند جدید
           </Button>
         }
       />
@@ -317,9 +316,7 @@ export function DailyExpensesScreen() {
               </div>
             </div>
 
-            <label className="dp-label" htmlFor="de-transcript">
-              متن (خروجی تشخیص گفتار هم اینجا می‌آید؛ غلط‌های آن را مدل در تحلیل اصلاح می‌کند. می‌توانید دستی هم بنویسید یا اصلاح کنید.)
-            </label>
+            <label className="dp-label" htmlFor="de-transcript">متن فاکتورها</label>
             <textarea
               id="de-transcript"
               className="dp-input de-textarea de-transcript"
@@ -342,7 +339,6 @@ export function DailyExpensesScreen() {
               <Button variant="ghost" size="sm" onClick={() => setVoucherOpen(true)} disabled={jobRunning}>
                 مشخصات سند
               </Button>
-              {entries.length > 0 && <span className="dp-cellsub">«تحلیل مجدد» فاکتورهای فعلی را با نتیجهٔ تازه جایگزین می‌کند (اصلاحات دستی از بین می‌رود).</span>}
             </div>
           </section>
 
@@ -396,7 +392,7 @@ export function DailyExpensesScreen() {
             {detail.warnings.length > 0 && (
               <div className="dp-warn de-warn" role="status">
                 {detail.warnings.map((warning, index) => (
-                  <span key={index}>⚠ {warningText(warning)}</span>
+                  <span key={index}>{warningText(warning)}</span>
                 ))}
               </div>
             )}
@@ -415,7 +411,7 @@ export function DailyExpensesScreen() {
             ) : lastRun && !jobRunning ? (
               <p className={cn("dp-statusline", lastRun.balanced ? "dp-statusline--mint" : "dp-statusline--danger")}>
                 آخرین ساخت: {formatNumber(lastRun.line_count)} قلم · جمع بدهکار {formatRial(lastRun.debit_total)} · جمع بستانکار {formatRial(lastRun.credit_total)}
-                {lastRun.balanced ? " · ✓ تراز و برابر جمع فاکتورها" : " · تراز نیست!"}
+                {lastRun.balanced ? " · تراز و برابر جمع فاکتورها" : " · تراز نیست!"}
               </p>
             ) : null}
           </section>

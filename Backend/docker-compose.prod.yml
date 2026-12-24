@@ -157,8 +157,12 @@ services:
   # The base file gates stt behind the `stt` profile for dev; production runs it by default (!reset).
   stt:
     <<: *hardened
+    # Engine switch (see services/stt-nava/README.md): default = Shenava-Koochik (NeMo). For Nava (whisper.cpp) set in .env
+    #   STT_BUILD_CONTEXT=./services/stt-nava   STT_IMAGE=orbit-stt-nava
+    # Rollback = delete those two lines and `docker compose up -d stt`.
+    image: ${STT_IMAGE:-backend-stt}
     build:
-      context: ./services/stt
+      context: ${STT_BUILD_CONTEXT:-./services/stt}
       args:
         PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.org/simple}
         HF_ENDPOINT: ${HF_ENDPOINT:-https://huggingface.co}

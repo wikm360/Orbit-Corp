@@ -44,6 +44,7 @@ COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml
 env مشترک اپ: `ENVIRONMENT=production`, `DEBUG=false`, `REQUEST_LOGGING_ENABLED=false`.
 
 **STT (پیام صوتی چت)**: سرویس `stt` (تصویر از `services/stt/Dockerfile`، مدل ~460MB در زمان build زیر `/models/model.nemo` bake می‌شود) عضو تنها شبکهٔ `app` است (بدون egress — هیچ دانلودی در runtime ندارد) و پیش‌فرضِ prod است (در base پشت `--profile stt` است تا dev اختیاری بماند). backend با `STT_API_BASE_URL: ${STT_API_BASE_URL:-http://stt:8765}` به آن وصل است؛ مقدار در `.env` آن را override می‌کند (مثلاً یک سرور LAN بیرونی). `read_only` + non-root + `mem_limit 3g`؛ ترنسکرایب CPU حدود ۲ ثانیه برای هر کلیپ ۳۰ ثانیه‌ای و درخواست‌ها سریالیز هستند. اگر `STT_API_BASE_URL` به ماشینی خارج از استک اشاره کند، آن ماشین باید از دید کانتینر backend reachable باشد.
+**موتور جایگزین Nava (whisper.cpp):** `services/stt-nava/` با همان قرارداد HTTP؛ سوییچ با `STT_BUILD_CONTEXT`/`STT_IMAGE` در `.env` (compose prod: `image: ${STT_IMAGE:-backend-stt}`). روی سرور فعلی (i5-3470، فقط AVX) هر کلیپ ~۵۰ ثانیه طول می‌کشد (در برابر ~۲ ثانیه‌ی Shenava) ولی دقتش عالی است؛ جزئیات و rollback: [`services/stt-nava/README.md`](../../services/stt-nava/README.md). image قدیمی روی سرور: `orbit-stt:shenava-koochik`.
 
 ## Caddy (`infra/caddy/`)
 - image `caddy:2.11.7-alpine`، کاربر غیر root؛ داخل کانتینر روی **8443** (HTTPS یا HTTP) و **8080** (healthcheck `/healthz`، منتشر نمی‌شود) گوش می‌دهد. compose: `${BIND_IP:-127.0.0.1}:${PUBLIC_PORT:-443}:8443`.

@@ -199,7 +199,7 @@ html.hp-custom-cursor-enabled * { cursor: none !important; }
 }
 
 /* Recording bar: swaps in for the composer while the mic is held (same radius/border language). */
-.chat-recorder { position: relative; display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 6px 10px; border: 1px solid var(--accent-border); border-radius: var(--r-card); background: var(--bg-panel-solid); box-shadow: 0 0 0 3px var(--accent-soft); animation: chat-recorder-in var(--dur-base) var(--ease-spring) both; }
+.chat-recorder { position: relative; display: flex; min-width: 0; max-width: 100%; box-sizing: border-box; align-items: center; gap: 8px; min-height: 52px; padding: 6px 10px; border: 1px solid var(--accent-border); border-radius: var(--r-card); background: var(--bg-panel-solid); box-shadow: 0 0 0 3px var(--accent-soft); animation: chat-recorder-in var(--dur-base) var(--ease-spring) both; }
 .chat-recorder[data-processing="true"] { border-color: var(--border-soft); box-shadow: none; }
 .chat-recorder__cancel { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; flex-basis: 34px; border: 0; border-radius: var(--r-md); color: var(--text-muted); background: var(--bg-panel-2); transition: transform var(--dur-fast) var(--ease-out), color var(--dur-fast) ease, background-color var(--dur-fast) ease; }
 .chat-recorder__cancel:hover { color: var(--text-primary); background: var(--bg-row-hover); }
@@ -208,7 +208,7 @@ html.hp-custom-cursor-enabled * { cursor: none !important; }
 .chat-recorder__dot { width: 9px; height: 9px; flex-basis: 9px; border-radius: var(--r-pill); background: var(--danger); animation: chat-rec-dot 1.2s var(--ease-in-out) infinite; }
 @keyframes chat-rec-dot { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 .chat-recorder__timer { font-size: .8rem; font-variant-numeric: tabular-nums; color: var(--text-primary); }
-.chat-recorder__wave { flex: 1; min-width: 0; height: 30px; }
+.chat-recorder__wave { display: block; flex: 1 1 0; width: 0; max-width: 100%; min-width: 0; height: 30px; }
 .chat-recorder__hint { font-size: .72rem; color: var(--text-muted); white-space: nowrap; }
 .chat-recorder__locked-actions { display: flex; align-items: center; gap: 6px; }
 .chat-recorder__send { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; flex-basis: 38px; border: 0; border-radius: var(--r-md); color: var(--text-on-accent); background: var(--accent); transition: background-color var(--dur-fast) ease, transform var(--dur-fast) var(--ease-out); }

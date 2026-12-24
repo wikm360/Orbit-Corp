@@ -21,7 +21,6 @@ export function PersonChip({ source, confirmed }: { source: string | null; confi
   return (
     <StatusPill tone={pending ? "violet" : "mint"}>
       {PERSON_SOURCE_LABEL[source] ?? source}
-      {pending ? " ⏳" : confirmed ? " ✓" : ""}
     </StatusPill>
   );
 }
