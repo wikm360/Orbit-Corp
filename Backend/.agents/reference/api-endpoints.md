@@ -68,18 +68,19 @@
 ## Chat
 | endpoint | کار |
 |---|---|
-| `POST /chat` `{message, conversation_id?}` | چت شخصی: turn را در پس‌زمینه شروع می‌کند و پاسخ SSE آن را دنبال می‌کند؛ 409 اگر هنوز پاسخ می‌دهد ([../flows/chat-personal-sse.md](../flows/chat-personal-sse.md)) |
+| `GET /chat/runtime-settings` | تنظیم مؤثر قابل‌نمایش چت، از جمله `forced_reasoning_effort`؛ null یعنی انتخاب با کلاینت است |
+| `POST /chat` `{message, conversation_id?, reasoning_effort?}` | چت شخصی: turn را در پس‌زمینه شروع می‌کند و پاسخ SSE آن را دنبال می‌کند؛ 409 اگر هنوز پاسخ می‌دهد ([../flows/chat-personal-sse.md](../flows/chat-personal-sse.md)). مقدار env غیرخالی انتخاب درخواست را override می‌کند |
 | `GET /chat/conversations/{id}/stream?message_id=<uuid>` | اتصال دوباره به پاسخ در حال تولید: `snapshot` سپس رویدادهای زنده تا `done` (فقط مالک) |
 | `POST /chat/conversations/{id}/stop` | توقف پاسخ در حال تولید، متن جزئی حفظ می‌شود → `{stopped: bool}` (فقط مالک) |
 | `POST /chat/conversations` · `GET /chat/conversations` | ساخت / لیست (هر مورد `has_active_turn`) |
 | `GET /chat/conversations/{id}` | `ConversationDetail` (با `messages`) |
 | `PATCH /chat/conversations/{id}` `{linked_project_id (الزامی, nullable), title?}` | |
 | `GET /chat/conversations/{id}/messages?after=<uuid>` | catch-up |
-| `POST /chat/conversations/{id}/messages` `{content}` | پیام گروهی (فقط group) |
+| `POST /chat/conversations/{id}/messages` `{content, reasoning_effort?}` | پیام گروهی (فقط group)؛ برای پاسخ AI، effort درخواست استفاده می‌شود مگر env آن را اجبار کرده باشد |
 | `GET /chat/conversations/{id}/documents` | وضعیت اسناد گفتگو |
 | `GET /chat/conversations/{id}/documents/{doc}/file` و `/download` و `/preview` | دسترسی گفتگو (فایل/دانلود/پیش‌نمایش) |
 | `POST /chat/conversations/{id}/documents` · `/documents/batch` | آپلود سند گفتگو |
-| `POST /chat/conversations/{id}/voice` (multipart: `file` WAV 16k mono, `duration_seconds`, `peaks`) | پیام صوتی: STT همگام و ذخیره به‌عنوان Message با `content`=transcript → `VoiceMessageResponse{message, turn_started, assistant_message_id?}`. شخصی: turn بعد از ذخیره شروع می‌شود (attach با `GET …/stream`)؛ گروهی: مثل متن فقط با trigger. `enforce_quota` دارد. STT failure → پیام با `transcription_status=failed` ذخیره می‌شود (retry پایین). |
+| `POST /chat/conversations/{id}/voice` (multipart: `file` WAV 16k mono, `duration_seconds`, `peaks`, `reasoning_effort?`) | پیام صوتی: STT همگام و ذخیره به‌عنوان Message با `content`=transcript → `VoiceMessageResponse{message, turn_started, assistant_message_id?}`. شخصی: turn بعد از ذخیره شروع می‌شود (attach با `GET …/stream`)؛ گروهی: مثل متن فقط با trigger. `enforce_quota` دارد. STT failure → پیام با `transcription_status=failed` ذخیره می‌شود (retry پایین). |
 | `GET /chat/conversations/{id}/messages/{mid}/audio` | پخش کلیپ صوتی (audio/wav)؛ پیام باید متعلق به همان گفتگو و دارای `audio_path` باشد |
 | `POST /chat/conversations/{id}/messages/{mid}/transcribe` | retry ترنسکرایب؛ فقط sender؛ شخصی: در صورت نبود turn فعال، turn شروع می‌شود؛ گروهی: broadcast `message_updated` |
 | `WS /chat/conversations/{id}/ws?token=<access>` | رویدادهای زنده |
@@ -219,8 +220,20 @@
 ### واگذاری دسترسی (در router ادمین)
 `PUT /admin/users/{user_id}/technical-office-access` با بدنه `{enabled}` — فقط super_admin (الگوی `accounting-access`): هدف super_admin → 400؛ `granted_by/at` ست/پاک می‌شود؛ پاسخ `UserRead` شامل `technical_office_access` و `technical_office_access_granted_at`. فلگ در `/auth/me` هم برمی‌گردد.
 
+## daily-expenses (فقط با `DAILY_EXPENSES_ENABLED=true`)
+پیشوند `/api/v1/daily-expenses`؛ همه‌ی مسیرها `require_daily_payments_access` (همان permission مستقل پرداختی‌ها؛ در service هم دوباره چک می‌شود)؛ batch فقط برای سازنده/ادمین (غیرمالک = 404). جزئیات و قواعد: [../flows/daily-expenses.md](../flows/daily-expenses.md).
+| مسیر | کار |
+|---|---|
+| `POST /` `{transcript?, default_project_name?}` · `GET /` · `GET /{id}` · `PUT /{id}` | ساخت/فهرست/جزئیات (فاکتورها + اقلام)/ویرایش رونوشت، پروژه‌ی پیش‌فرض و فیلدهای مشتق (`voucher_date`, `sub_number`, `header_description` → override) |
+| `POST /{id}/voice` (multipart: `file` WAV 16kHz، `duration_seconds`) | STT مشترک چت؛ متن به رونوشت اضافه می‌شود (سقف `VOICE_MAX_*`) |
+| `POST /{id}/analyze` (202) · `POST /{id}/run` (202) · `GET /{id}/job?after_seq=` · `POST /{id}/cancel` | job پس‌زمینه (پیشرفت/لاگ/لغو)؛ run بدون مبلغ/معین هزینه → 400 |
+| `PUT /{id}/entries/{eid}` · `DELETE /{id}/entries/{eid}` | اصلاح فاکتور: مبلغ/تاریخ/نام/نوع، `expense_moein` (+`remember_category`)، `level4_code`، `project_code`، `accept_suggestion`، `accept_project_suggestion`، `confirm_match` |
+| `POST /aliases` | alias شخص (مشترک با پرداختی‌ها) |
+| `GET /settings/moeins` · `PUT /settings/moeins/{sl_code}` | کاتالوگ معین‌های هزینه (`short_label`, `l5_kind`, `enabled`) |
+| `GET /{id}/export` | xlsx ۵۰ ستونی؛ هدرها `X-Line-Count X-Debit-Total X-Credit-Total X-Balanced` |
+
 ## daily-payments (فقط با `DAILY_PAYMENTS_ENABLED=true`)
-پیشوند `/api/v1/daily-payments`؛ **همه** مسیرها `Depends(require_accounting_access)` دارند (دسترسی مالی `can_use_accounting`؛ در service هم دوباره چک می‌شود) و batch فقط برای سازنده و ادمین‌هاست (غیرمالک = 404). با فلگ خاموش کل router ثبت نمی‌شود (404). جزئیات و قواعد R1–R12: [../flows/daily-payments.md](../flows/daily-payments.md).
+پیشوند `/api/v1/daily-payments`؛ **همه** مسیرها `Depends(require_daily_payments_access)` دارند (permission مستقل `daily_payments_access`، نه `can_use_accounting`؛ در service هم دوباره چک می‌شود) و batch فقط برای سازنده و ادمین‌هاست (غیرمالک = 404). با فلگ خاموش کل router ثبت نمی‌شود (404). جزئیات و قواعد R1–R12: [../flows/daily-payments.md](../flows/daily-payments.md).
 
 | مسیر | شرح |
 |---|---|

@@ -1,10 +1,13 @@
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 
 from app.features.agent.schemas import SourceCitation  # noqa: F401 - re-exported for existing importers
 from app.features.chat.models import ConversationType, SenderType
+
+ReasoningEffort = Literal["none", "minimal", "low", "medium", "high", "xhigh", "max"]
 
 
 class MessageRead(BaseModel):
@@ -91,10 +94,12 @@ class ConversationUpdate(BaseModel):
 class ChatRequest(BaseModel):
     conversation_id: uuid.UUID | None = None
     message: str
+    reasoning_effort: ReasoningEffort | None = None
 
 
 class GroupMessageCreate(BaseModel):
     content: str
+    reasoning_effort: ReasoningEffort | None = None
 
 
 class VoiceMessageResponse(BaseModel):

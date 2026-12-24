@@ -1,4 +1,4 @@
-import { KeyboardEvent, useCallback, useEffect, useId, useRef, useState } from "react";
+import { KeyboardEvent, ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { Document } from "@/features/documents/types";
@@ -6,6 +6,7 @@ import { useBatchUpload, type BatchUploadHandler } from "@/features/documents/ho
 import { BatchUploadSummary } from "@/features/documents/components/BatchUploadSummary";
 import { DOCUMENT_ACCEPT } from "@/features/documents/lib/batchUpload";
 import { AgentActivity, ChatMessage } from "../types";
+import type { ReasoningEffort } from "../api/chatApi";
 import { MessageBubble } from "./MessageBubble";
 import { MentionDropdown, MentionItem } from "./MentionDropdown";
 import { AgentActivityBanner } from "./AgentActivityBanner";
@@ -31,6 +32,10 @@ interface ChatWindowProps {
   isLoadingConversation?: boolean;
   error: string | null;
   onSend: (text: string) => void;
+  /** Current choice ("" = model default, nothing is sent). */
+  reasoningEffort?: ReasoningEffort | "";
+  /** Present only when the server lets the user choose (LLM_REASONING_EFFORT is empty); absent = control hidden. */
+  onReasoningEffortChange?: (effort: ReasoningEffort | "") => void;
   /** Present when the backend exposes voice messages: hold-to-record mic + playback helpers. */
   onSendVoice?: (voice: RecordedVoice) => void;
   onVoiceError?: (message: string) => void;
@@ -56,6 +61,17 @@ interface ChatWindowProps {
 const MAX_TEXTAREA_HEIGHT_PX = 200;
 const AI_TRIGGER_TOKEN = process.env.NEXT_PUBLIC_AI_TRIGGER_TOKEN ?? "@bot";
 
+const REASONING_OPTIONS: { value: ReasoningEffort | ""; label: string; description: string }[] = [
+  { value: "", label: "پیش‌فرض مدل", description: "تنظیمی به مدل ارسال نمی‌شود" },
+  { value: "none", label: "خاموش", description: "بدون تفکر؛ سریع‌ترین پاسخ" },
+  { value: "minimal", label: "خیلی کم", description: "مناسب پرسش‌های ساده" },
+  { value: "low", label: "کم", description: "تفکر کوتاه، پاسخ سریع" },
+  { value: "medium", label: "متوسط", description: "تعادل سرعت و دقت" },
+  { value: "high", label: "زیاد", description: "دقیق‌تر برای مسئله‌های سخت" },
+  { value: "xhigh", label: "خیلی زیاد", description: "تحلیل عمیق، کندتر" },
+  { value: "max", label: "حداکثری", description: "بیشترین تفکر؛ کندترین پاسخ" },
+];
+
 function ProjectPicker({
   value,
   options,
@@ -63,31 +79,43 @@ function ProjectPicker({
   onChange,
   disabled = false,
   ariaLabel = "اتصال اختیاری به پروژه",
+  prefix,
+  icon,
+  alwaysSelected = false,
 }: {
   value: string;
-  options: { value: string; label: string }[];
+  options: { value: string; label: string; description?: string }[];
   placeholder: string;
   onChange: (value: string) => void;
   disabled?: boolean;
   ariaLabel?: string;
+  /** Muted label before the selected text in the trigger (e.g. «تفکر:»). */
+  prefix?: string;
+  icon?: ReactNode;
+  /** Treat even the empty value as a real selection (options list has an explicit "default" entry). */
+  alwaysSelected?: boolean;
 }) {
   const id = useId();
   const buttonRef = useRef<HTMLButtonElement>(null);
   const popupRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
-  const [position, setPosition] = useState({ top: 0, left: 0, width: 220 });
+  const [position, setPosition] = useState<{ top?: number; bottom?: number; left: number; width: number; maxHeight?: number }>({ top: 0, left: 0, width: 220 });
   const selected = options.find((option) => option.value === value);
 
   const placePopup = useCallback(() => {
     const rect = buttonRef.current?.getBoundingClientRect();
     if (!rect) return;
     const width = Math.min(Math.max(rect.width, 220), window.innerWidth - 24);
-    const height = Math.min(256, Math.max(96, options.length * 40 + 12), window.innerHeight - 24);
-    const below = window.innerHeight - rect.bottom - 12;
-    const top = below >= Math.min(height, 160) || rect.top < height ? rect.bottom + 6 : rect.top - height - 6;
+    const wanted = options.some((option) => option.description) ? 440 : 256;
+    const spaceBelow = window.innerHeight - rect.bottom - 12;
+    const spaceAbove = rect.top - 12;
+    const openAbove = spaceBelow < Math.min(wanted, 220) && spaceAbove > spaceBelow;
     const left = Math.max(12, Math.min(rect.right - width, window.innerWidth - width - 12));
-    setPosition({ top: Math.max(12, Math.min(top, window.innerHeight - height - 12)), left, width });
-  }, [options.length]);
+    // Anchor to the trigger's edge (top/bottom) instead of guessing the popup's height, so there is never a gap.
+    setPosition(openAbove
+      ? { bottom: window.innerHeight - rect.top + 6, left, width, maxHeight: Math.min(wanted, spaceAbove - 6) }
+      : { top: rect.bottom + 6, left, width, maxHeight: Math.min(wanted, spaceBelow - 6) });
+  }, [options]);
 
   useEffect(() => {
     if (!open) return;
@@ -121,22 +149,26 @@ function ProjectPicker({
       disabled={disabled || options.length === 0}
       onClick={() => setOpen((current) => !current)}
       onKeyDown={(event) => { if (event.key === "ArrowDown" || event.key === "Enter") { event.preventDefault(); setOpen(true); } }}
-      data-selected={value ? "true" : undefined}
+      data-selected={value || alwaysSelected ? "true" : undefined}
       className="chat-project-picker__trigger"
     >
-      <span className="truncate">{(value ? selected?.label : null) || placeholder}</span>
+      {icon}
+      {prefix && <span className="chat-project-picker__prefix">{prefix}</span>}
+      <span className="truncate">{((value || alwaysSelected) ? selected?.label : null) || placeholder}</span>
       <span aria-hidden="true" className={`chat-project-picker__chevron ${open ? "chat-project-picker__chevron--open" : ""}`} />
     </button>
     {open && typeof document !== "undefined" && createPortal(
       <div ref={popupRef} id={id} role="listbox" aria-label={ariaLabel} className="chat-project-dropdown" style={position}>
         {options.map((option) => <button
-          key={option.value || "none"}
+          key={option.value === "" ? "__empty__" : option.value}
           type="button"
           role="option"
           aria-selected={value === option.value}
           onClick={() => { onChange(option.value); setOpen(false); }}
           className="chat-project-dropdown__option"
-        >{option.label}</button>)}
+        >{option.description
+          ? <span className="chat-project-dropdown__text"><span>{option.label}</span><span className="chat-project-dropdown__hint">{option.description}</span></span>
+          : option.label}</button>)}
       </div>,
       document.body,
     )}
@@ -149,6 +181,8 @@ export function ChatWindow({
   isLoadingConversation = false,
   error,
   onSend,
+  reasoningEffort = "",
+  onReasoningEffortChange,
   onSendVoice,
   onVoiceError,
   voiceHelpers,
@@ -440,16 +474,26 @@ export function ChatWindow({
         )}
 
         {report && <div className="mx-auto mb-2 max-h-48 max-w-3xl overflow-y-auto"><BatchUploadSummary report={report} documents={conversationDocuments} isUploading={uploading} /></div>}
-        {!group && onProjectChange && (
+        {((!group && onProjectChange) || onReasoningEffortChange) && (
           <div className="chat-context">
-            <ProjectPicker
+            {!group && onProjectChange && <ProjectPicker
               ariaLabel="محدودهٔ دانش"
               value={selectedProjectId}
               onChange={onProjectChange}
               options={projectOptions}
               placeholder={activeProjectName || "بدون پروژه"}
               disabled={composerBusy || isLoadingConversation}
-            />
+            />}
+            {onReasoningEffortChange && <ProjectPicker
+              ariaLabel="میزان تفکر مدل"
+              prefix="تفکر:"
+              icon={<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-3.5 w-3.5 shrink-0"><path strokeLinecap="round" strokeLinejoin="round" d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1" /><circle cx="12" cy="12" r="2.6" /></svg>}
+              value={reasoningEffort}
+              onChange={(value) => onReasoningEffortChange(value as ReasoningEffort | "")}
+              options={REASONING_OPTIONS}
+              placeholder="پیش‌فرض مدل"
+              alwaysSelected
+            />}
           </div>
         )}
         <div className="mx-auto w-full max-w-[820px]">

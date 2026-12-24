@@ -42,6 +42,27 @@ class Settings(BaseSettings):
     # Wall-clock cap per LLM assist call: the provider can stall for a minute+ under load; a timed-out
     # assist is just "no suggestion / no sheba" — the row stays for the user, never a run failure.
     dp_llm_timeout_seconds: int = 25
+    # Daily expenses module (app/features/daily_expenses): spoken/typed expense invoices → ONE Rahkaran voucher
+    # (debit expense lines + credit person lines). Off = no router is registered (same switch pattern as daily_payments).
+    daily_expenses_enabled: bool = False
+    # Cap of invoices one submission may produce, and of the transcript length sent to the model.
+    de_max_entries: int = 300
+    de_max_transcript_chars: int = 40_000
+    # Credit moein used when the person has no prepayment (111904 = dp_default_unmatched_moein) AND no 211 history —
+    # measured on real vouchers: 211238 for ~97% of persons with no balance and no history.
+    de_default_credit_moein: str = "211238"
+    # The transcript-cleaning model call returns a long JSON: allow far more time than the tiny dp assists.
+    de_llm_timeout_seconds: int = 120
+    de_llm_disable_thinking: bool = True
+    # `reasoning_effort` sent with the cleaning call. Measured on the production gateway: `enable_thinking=false` is ignored
+    # there (≈95 s of hidden reasoning before the first answer token); `none` turns it off (first token in ~4 s).
+    # Empty = don't send it. A gateway that rejects the parameter is retried once without it automatically.
+    de_llm_reasoning_effort: str = "none"
+    # Verification agent for names the deterministic rungs could not settle (read-only Rahkaran search tools, proposals only).
+    de_agent_enabled: bool = True
+    de_agent_max_rounds: int = 4  # tool rounds per unresolved name (plus one forced «final»)
+    de_agent_max_items: int = 12  # unresolved names examined per document
+    de_agent_concurrency: int = 3
     # Optional explicit Chromium/Chrome binary for the income-letter PDF renderer;
     # empty = auto-detect (system google-chrome/chromium, else Playwright's bundled Chromium).
     technical_office_chromium_path: str = ""
@@ -89,6 +110,15 @@ class Settings(BaseSettings):
             if low in ("false", "0", "no", "off", "release", "prod", "production"):
                 return False
         return bool(v)
+
+    @field_validator("llm_reasoning_effort", mode="before")
+    @classmethod
+    def _parse_llm_reasoning_effort(cls, value: Any) -> str:
+        effort = str(value or "").strip().lower()
+        allowed = {"", "none", "minimal", "low", "medium", "high", "xhigh", "max"}
+        if effort not in allowed:
+            raise ValueError(f"llm_reasoning_effort must be one of {sorted(allowed - {''})} or empty")
+        return effort
 
     # Database
     database_url: str = (
@@ -151,6 +181,8 @@ class Settings(BaseSettings):
     llm_api_base_url: str = "https://api.openai.com/v1"
     llm_api_key: str = ""
     llm_model: str = "gpt-4o"
+    # Non-empty values force this effort for all chat requests; empty lets chat clients choose per turn.
+    llm_reasoning_effort: str = ""
     # Set true for reasoning models (e.g. Qwen3.x) that otherwise leak
     # <thought>/<details> chain-of-thought into the streamed content itself.
     # Leave false for real OpenAI models, which don't recognize this param.

@@ -19,6 +19,7 @@ export interface SidebarContext {
   volumeEnabled: Flag;
   technicalOfficeEnabled: Flag;
   dailyPaymentsEnabled: Flag;
+  dailyExpensesEnabled: Flag;
 }
 
 export interface RailItem {
@@ -42,7 +43,7 @@ const isAdmin = (user: User | null) => user?.role === "admin" || user?.role === 
 
 export function sectionForPath(pathname: string): SidebarSection {
   if (pathname.startsWith("/technical-office")) return "technical";
-  if (pathname.startsWith("/daily-payments") || pathname.startsWith("/budget-dashboard") || pathname.startsWith("/project-dashboard")) return "finance";
+  if (pathname.startsWith("/daily-payments") || pathname.startsWith("/daily-expenses") || pathname.startsWith("/budget-dashboard") || pathname.startsWith("/project-dashboard")) return "finance";
   if (pathname.startsWith("/volume-reports")) return "reports";
   if (pathname.startsWith("/documents")) return "documents";
   if (pathname.startsWith("/workspace") || pathname.startsWith("/memories")) return "workspace";
@@ -74,6 +75,7 @@ const SUB_NAV_ITEMS: SubNavItem[] = [
   { href: "/budget-dashboard", label: "داشبورد بودجه", icon: "chart", section: "finance", visible: (ctx) => ctx.user?.accounting_access === true },
   { href: "/project-dashboard", label: "درآمد و هزینه پروژه‌ها", icon: "folder", section: "finance", visible: (ctx) => ctx.user?.accounting_access === true },
   { href: "/daily-payments", label: "پرداختی‌های روزانه", icon: "document", section: "finance", visible: (ctx) => ctx.user?.daily_payments_access === true && ctx.dailyPaymentsEnabled === true },
+  { href: "/daily-expenses", label: "هزینه‌های روزانه", icon: "wallet", section: "finance", visible: (ctx) => ctx.user?.daily_payments_access === true && ctx.dailyExpensesEnabled === true },
 
   {
     href: "/volume-reports", label: "گزارش حجم عملیات", icon: "chart", section: "reports", visible: (ctx) => ctx.volumeEnabled === true,
@@ -114,7 +116,7 @@ export function getRailItems(ctx: SidebarContext): RailItem[] {
     { key: "chat", href: "/chat", label: "چت", icon: "chat" },
     ...(technicalOfficeVisible(ctx) ? [{ key: "technical" as const, href: "/technical-office/contracts", label: "دفتر فنی", icon: "folder" as const }] : []),
     ...((user?.daily_payments_access || user?.accounting_access)
-      ? [{ key: "finance" as const, href: user?.daily_payments_access && ctx.dailyPaymentsEnabled === true ? "/daily-payments" : "/budget-dashboard", label: "مالی", icon: "wallet" as const }]
+      ? [{ key: "finance" as const, href: user?.daily_payments_access && ctx.dailyPaymentsEnabled === true ? "/daily-payments" : user?.daily_payments_access && ctx.dailyExpensesEnabled === true ? "/daily-expenses" : "/budget-dashboard", label: "مالی", icon: "wallet" as const }]
       : []),
     ...(ctx.volumeEnabled === true ? [{ key: "reports" as const, href: "/volume-reports", label: "گزارشات", icon: "chart" as const }] : []),
     { key: "documents", href: "/documents", label: "اسناد", icon: "document" },

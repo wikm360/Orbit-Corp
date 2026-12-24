@@ -251,10 +251,11 @@ class AgentEngine:
         conversation: Conversation,
         context: UserContext,
         callback: AgentCallback,
+        reasoning_effort: str | None = None,
     ) -> AgentTurnResult:
         """Runs the turn with every model call attributed to the asking user (token quota, see features/usage)."""
         with usage_scope(context.id, "chat", conversation.id):
-            return await self._run_agent_loop(db, conversation, context, callback)
+            return await self._run_agent_loop(db, conversation, context, callback, reasoning_effort)
 
     async def _run_agent_loop(
         self,
@@ -262,6 +263,7 @@ class AgentEngine:
         conversation: Conversation,
         context: UserContext,
         callback: AgentCallback,
+        reasoning_effort: str | None = None,
     ) -> AgentTurnResult:
         """Assumes the current turn's user message has already been
         persisted to the `messages` table by the caller, so it's picked up
@@ -313,7 +315,8 @@ class AgentEngine:
             tag_filter = SourcesTagFilter()
             step_streamed: list[str] = []  # placeholder-filtered pieces of THIS step's answer text
 
-            async for event in llm_provider.stream_chat(messages, tools=step_tools, **extra):
+            stream_options = {**extra, **({"reasoning_effort": reasoning_effort} if reasoning_effort else {})}
+            async for event in llm_provider.stream_chat(messages, tools=step_tools, **stream_options):
                 if event["type"] == "content":
                     if not generating_emitted:
                         await callback("agent_activity", {"status": "generating"})
@@ -345,7 +348,7 @@ class AgentEngine:
                     full_response = ("".join(step_streamed) + placeholder_filter.finish()).rstrip()
                     sources_block = tag_filter.block
                 else:
-                    full_response, sources_block = await self._force_final_answer(llm_provider, messages, callback, placeholder_filter)
+                    full_response, sources_block = await self._force_final_answer(llm_provider, messages, callback, placeholder_filter, reasoning_effort)
                 break
 
             messages.append(
@@ -496,13 +499,15 @@ class AgentEngine:
 
     @staticmethod
     async def _force_final_answer(
-        llm_provider, messages: list[ChatMessage], callback: AgentCallback, placeholder_filter: "PlaceholderFilter"
+        llm_provider, messages: list[ChatMessage], callback: AgentCallback, placeholder_filter: "PlaceholderFilter",
+        reasoning_effort: str | None = None,
     ) -> tuple[str, str]:
         """One tool-less call asking for the final answer: `(visible text, sources block)`, empty if none is given."""
         messages.append({"role": "user", "content": _FORCE_ANSWER_NOTE})
         tag_filter = SourcesTagFilter()
         pieces: list[str] = []
-        async for event in llm_provider.stream_chat(messages, tools=None):
+        stream_options = {"reasoning_effort": reasoning_effort} if reasoning_effort else {}
+        async for event in llm_provider.stream_chat(messages, tools=None, **stream_options):
             if event["type"] == "content":
                 if shown := tag_filter.feed(event["delta"]):
                     shown = placeholder_filter.feed(shown)

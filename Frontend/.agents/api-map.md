@@ -5,7 +5,7 @@
 | دامنه | API client | مسیرهای اصلی/خانواده‌ها |
 |---|---|---|
 | نشست/برند | features/auth/api/authApi.ts, shared/lib/branding.ts | /auth/login, /auth/register, /auth/logout, /auth/me, /auth/refresh, /auth/me/quota, /auth/me/usage, /branding. |
-| چت | features/chat/api/chatApi.ts | /chat/conversations (هر مورد `has_active_turn`), /chat/conversations/{id}, /messages, /documents, /documents/batch, **/chat (شروع turn + SSE), /chat/conversations/{id}/stream (اتصال دوباره به پاسخ در حال تولید), /chat/conversations/{id}/stop**؛ stream SSE/WebSocket در همین feature. |
+| چت | features/chat/api/chatApi.ts | /chat/runtime-settings (اجبار reasoning از env), /chat/conversations (هر مورد `has_active_turn`), /chat/conversations/{id}, /messages, /documents, /documents/batch, **/chat (شروع turn + SSE و reasoning_effort), /chat/conversations/{id}/stream (اتصال دوباره به پاسخ در حال تولید), /chat/conversations/{id}/stop**؛ stream SSE/WebSocket در همین feature. |
 | پرس‌وجوی مالی در چت | features/chat/api/accountingApi.ts | /accounting-db/queries/{id}/rows, /export, /feedback. |
 | workspace | shared/lib/workspaceApi.ts | /teams, /teams/mine, /teams/{id}/members, /teams/{id}/projects, /projects/mine, /projects/{id}/members, permission و فایل/پوشه‌های پروژه. |
 | اسناد | features/documents/api/documentsApi.ts | /projects/{id}/documents, /folders, /files, /archives؛ upload batch، preview/download، retry/reprocess و CRUD فایل/پوشه. |

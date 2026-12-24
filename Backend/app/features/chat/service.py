@@ -216,8 +216,14 @@ def _stopped_turn_result(partial_text: str, artifacts: list[dict]) -> AgentTurnR
     return AgentTurnResult(content=partial_text + note, citations=[], artifacts=artifacts)
 
 
+def effective_reasoning_effort(requested: str | None) -> str | None:
+    """The effort a chat turn really runs with: `LLM_REASONING_EFFORT` from the server env always wins (the client can't
+    change it and the UI hides the control); only when it is empty does the user's own choice apply. None = send nothing."""
+    return settings.llm_reasoning_effort or requested or None
+
+
 async def begin_personal_turn(
-    context: UserContext, conversation_id: uuid.UUID | None, user_message: str
+    context: UserContext, conversation_id: uuid.UUID | None, user_message: str, reasoning_effort: str | None = None
 ) -> turns.ActiveTurn:
     """Saves the user message and an empty `generating` assistant reply, then runs the turn as a detached task.
 
@@ -259,11 +265,11 @@ async def begin_personal_turn(
     turn = turns.ActiveTurn(conversation_id=conversation_uuid, message_id=reply_uuid, user_id=context.id)
     turns.register(turn)
     turn.publish("start", {"conversation_id": str(conversation_uuid), "title": title, "message_id": str(reply_uuid)})
-    turn.task = turns.spawn(_run_personal_turn(turn, context))
+    turn.task = turns.spawn(_run_personal_turn(turn, context, effective_reasoning_effort(reasoning_effort)))
     return turn
 
 
-async def _run_personal_turn(turn: turns.ActiveTurn, context: UserContext) -> None:
+async def _run_personal_turn(turn: turns.ActiveTurn, context: UserContext, reasoning_effort: str | None = None) -> None:
     """The turn itself: runs the agent, publishes its events, and always ends with the reply saved and a `done` event."""
     checkpoint = asyncio.create_task(turns.checkpoint_loop(turn))
     status = MessageStatus.COMPLETED
@@ -280,7 +286,7 @@ async def _run_personal_turn(turn: turns.ActiveTurn, context: UserContext) -> No
                     turn.publish("status" if event == "agent_activity" else event, data)
 
                 turn.engine_running = True
-                result = await _agent_engine.run_agent_loop(db, conversation, context, on_agent_event)
+                result = await _agent_engine.run_agent_loop(db, conversation, context, on_agent_event, reasoning_effort)
         except asyncio.CancelledError:
             if turn.stop_requested:
                 status = MessageStatus.STOPPED
@@ -345,7 +351,10 @@ async def _run_personal_turn(turn: turns.ActiveTurn, context: UserContext) -> No
         raise asyncio.CancelledError
 
 
-async def _spawn_personal_reply(context: UserContext, conversation_id: uuid.UUID, title: str, trigger_message_id: uuid.UUID) -> turns.ActiveTurn:
+async def _spawn_personal_reply(
+    context: UserContext, conversation_id: uuid.UUID, title: str, trigger_message_id: uuid.UUID,
+    reasoning_effort: str | None = None,
+) -> turns.ActiveTurn:
     """Creates the empty `generating` reply for an already-persisted trigger message and spawns the turn.
 
     Used by the voice-message flow, where the trigger (the voice message carrying the transcript) was
@@ -371,7 +380,7 @@ async def _spawn_personal_reply(context: UserContext, conversation_id: uuid.UUID
     turn = turns.ActiveTurn(conversation_id=conversation_uuid, message_id=reply_uuid, user_id=context.id)
     turns.register(turn)
     turn.publish("start", {"conversation_id": str(conversation_uuid), "title": title, "message_id": str(reply_uuid)})
-    turn.task = turns.spawn(_run_personal_turn(turn, context))
+    turn.task = turns.spawn(_run_personal_turn(turn, context, effective_reasoning_effort(reasoning_effort)))
     return turn
 
 
@@ -455,7 +464,8 @@ async def _follow_reply_row(conversation_id: uuid.UUID, message_id: uuid.UUID | 
 
 
 async def post_group_message(
-    db: AsyncSession, context: UserContext, conversation: Conversation, content: str, audio: "VoiceAudio | None" = None
+    db: AsyncSession, context: UserContext, conversation: Conversation, content: str, audio: "VoiceAudio | None" = None,
+    reasoning_effort: str | None = None,
 ) -> Message:
     """Persists then broadcasts a human message. If it starts with the AI
     trigger token, schedules the assistant's reply as a background task that
@@ -487,12 +497,13 @@ async def post_group_message(
             },
         )
 
-    await _maybe_schedule_group_reply(db, conversation, context, message, content)
+    await _maybe_schedule_group_reply(db, conversation, context, message, content, reasoning_effort)
     return message
 
 
 async def _maybe_schedule_group_reply(
-    db: AsyncSession, conversation: Conversation, context: UserContext, message: Message, content: str
+    db: AsyncSession, conversation: Conversation, context: UserContext, message: Message, content: str,
+    reasoning_effort: str | None = None,
 ) -> None:
     """Shared by text and voice messages: schedules the assistant's group reply when the content carries the trigger token."""
     stripped = content.strip()
@@ -501,7 +512,7 @@ async def _maybe_schedule_group_reply(
     if await is_blocked(context.user):
         await _post_quota_notice(db, conversation, context, message.id)
     else:
-        asyncio.create_task(_generate_group_ai_reply(conversation.id, context, message.id))
+        asyncio.create_task(_generate_group_ai_reply(conversation.id, context, message.id, effective_reasoning_effort(reasoning_effort)))
 
 
 async def _post_quota_notice(db: AsyncSession, conversation: Conversation, context: UserContext, trigger_message_id: uuid.UUID) -> None:
@@ -517,7 +528,7 @@ async def _post_quota_notice(db: AsyncSession, conversation: Conversation, conte
 
 
 async def _generate_group_ai_reply(
-    conversation_id: uuid.UUID, context: UserContext, trigger_message_id: uuid.UUID
+    conversation_id: uuid.UUID, context: UserContext, trigger_message_id: uuid.UUID, reasoning_effort: str | None = None
 ) -> None:
     # Runs detached from the request that triggered it, so it needs its own
     # DB session rather than reusing the (by-then-closed) request session.
@@ -563,7 +574,7 @@ async def _generate_group_ai_reply(
                 )
 
         try:
-            result = await _agent_engine.run_agent_loop(db, conversation, context, on_agent_event)
+            result = await _agent_engine.run_agent_loop(db, conversation, context, on_agent_event, reasoning_effort)
         except Exception:
             logger.exception("Group agent turn failed in conversation %s", conversation_id)
             result = _failed_turn_result("".join(partial_text), seen_artifacts)
@@ -631,6 +642,7 @@ async def send_voice_message(
     wav_bytes: bytes,
     duration_seconds: float,
     peaks: list[float],
+    reasoning_effort: str | None = None,
 ) -> VoiceSendOutcome:
     """Transcribes a voice clip, saves it as a regular message and starts the AI turn.
 
@@ -669,13 +681,13 @@ async def send_voice_message(
         if transcription_status != "completed":
             return VoiceSendOutcome(message=message, turn_started=False, assistant_message_id=None)
         try:
-            turn = await _spawn_personal_reply(context, conversation.id, conversation.title, message.id)
+            turn = await _spawn_personal_reply(context, conversation.id, conversation.title, message.id, reasoning_effort)
         except ConflictError:
             # Another turn is running; the voice message itself is saved and stays visible.
             return VoiceSendOutcome(message=message, turn_started=False, assistant_message_id=None)
         return VoiceSendOutcome(message=message, turn_started=True, assistant_message_id=turn.message_id)
 
-    message = await post_group_message(db, context, conversation, transcript, audio=audio)
+    message = await post_group_message(db, context, conversation, transcript, audio=audio, reasoning_effort=reasoning_effort)
     return VoiceSendOutcome(message=message, turn_started=False, assistant_message_id=None)
 
 

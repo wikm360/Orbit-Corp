@@ -44,6 +44,7 @@ Engine: `pool_pre_ping=True`, `pool_recycle=1800`, `echo=settings.debug`.
 |---|---|---|
 | `LLM_API_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL` | OpenAI / "" / gpt-4o | مدل چت agent (باید tool-calling و stream داشته باشد) |
 | `LLM_DISABLE_THINKING` | false | `extra_body.enable_thinking=false` برای مدل‌های reasoning (Qwen3…)؛ برای OpenAI خاموش بماند |
+| `LLM_REASONING_EFFORT` | empty | مقدارهای `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`. مقدار غیرخالی انتخاب کاربر چت را اجباراً override می‌کند؛ مقدار خالی کنترل را به کاربر می‌دهد. پشتیبانی هر مقدار به مدل وابسته است. منطق در `chat.service.effective_reasoning_effort`؛ مقدار env علاوه بر چت، پیش‌فرض `get_llm_provider()` است و روی فراخوانی‌های کمکی (`complete`: عنوان، حافظه و …) هم اعمال می‌شود. تست سیم‌کشی: `tests/providers/test_llm_reasoning_effort.py`. |
 | `LLM_STRIP_CONTENT_TAGS` | [] | نام تگ‌هایی (بدون <>) که بلوکشان از stream حذف شود (`thought`) |
 | `LLM_VISION_MODEL` | None→`LLM_MODEL` | مدل OCR تصاویر و صفحات. پیشنهاد: `gemini-3.5-flash-lite` (روی کثیف‌ترین اسکن شرکت ۵۷/۵۸ عدد درست در ~۱۲ثانیه در برابر ۲۳/۵۸ برای gpt-4.1-mini؛ جدول در ops/retrieval-evaluation.md). مدل reasoning نگذارید |
 | `LLM_SQL_MODEL` | None→`LLM_MODEL` | مدل نوشتن SQL |
@@ -182,6 +183,22 @@ OCR و SQL از همان `LLM_API_BASE_URL`/`LLM_API_KEY` استفاده می‌
 | `DP_LLM_TIMEOUT_SECONDS` | 25 | سقف زمان هر فراخوانی LLM؛ timeout = «بدون پیشنهاد/شبا» و ردیف برای کاربر می‌ماند (provider زیر بار تا دقیقه‌ها گیر می‌کند) |
 
 ← [../flows/daily-payments.md](../flows/daily-payments.md)
+
+## Daily expenses (`daily_expenses`)
+| متغیر | پیش‌فرض | معنی |
+|---|---|---|
+| `DAILY_EXPENSES_ENABLED` | false | با false هیچ routerای از `/daily-expenses` ثبت نمی‌شود |
+| `DE_MAX_ENTRIES` | 300 | سقف فاکتور یک ارسال |
+| `DE_MAX_TRANSCRIPT_CHARS` | 40000 | سقف طول رونوشت |
+| `DE_DEFAULT_CREDIT_MOEIN` | 211238 | بستانکار شخصِ بدون پیش‌پرداخت، بدون مانده‌ی ۲۱۱ و بدون سابقه (اندازه‌گیری: ۹۷٪ موارد) |
+| `DE_LLM_TIMEOUT_SECONDS` | 120 | سقف زمان فراخوانی مدل تمیزکاری (JSON بلند) |
+| `DE_LLM_DISABLE_THINKING` | true | فلگ vendor `enable_thinking=false` (روی بعضی gatewayها نادیده گرفته می‌شود) |
+| `DE_LLM_REASONING_EFFORT` | none | `reasoning_effort` برای فراخوانی تمیزکاری. اندازه‌گیری روی gateway فعلی: بدون آن ≈۹۵ث تفکر پنهان قبل از اولین توکن، با `none` ≈۴ث (کل استخراج ۳ فاکتور ≈۱۰ث). خالی = ارسال نشود. اگر gateway پارامتر را رد کند (۴۰۰) یک‌بار بدون آن تکرار می‌شود |
+| `DE_AGENT_ENABLED` | true | agent راستی‌آزمایی نام‌های حل‌نشده (ابزار جستجوی فقط‌خواندنی؛ فقط پیشنهاد/اعمال‌شده‌ی پرچم‌دار) |
+| `DE_AGENT_MAX_ROUNDS` | 4 | دور ابزار برای هر نام (+ یک دور اجباریِ final) |
+| `DE_AGENT_MAX_ITEMS` | 12 | نام حل‌نشده‌ی بررسی‌شده در هر سند |
+| `DE_AGENT_CONCURRENCY` | 3 | موازی‌سازی agent |
+مشترک با پرداختی‌ها: `DP_MOEIN_CREDIT_CODES`، `DP_DEFAULT_UNMATCHED_MOEIN` (= معین پیش‌پرداخت 111904)، `DP_TANHOH_MOEIN`، `DP_LLM_*` (تطبیق نام)، `VOICE_MAX_*`، `STT_*`. ← [../flows/daily-expenses.md](../flows/daily-expenses.md)
 
 ### صوت به متن (پیام صوتی چت) — migration `0060`
 - `STT_API_BASE_URL` (پیش‌فرض خالی = پیام صوتی غیرفعال؛ endpoint پاسخ 400 می‌دهد) · `STT_API_KEY` (Bearer اختیاری) · `STT_TIMEOUT_SECONDS=120` · `VOICE_MAX_DURATION_SECONDS=300` · `VOICE_MAX_SIZE_MB=25`.

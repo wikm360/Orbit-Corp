@@ -28,6 +28,7 @@
 | آپلود سند، OCR، chunk، embedding، worker | [flows/document-ingestion.md](flows/document-ingestion.md) |
 | گزارش حجم عملیات (volume_report، در حال توسعه) | [flows/volume-report.md](flows/volume-report.md) |
 | پرداختی‌های روزانه → سند حسابداری راهکاران | [flows/daily-payments.md](flows/daily-payments.md) |
+| هزینه‌های روزانه (صوت/متن) → سند حسابداری راهکاران | [flows/daily-expenses.md](flows/daily-expenses.md) |
 | همگام‌سازی بکاپ FULL/DIFF راهکاران از SMB و وضعیت restore | [flows/rahkaran-backup-sync.md](flows/rahkaran-backup-sync.md) |
 | دفتر فنی، قرارداد، صورت‌وضعیت و درآمد | [flows/technical-office.md](flows/technical-office.md) |
 | انتقال دیتای گزارش‌های حجم از سیستم لوکال به سرور | [ops/vr-data-promotion.md](ops/vr-data-promotion.md) |

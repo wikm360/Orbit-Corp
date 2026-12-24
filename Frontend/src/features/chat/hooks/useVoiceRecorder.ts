@@ -189,6 +189,13 @@ export function useVoiceRecorder(onSend: (voice: RecordedVoice) => void, onError
     }
   }, [finish, onError, setPhaseSafe, teardownMedia]);
 
+  /** Click-to-start recording that is already locked (hands-free): for long dictation where holding a button is impractical
+   *  (the daily-expenses screen). Stop/send with `sendNow`, discard with `cancel`. */
+  const startHandsFree = useCallback(async () => {
+    await start();
+    if (phaseRef.current === "recording") setPhaseSafe("locked");
+  }, [setPhaseSafe, start]);
+
   /** Pointer tracking for the hold/drag gestures; returns handlers for the mic button. */
   const pointerHandlers = {
     onPointerDown: (event: React.PointerEvent<HTMLElement>) => {
@@ -261,6 +268,7 @@ export function useVoiceRecorder(onSend: (voice: RecordedVoice) => void, onError
     levelRef,
     cancelTargetRef,
     pointerHandlers,
+    startHandsFree,
     cancel,
     sendNow,
     isRecording: phase === "recording" || phase === "locked",

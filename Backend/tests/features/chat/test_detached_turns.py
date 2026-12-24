@@ -35,7 +35,7 @@ class _FakeEngine:
         self.fail = fail
         self.hang = hang
 
-    async def run_agent_loop(self, db, conversation, context, callback):
+    async def run_agent_loop(self, db, conversation, context, callback, reasoning_effort=None):
         await callback("agent_activity", {"status": "searching", "tool": "search_knowledge_base", "args": {"query": "q"}})
         await callback("agent_activity", {"status": "generating"})
         await callback("delta", {"content": "Hel"})

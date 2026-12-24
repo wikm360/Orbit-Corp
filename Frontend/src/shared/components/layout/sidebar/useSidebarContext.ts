@@ -4,6 +4,7 @@ import { useEffect, useMemo } from "react";
 
 import { authApi } from "@/features/auth/api/authApi";
 import { useAuthStore } from "@/features/auth/hooks/useAuthStore";
+import { useDailyExpensesEnabled } from "@/features/daily-expenses/hooks/useDailyExpensesEnabled";
 import { useDailyPaymentsEnabled } from "@/features/daily-payments/hooks/useDailyPaymentsEnabled";
 import { useTechnicalOfficeEnabled } from "@/features/technical-office/hooks/useTechnicalOfficeEnabled";
 import { useVolumeEnabled } from "@/features/volume-reports/hooks/useVolumeEnabled";
@@ -24,6 +25,7 @@ export function useSidebarContext(user: User | null) {
   const volumeEnabled = useVolumeEnabled();
   const technicalOfficeEnabled = useTechnicalOfficeEnabled();
   const dailyPaymentsEnabled = useDailyPaymentsEnabled();
+  const dailyExpensesEnabled = useDailyExpensesEnabled();
 
   // The cached profile is persisted, so permissions a super admin granted/revoked would only show after a re-login.
   useEffect(() => {
@@ -32,8 +34,8 @@ export function useSidebarContext(user: User | null) {
   }, [userId, setUser]);
 
   const context = useMemo<SidebarContext>(
-    () => ({ user, volumeEnabled, technicalOfficeEnabled, dailyPaymentsEnabled }),
-    [user, volumeEnabled, technicalOfficeEnabled, dailyPaymentsEnabled],
+    () => ({ user, volumeEnabled, technicalOfficeEnabled, dailyPaymentsEnabled, dailyExpensesEnabled }),
+    [user, volumeEnabled, technicalOfficeEnabled, dailyPaymentsEnabled, dailyExpensesEnabled],
   );
   const railItems = useMemo(() => getRailItems(context), [context]);
 

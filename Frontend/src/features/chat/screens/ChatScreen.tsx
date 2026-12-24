@@ -14,11 +14,13 @@ import { Document } from "@/features/documents/types";
 import type { BatchUploadHandler } from "@/features/documents/hooks/useBatchUpload";
 import { summarizeBatch, uploadFileBatches, uploadFilename } from "@/features/documents/lib/batchUpload";
 import { documentsApi } from "@/features/documents/api/documentsApi";
-import { chatApi } from "../api/chatApi";
+import { chatApi, REASONING_EFFORTS, type ReasoningEffort } from "../api/chatApi";
 import { ChatWindow } from "../components/ChatWindow";
 import { TokenQuotaBanner } from "../components/TokenQuotaBanner";
 import { useChat } from "../hooks/useChat";
 import type { ChatMessage } from "../types";
+
+const REASONING_STORAGE_KEY = "orbit-chat-reasoning-effort";
 
 export function ChatScreen() {
   const { conversation, conversationId, messages, conversationDocuments, hasProcessingDocuments, isDocumentStatusLoading, isStreaming, isSending, agentActivities, connectionState, isLoadingConversation, error, setError, sendMessage, sendVoice, retryTranscription, getAudioUrl, loadConversation, startNewConversation, linkProject, renameConversation, stopResponse, registerDocument } = useChat();
@@ -40,6 +42,29 @@ export function ChatScreen() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [creatingGroup, setCreatingGroup] = useState(false);
   const [isUploadingDocument, setIsUploadingDocument] = useState(false);
+  // Default is "none" (thinking off). "" = model default (nothing is sent), stored as "default". The control only exists when the server leaves the choice to the user
+  // (LLM_REASONING_EFFORT empty); when the server forces a value — or we can't tell yet — it is hidden and the
+  // request carries no effort (the server applies its own value regardless).
+  const [reasoningEffort, setReasoningEffort] = useState<ReasoningEffort | "">("none");
+  const [effortSelectable, setEffortSelectable] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    chatApi.getRuntimeSettings().then((settings) => {
+      if (cancelled || settings.forced_reasoning_effort) return;
+      const saved = window.localStorage.getItem(REASONING_STORAGE_KEY);
+      if (saved === "default") setReasoningEffort("");
+      else if (saved && (REASONING_EFFORTS as readonly string[]).includes(saved)) setReasoningEffort(saved as ReasoningEffort);
+      setEffortSelectable(true);
+    }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, []);
+
+  const updateReasoningEffort = (value: ReasoningEffort | "") => {
+    setReasoningEffort(value);
+    window.localStorage.setItem(REASONING_STORAGE_KEY, value || "default");
+  };
+  const effortToSend = effortSelectable && reasoningEffort ? reasoningEffort : undefined;
 
   const [groupTitle, setGroupTitle] = useState("");
   const [groupModalOpen, setGroupModalOpen] = useState(false);
@@ -214,7 +239,7 @@ export function ChatScreen() {
     {group && <p className="chat-accessibility-anchor" role="status">{projectName || "گفتگوی پروژه"} · {connectionState === "connected" ? "متصل" : connectionState === "reconnecting" ? "در حال اتصال مجدد…" : "در حال اتصال…"}</p>}
     <TokenQuotaBanner />
     {actionError && <p role="alert" className="mx-4 mt-3 rounded-xl bg-red-50 p-3 text-xs text-red-700">{actionError}</p>}
-    <div className="min-h-0 flex-1"><ChatWindow key={composerKey} messages={messages} isStreaming={isStreaming} isSending={isSending} isUploadingDocument={isUploadingDocument} isDocumentProcessing={hasProcessingDocuments} isDocumentStatusLoading={isDocumentStatusLoading} conversationDocuments={conversationDocuments} isLoadingConversation={isLoadingConversation || linkingProject} error={error} onSend={(text) => void sendMessage(text, newLinkedProjectId || null)} onSendVoice={(voice) => void sendVoice(voice, newLinkedProjectId || null)} onVoiceError={setError} voiceHelpers={voiceHelpers} group={group} senderNames={senderNames} onUpload={handleUpload} availableDocuments={availableDocs} agentActivities={agentActivities} onStop={stopResponse} activeProjectName={projectName} projectOptions={[{ value: "", label: "بدون پروژه" }, ...projects.map((project) => ({ value: project.id, label: project.name }))]} selectedProjectId={conversationId ? conversation?.linked_project_id ?? "" : newLinkedProjectId} onProjectChange={(projectId) => conversationId ? void changeLinkedProject(projectId || null) : setNewLinkedProjectId(projectId)} /></div>
+    <div className="min-h-0 flex-1"><ChatWindow key={composerKey} messages={messages} isStreaming={isStreaming} isSending={isSending} isUploadingDocument={isUploadingDocument} isDocumentProcessing={hasProcessingDocuments} isDocumentStatusLoading={isDocumentStatusLoading} conversationDocuments={conversationDocuments} isLoadingConversation={isLoadingConversation || linkingProject} error={error} reasoningEffort={reasoningEffort} onReasoningEffortChange={effortSelectable ? updateReasoningEffort : undefined} onSend={(text) => void sendMessage(text, newLinkedProjectId || null, effortToSend)} onSendVoice={(voice) => void sendVoice(voice, newLinkedProjectId || null, effortToSend)} onVoiceError={setError} voiceHelpers={voiceHelpers} group={group} senderNames={senderNames} onUpload={handleUpload} availableDocuments={availableDocs} agentActivities={agentActivities} onStop={stopResponse} activeProjectName={projectName} projectOptions={[{ value: "", label: "بدون پروژه" }, ...projects.map((project) => ({ value: project.id, label: project.name }))]} selectedProjectId={conversationId ? conversation?.linked_project_id ?? "" : newLinkedProjectId} onProjectChange={(projectId) => conversationId ? void changeLinkedProject(projectId || null) : setNewLinkedProjectId(projectId)} /></div>
     <Modal isOpen={groupModalOpen} onClose={closeGroupModal} title="گفتگوی گروهی">
       <form onSubmit={(event) => { event.preventDefault(); void createGroup(); }} className="space-y-4">
         <div><label htmlFor="group-project" className="mb-2 block text-sm font-medium text-slate-700">پروژه</label><Select id="group-project" required disabled={creatingGroup || projects.length === 0} value={groupProjectId} onValueChange={setGroupProjectId} options={projects.map((project) => ({ value: project.id, label: project.name, description: project.description }))} placeholder="پروژه‌ای در دسترس نیست" /></div>

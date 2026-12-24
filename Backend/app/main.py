@@ -107,6 +107,9 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    # A cross-origin page (dev: frontend :3000 → API :8000) can only read these response headers if they are exposed:
+    # the voucher downloads put their file name and control sums there (daily payments / daily expenses).
+    expose_headers=["Content-Disposition", "X-Line-Count", "X-Debit-Total", "X-Credit-Total", "X-Totals-Match", "X-Balanced"],
 )
 
 
@@ -159,6 +162,10 @@ if settings.daily_payments_enabled:
     from app.features.daily_payments.router import router as daily_payments_router
 
     app.include_router(daily_payments_router, prefix=settings.api_prefix)
+if settings.daily_expenses_enabled:
+    from app.features.daily_expenses.router import router as daily_expenses_router
+
+    app.include_router(daily_expenses_router, prefix=settings.api_prefix)
 
 setup_admin_panel(app)
 

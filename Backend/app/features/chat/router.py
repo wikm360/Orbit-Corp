@@ -49,6 +49,12 @@ _SSE_HEADERS = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
 _MAX_PEAK_VALUES = 128
 
 
+@router.get("/runtime-settings")
+async def chat_runtime_settings(context: UserContext = Depends(get_current_user_context)):
+    """Returns chat controls that are safe for the current client to display."""
+    return {"forced_reasoning_effort": settings.llm_reasoning_effort or None}
+
+
 @router.post("")
 async def chat(
     payload: ChatRequest,
@@ -59,7 +65,7 @@ async def chat(
     The turn runs detached from this request and is saved even if the client disconnects; the SSE response just follows
     it. 409 if the assistant is still answering in this conversation (re-attach with `GET …/stream` instead)."""
     await enforce_quota(context.user)  # 429 before anything is saved or streamed
-    turn = await service.begin_personal_turn(context, payload.conversation_id, payload.message)
+    turn = await service.begin_personal_turn(context, payload.conversation_id, payload.message, payload.reasoning_effort)
     return StreamingResponse(turns.follow(turn), media_type="text/event-stream", headers=_SSE_HEADERS)
 
 
@@ -153,7 +159,7 @@ async def post_group_message(
 ):
     if conversation.type != ConversationType.PROJECT_GROUP:
         raise BadRequestError("Only project group chats accept plain posted messages")
-    return await service.post_group_message(db, context, conversation, payload.content)
+    return await service.post_group_message(db, context, conversation, payload.content, reasoning_effort=payload.reasoning_effort)
 
 
 @router.post("/conversations/{conversation_id}/documents", response_model=DocumentUploadResponse)
@@ -259,6 +265,7 @@ async def send_voice_message(
     file: UploadFile = File(...),
     duration_seconds: float = Form(...),
     peaks: str = Form("[]"),
+    reasoning_effort: str | None = Form(None),
     context: UserContext = Depends(get_current_user_context),
     conversation: Conversation = Depends(require_conversation_access),
     db: AsyncSession = Depends(get_db),
@@ -282,7 +289,11 @@ async def send_voice_message(
     if len(peak_values) > _MAX_PEAK_VALUES or any(value < 0 or value > 1 for value in peak_values):
         raise BadRequestError("peaks must contain at most 128 normalised values in [0, 1]")
 
-    outcome = await service.send_voice_message(db, context, conversation, wav_bytes, duration_seconds, peak_values)
+    allowed_efforts = {"none", "minimal", "low", "medium", "high", "xhigh", "max"}
+    if reasoning_effort and reasoning_effort not in allowed_efforts:
+        raise BadRequestError("Unsupported reasoning_effort")
+    effort = reasoning_effort or None
+    outcome = await service.send_voice_message(db, context, conversation, wav_bytes, duration_seconds, peak_values, effort)
     return VoiceMessageResponse(
         message=messages_for_reader([outcome.message], context.can_use_accounting)[0],
         turn_started=outcome.turn_started,

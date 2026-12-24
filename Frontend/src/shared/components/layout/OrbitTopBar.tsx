@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { BrandLogo } from "@/features/branding/BrandLogo";
 import { useBranding } from "@/features/branding/BrandingProvider";
 import { useAuthStore } from "@/features/auth/hooks/useAuthStore";
+import { useDailyExpensesEnabled } from "@/features/daily-expenses/hooks/useDailyExpensesEnabled";
 import { useVolumeEnabled } from "@/features/volume-reports/hooks/useVolumeEnabled";
 import { useTechnicalOfficeEnabled } from "@/features/technical-office/hooks/useTechnicalOfficeEnabled";
 import { UserSwitcherHeader } from "@/shared/components/layout/UserSwitcherHeader";
@@ -27,6 +28,7 @@ export function OrbitTopBar({ onOpenSidebar }: { onOpenSidebar: () => void }) {
   const user = useAuthStore((state) => state.user);
   const volumeEnabled = useVolumeEnabled();
   const technicalOfficeEnabled = useTechnicalOfficeEnabled();
+  const dailyExpensesEnabled = useDailyExpensesEnabled();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -35,13 +37,14 @@ export function OrbitTopBar({ onOpenSidebar }: { onOpenSidebar: () => void }) {
     const list = SEARCH_ITEMS.filter((item) => item.access(user));
     if (user?.accounting_access) list.push({ href: "/budget-dashboard", label: "داشبورد بودجه", access: () => true }, { href: "/project-dashboard", label: "درآمد و هزینه پروژه‌ها", access: () => true });
     if (user?.daily_payments_access) list.push({ href: "/daily-payments", label: "پرداختی‌های روزانه", access: () => true });
+    if (user?.daily_payments_access && dailyExpensesEnabled === true) list.push({ href: "/daily-expenses", label: "هزینه‌های روزانه", access: () => true });
     if (user?.technical_office_access && technicalOfficeEnabled === true) list.push({ href: "/technical-office/contracts", label: "دفتر فنی", access: () => true });
     if (volumeEnabled === true) list.push({ href: "/volume-reports", label: "گزارش حجم عملیات", access: () => true });
     if (user?.role === "admin" || user?.role === "super_admin") list.push({ href: "/admin", label: "مدیریت سازمان", access: () => true });
     if (user?.user_management_access) list.push({ href: "/user-management", label: "مدیریت کاربران", access: () => true });
     const normalized = query.trim().toLocaleLowerCase("fa-IR");
     return list.filter((item) => !normalized || item.label.toLocaleLowerCase("fa-IR").includes(normalized));
-  }, [query, technicalOfficeEnabled, user, volumeEnabled]);
+  }, [dailyExpensesEnabled, query, technicalOfficeEnabled, user, volumeEnabled]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {

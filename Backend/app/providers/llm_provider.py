@@ -9,7 +9,7 @@ import logging
 
 import httpx
 import openai
-from openai import AsyncOpenAI
+from openai import AsyncOpenAI, BadRequestError
 
 from app.core.config import get_settings
 
@@ -89,7 +89,8 @@ class LLMProvider(ABC):
 
     @abstractmethod
     def stream_chat(
-        self, messages: list[ChatMessage], tools: list[ToolSpec] | None = None, tool_choice: str = "auto"
+        self, messages: list[ChatMessage], tools: list[ToolSpec] | None = None, tool_choice: str = "auto",
+        reasoning_effort: str | None = None,
     ) -> AsyncIterator[StreamEvent]:
         """Streams the model's turn as it arrives.
 
@@ -231,8 +232,15 @@ class OpenAICompatibleLLMProvider(LLMProvider):
         model: str,
         disable_thinking: bool = False,
         strip_tags: list[str] | None = None,
+        reasoning_effort: str | None = None,
     ):
         self._client = AsyncOpenAI(base_url=base_url, api_key=api_key)
+        # Some gateways ignore the vendor `enable_thinking` flag and still reason for minutes (measured: a reasoning model
+        # spent ~95 s thinking before the first answer token). `reasoning_effort="none"` is the standard switch that
+        # really turns it off there. Opt-in per provider instance and used by streaming and non-streaming calls.
+        # Non-streaming helper calls retain their compatibility retry; chat streams report unsupported values so a
+        # configured or selected effort is never silently ignored.
+        self._reasoning_effort = reasoning_effort or None
         self._model = model
         # `enable_thinking` is a vendor extension (not a standard OpenAI
         # param), only sent via extra_body when this flag is on - real
@@ -246,6 +254,7 @@ class OpenAICompatibleLLMProvider(LLMProvider):
         tools: list[ToolSpec] | None,
         tool_calls_out: list[ToolCall],
         tool_choice: str = "auto",
+        reasoning_effort: str | None = None,
     ) -> AsyncIterator[str]:
         """Yields content deltas only (for `_strip_tag_blocks` to filter).
 
@@ -263,6 +272,9 @@ class OpenAICompatibleLLMProvider(LLMProvider):
         if tools:
             kwargs["tools"] = tools
             kwargs["tool_choice"] = tool_choice
+        effort = reasoning_effort if reasoning_effort is not None else self._reasoning_effort
+        if effort:
+            kwargs["reasoning_effort"] = effort
         stream = await self._client.chat.completions.create(
             model=self._model,
             messages=messages,  # type: ignore[arg-type]
@@ -305,7 +317,8 @@ class OpenAICompatibleLLMProvider(LLMProvider):
                     )
 
     async def _stream_events(
-        self, messages: list[ChatMessage], tools: list[ToolSpec] | None, tool_choice: str = "auto"
+        self, messages: list[ChatMessage], tools: list[ToolSpec] | None, tool_choice: str = "auto",
+        reasoning_effort: str | None = None,
     ) -> AsyncIterator[StreamEvent]:
         # Gateways sometimes drop a connection ("incomplete chunked read"). If that happens before a single token was delivered
         # to the caller, nothing is lost by asking again; once content has been yielded it cannot be replayed, so the error is raised.
@@ -313,7 +326,7 @@ class OpenAICompatibleLLMProvider(LLMProvider):
             tool_calls: list[ToolCall] = []
             delivered = False
             try:
-                content_stream = self._raw_content_stream(messages, tools, tool_calls, tool_choice)
+                content_stream = self._raw_content_stream(messages, tools, tool_calls, tool_choice, reasoning_effort)
                 async for stripped in _strip_tag_blocks(content_stream, self._strip_tags):
                     delivered = True
                     yield {"type": "content", "delta": stripped}
@@ -329,9 +342,10 @@ class OpenAICompatibleLLMProvider(LLMProvider):
                 await asyncio.sleep(1.5 * attempt)
 
     def stream_chat(
-        self, messages: list[ChatMessage], tools: list[ToolSpec] | None = None, tool_choice: str = "auto"
+        self, messages: list[ChatMessage], tools: list[ToolSpec] | None = None, tool_choice: str = "auto",
+        reasoning_effort: str | None = None,
     ) -> AsyncIterator[StreamEvent]:
-        return self._stream_events(messages, tools, tool_choice)
+        return self._stream_events(messages, tools, tool_choice, reasoning_effort)
 
     async def complete(
         self,
@@ -348,11 +362,23 @@ class OpenAICompatibleLLMProvider(LLMProvider):
             kwargs["tool_choice"] = tool_choice
         if response_format:
             kwargs["response_format"] = response_format
+        if self._reasoning_effort:
+            kwargs["reasoning_effort"] = self._reasoning_effort
         for attempt in range(1, _STREAM_ATTEMPTS + 1):
             try:
-                response = await self._client.chat.completions.create(
-                    model=self._model, messages=messages, temperature=temperature, extra_body=extra_body, **kwargs  # type: ignore[arg-type]
-                )
+                try:
+                    response = await self._client.chat.completions.create(
+                        model=self._model, messages=messages, temperature=temperature, extra_body=extra_body, **kwargs  # type: ignore[arg-type]
+                    )
+                except BadRequestError:
+                    if "reasoning_effort" not in kwargs:
+                        raise
+                    logger.warning("LLM gateway rejected reasoning_effort; retrying without it")
+                    kwargs.pop("reasoning_effort")
+                    self._reasoning_effort = None  # don't pay the failed round-trip again on this instance
+                    response = await self._client.chat.completions.create(
+                        model=self._model, messages=messages, temperature=temperature, extra_body=extra_body, **kwargs  # type: ignore[arg-type]
+                    )
                 break
             except _TRANSIENT_STREAM_ERRORS as exc:
                 if attempt == _STREAM_ATTEMPTS:
@@ -388,6 +414,7 @@ def get_llm_provider() -> LLMProvider:
         model=settings.llm_model,
         disable_thinking=settings.llm_disable_thinking,
         strip_tags=settings.llm_strip_content_tags,
+        reasoning_effort=settings.llm_reasoning_effort or None,
     )
 
 

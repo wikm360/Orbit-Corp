@@ -37,6 +37,10 @@ export interface ChatStreamHandlers {
   onError?: (message: string) => void;
 }
 
+export const REASONING_EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
+export type ReasoningEffort = (typeof REASONING_EFFORTS)[number];
+export interface ChatRuntimeSettings { forced_reasoning_effort: ReasoningEffort | null }
+
 /** Reads one SSE response (new turn or re-attach) and dispatches its events. Ends on `done`/`idle`; a stream that closes before that is an error. */
 async function runStream(
   open: () => Promise<Response>,
@@ -98,13 +102,14 @@ export async function streamChat(
   message: string,
   conversationId: string | null,
   handlers: ChatStreamHandlers,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  reasoningEffort?: ReasoningEffort,
 ): Promise<void> {
   await runStream(
     () => authorizedFetch("/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message, conversation_id: conversationId }),
+      body: JSON.stringify({ message, conversation_id: conversationId, reasoning_effort: reasoningEffort }),
       signal,
     }),
     handlers,
@@ -129,6 +134,7 @@ export async function attachToTurn(
 }
 
 export const chatApi = {
+  getRuntimeSettings: () => apiRequest<ChatRuntimeSettings>("/chat/runtime-settings"),
   listConversations: () => apiRequest<Conversation[]>("/chat/conversations"),
   getConversation: async (id: string) => {
     const detail = await apiRequest<ConversationDetail>(`/chat/conversations/${id}`);
@@ -161,8 +167,8 @@ export const chatApi = {
     return updated;
   },
   listMessages: (id: string, after?: string) => apiRequest<ChatMessage[]>(`/chat/conversations/${id}/messages${after ? `?after=${encodeURIComponent(after)}` : ""}`),
-  postGroupMessage: (id: string, content: string) => apiRequest<ChatMessage>(`/chat/conversations/${id}/messages`, {
-    method: "POST", body: { content },
+  postGroupMessage: (id: string, content: string, reasoningEffort?: ReasoningEffort) => apiRequest<ChatMessage>(`/chat/conversations/${id}/messages`, {
+    method: "POST", body: { content, reasoning_effort: reasoningEffort },
   }),
   uploadDocument: (id: string, file: File) => {
     const formData = new FormData();
@@ -172,11 +178,12 @@ export const chatApi = {
   listDocuments: (id: string) => apiRequest<Document[]>(`/chat/conversations/${id}/documents`),
   uploadBatch: (id: string, files: File[]) => apiRequest<BatchUploadResponse>(`/chat/conversations/${id}/documents/batch`, { method: "POST", formData: batchFormData(files) }),
   /** Uploads a 16 kHz mono WAV voice clip; the server transcribes it and starts the personal AI turn. */
-  uploadVoice: (id: string, wav: Blob, durationSeconds: number, peaks: number[]) => {
+  uploadVoice: (id: string, wav: Blob, durationSeconds: number, peaks: number[], reasoningEffort?: ReasoningEffort) => {
     const formData = new FormData();
     formData.append("file", wav, "voice.wav");
     formData.append("duration_seconds", String(durationSeconds));
     formData.append("peaks", JSON.stringify(peaks));
+    if (reasoningEffort) formData.append("reasoning_effort", reasoningEffort);
     return apiRequest<VoiceMessageResponse>(`/chat/conversations/${id}/voice`, { method: "POST", formData });
   },
   /** Fetches a voice message's clip as a Blob for playback (caller turns it into an object URL). */

@@ -5,7 +5,7 @@ import { generateUUID } from "@/shared/lib/uuid";
 import { useAuthStore } from "@/features/auth/hooks/useAuthStore";
 import { Document } from "@/features/documents/types";
 
-import { attachToTurn, chatApi, streamChat, type ChatStreamHandlers } from "../api/chatApi";
+import { attachToTurn, chatApi, streamChat, type ChatStreamHandlers, type ReasoningEffort } from "../api/chatApi";
 import {
   completeAgentSteps,
   failAgentSteps,
@@ -414,7 +414,7 @@ export function useChat() {
     setConversationDocuments(documentsRef.current.merge([document]));
   }, []);
 
-  const sendMessage = useCallback(async (text: string, linkedProjectId: string | null = null) => {
+  const sendMessage = useCallback(async (text: string, linkedProjectId: string | null = null, reasoningEffort?: ReasoningEffort) => {
     if (sendingRef.current || !text.trim() || isLoadingConversation || documentsRef.current.hasProcessing || isDocumentStatusLoading) return;
     const session = sessionRef.current;
     sendingRef.current = true;
@@ -422,7 +422,7 @@ export function useChat() {
     setError(null);
     if (conversation?.type === "project_group" && conversationId) {
       try {
-        const message = await chatApi.postGroupMessage(conversationId, text);
+        const message = await chatApi.postGroupMessage(conversationId, text, reasoningEffort);
         if (!mountedRef.current || session !== sessionRef.current) return;
         latestMessageIdRef.current = message.id;
         setMessages((current) => addMessage(current, message));
@@ -455,7 +455,7 @@ export function useChat() {
       const initialSteps = recordAgentStep([], initialStatus);
       setActivities({ [replyId]: { status: initialStatus, steps: initialSteps } });
       const targetIdRef = { current: targetId };
-      await streamChat(text, targetId, buildStreamHandlers(replyId, assistantMessage.id, active, targetIdRef), controller.signal);
+      await streamChat(text, targetId, buildStreamHandlers(replyId, assistantMessage.id, active, targetIdRef), controller.signal, reasoningEffort);
     } catch (err) {
       if (active()) setError(friendlyErrorMessage(err, "ارسال پیام ناموفق بود."));
     } finally {
@@ -484,7 +484,7 @@ export function useChat() {
     await attachToTurn(targetId, assistantMessageId, buildStreamHandlers(replyId, pending.id, active, targetIdRef), controller.signal);
   }, [buildStreamHandlers]);
 
-  const sendVoice = useCallback(async (voice: RecordedVoice, linkedProjectId: string | null = null) => {
+  const sendVoice = useCallback(async (voice: RecordedVoice, linkedProjectId: string | null = null, reasoningEffort?: ReasoningEffort) => {
     if (sendingRef.current || isLoadingConversation || documentsRef.current.hasProcessing || isDocumentStatusLoading) return;
     const session = sessionRef.current;
     const isGroup = conversation?.type === "project_group";
@@ -526,7 +526,7 @@ export function useChat() {
       }
       if (!targetId) throw new Error("no conversation");
 
-      const response = await chatApi.uploadVoice(targetId, voice.wav, voice.durationSeconds, voice.peaks);
+      const response = await chatApi.uploadVoice(targetId, voice.wav, voice.durationSeconds, voice.peaks, reasoningEffort);
       if (!mountedRef.current || session !== sessionRef.current) return;
       audioUrlCacheRef.current.set(response.message.id, voice.localUrl);
       setMessages((current) => current.map((item) => item.id === optimisticId ? response.message : item));
