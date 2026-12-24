@@ -2,7 +2,8 @@
 
 Shape of a real expense voucher (measured on the Rahkaran ledger, see `.agents/flows/daily-expenses.md`):
 
-    DEBIT  one line per invoice : moein = expense moein (1117xx) · level 4 = PROJECT (66xxxx) · level 5 = the person
+    DEBIT  one line per invoice : moein = expense moein (1117xx) · level 4 = PROJECT (66xxxx) · level 5 = the VENDOR
+                                  (shop / invoice stamp) when one was spoken and found, else the person
     CREDIT one line per person   : level 4 = the PERSON · level 5 = PROJECT  — (level 4/5 are swapped vs the debit side)
 
 Credit-side rule (accountant's instruction, confirmed on 3 897 real vouchers — 98% prepayment rule, 99.9% code rule):
@@ -36,6 +37,7 @@ class EntryInput:
     l5_kind: str = "person"  # person | equipment
     project_code: str | None = None
     payee_code: str | None = None  # level-4 code of the matched person; None = unmatched
+    vendor_code: str | None = None  # the spoken shop's account: level 5 of the debit line when found (beats the payee)
     payee_key: str = ""  # grouping key for the credit side (the code, or the normalized name when unmatched)
     is_tanhoh: bool = False
     description: str = ""
@@ -100,10 +102,13 @@ def decide_voucher(
     for e in entries:
         flags = list(e.flags)
         level5: str | None = None
+        l5_source = e.l5_kind
         if e.l5_kind == "equipment":
             flags.append(FLAG_EQUIPMENT_UNRESOLVED)  # v1: the machine cost-center is chosen by the user in Rahkaran
+        elif e.vendor_code:
+            level5, l5_source = e.vendor_code, "vendor"  # accountants' rule: the shop/stamp first
         elif e.payee_code:
-            level5 = e.payee_code
+            level5, l5_source = e.payee_code, "payee"
         else:
             flags.append(FLAG_PERSON_UNMATCHED)
         if not e.project_code:
@@ -120,7 +125,7 @@ def decide_voucher(
                 amount=e.amount,
                 description=e.description,
                 flags=sorted(set(flags)),
-                trace={"rules_version": RULES_VERSION, "rule": "expense_debit", "l5_kind": e.l5_kind},
+                trace={"rules_version": RULES_VERSION, "rule": "expense_debit", "l5_kind": e.l5_kind, "l5_source": l5_source},
                 entry_no=e.entry_no,
             )
         )

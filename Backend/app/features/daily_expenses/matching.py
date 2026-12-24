@@ -149,6 +149,52 @@ async def resolve_payees(
     return unresolved
 
 
+_VENDOR_PREFIXES = ("فروشگاه", "مغازه", "فروشنده")
+
+
+async def resolve_vendors(
+    entries: list[Any],
+    candidates: list[rahkaran.DlCandidate],
+    aliases: dict[str, rahkaran.DlCandidate],
+    emit: Emit,
+) -> None:
+    """The shop / invoice stamp the user spoke → its Rahkaran account (level 5 of the DEBIT line, ahead of the payee).
+    Deterministic rungs only (no model, no slow evidence search): confirmed alias / exact title are applied; a single
+    fuzzy hit is applied but flagged `vendor_fuzzy_match` for confirmation; anything ambiguous or unknown is left empty
+    with `vendor_unmatched` (the payee is used as before). Spoken shop-type words («فروشگاه …») are also tried stripped."""
+    groups: dict[str, list[Any]] = {}
+    for e in entries:
+        e.vendor_code = e.vendor_matched_name = None
+        e.flags = _drop(list(e.flags or []), "vendor_unmatched", "vendor_fuzzy_match")
+        raw = (e.vendor or "").strip()
+        norm = norm_key(raw)
+        if norm:
+            groups.setdefault(norm, []).append(e)
+    for norm, group in groups.items():
+        raw = (group[0].vendor or "").strip()
+        variants = [(raw, norm)]
+        words = norm.split()
+        if len(words) > 1 and words[0] in _VENDOR_PREFIXES:
+            stripped = " ".join(words[1:])
+            variants.append((stripped, stripped))
+        outcome = rahkaran.MatchOutcome()
+        for variant_raw, variant_norm in variants:
+            outcome = rahkaran.match_person(variant_raw, variant_norm, candidates, aliases)
+            if outcome.level4_code:
+                break
+        if outcome.level4_code:
+            flags = ["vendor_fuzzy_match"] if outcome.fuzzy else []
+            for e in group:
+                e.vendor_code, e.vendor_matched_name = outcome.level4_code, outcome.matched_name
+                e.flags = sorted(set(e.flags or []) | set(flags))
+            await emit("info", f"فروشنده «{raw}»: تطبیق {outcome.source} → {outcome.level4_code}"
+                       + ("؛ تأیید شما لازم است" if outcome.fuzzy else ""))
+        else:
+            for e in group:
+                e.flags = sorted(set(e.flags or []) | {"vendor_unmatched"})
+            await emit("warn", f"فروشنده «{raw}» در راهکاران پیدا نشد؛ سطح ۵ از «در وجه» می‌آید")
+
+
 def apply_display_names(entries: list[Any], display_by_code: dict[str, str]) -> None:
     """A petty-cash holder is written the way the accountants write them after « = » («کریمی-شهابی»), not as spoken."""
     for e in entries:

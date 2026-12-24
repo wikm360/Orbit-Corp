@@ -3,7 +3,8 @@
 Real examples this reproduces (Rahkaran ledger, 1405):
   header : «بابت 4 فقره فاکتور خوراکی و مصرفی = کریمی-شهابی»
            «بابت 9 فقره فاکتور خوراکی (کیک و آب معدنی و ساندویچ و ...) = نظریان-عباسلو»
-  line   : «بابت 1 فقره فاکتور مصرفی(سرویس کامل موتور برق،نوار خطر،چسب موش) = کریمی-شهابی»
+  line   : «بابت 1 فقره فاکتور مصرفی(سرویس کامل موتور برق،نوار خطر،چسب موش) - فروشگاه X به تاریخ 1405/07/16 = کریمی-شهابی»
+           (« - فروشگاه» only when the shop was spoken; « به تاریخ …» is the INVOICE date, always written when spoken)
 The credit lines carry the header text; each debit line carries its invoice's own sentence.
 """
 
@@ -43,14 +44,15 @@ def header_description(entries: list[DescEntry]) -> str:
     return f"{text} = {payee}" if payee else text
 
 
-def line_description(entry: DescEntry, voucher_date: str | None) -> str:
+def line_description(entry: DescEntry) -> str:
+    """The invoice's own date (when it was spoken) is always written: the voucher itself is dated by the ledger."""
     text = f"بابت {max(1, entry.count)} فقره فاکتور" + (f" {entry.label}" if entry.label else "")
     items = _unique(entry.items)
     if items:
         text += f"({'،'.join(items)})"
     if entry.vendor:
         text += f" - {entry.vendor.strip()}"
-    if entry.date and voucher_date and entry.date != voucher_date:
+    if entry.date:
         text += f" به تاریخ {entry.date}"
     if entry.invoice_number:
         text += f" به شماره {entry.invoice_number}"

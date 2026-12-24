@@ -78,6 +78,7 @@ def make_candidates() -> list[rahkaran.DlCandidate]:
         ("204030", "محمد محسن بیگی - صادق دولت کردستانی"),
         ("200201", "صادق دولت کردستانی"),
         ("661279", "چنگوله"),
+        ("208100", "نان بربری حسینی"),
     ]
     return [rahkaran.DlCandidate(code, name) for code, name in names]
 
@@ -85,7 +86,8 @@ def make_candidates() -> list[rahkaran.DlCandidate]:
 @pytest.fixture
 def rahkaran_stub(monkeypatch):
     """Per-person Rahkaran facts keyed by dl code; tests mutate the returned dict."""
-    store: dict = {"nets": {}, "tanhoh": set(), "last_payable": {}, "history": {}, "recent_projects": {}, "display": {}, "centers": []}
+    store: dict = {"nets": {}, "tanhoh": set(), "last_payable": {}, "history": {}, "recent_projects": {}, "display": {}, "centers": [],
+                   "last_voucher_date": None}
 
     async def candidates(self):
         return make_candidates()
@@ -101,6 +103,9 @@ def rahkaran_stub(monkeypatch):
 
     async def project_centers(self):
         return list(store["centers"])
+
+    async def last_voucher_date(self):
+        return store["last_voucher_date"]
 
     async def tanhoh_display_names(self, codes):
         return {c: store["display"][c] for c in codes if c in store["display"]}
@@ -121,6 +126,7 @@ def rahkaran_stub(monkeypatch):
         (rahkaran.RahkaranReader, "balances_many", balances_many),
         (rahkaran.RahkaranReader, "tanhoh_codes", tanhoh_codes),
         (rahkaran.RahkaranReader, "project_centers", project_centers),
+        (de_reader.ExpenseReader, "last_voucher_date", last_voucher_date),
         (de_reader.ExpenseReader, "tanhoh_display_names", tanhoh_display_names),
         (de_reader.ExpenseReader, "person_expense_moeins", person_expense_moeins),
         (de_reader.ExpenseReader, "last_payable_codes", last_payable_codes),

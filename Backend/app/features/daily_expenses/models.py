@@ -39,6 +39,8 @@ class DeBatch(Base):
     default_project_name: Mapped[str | None] = mapped_column(String(500), nullable=True)
     # --- derived at analysis (rule: the voucher takes the LAST invoice's date; sub-number = ناسین document number) ---
     voucher_date: Mapped[str | None] = mapped_column(String(10), nullable=True)  # jalali yyyy/mm/dd
+    # Jalali date of the latest voucher already in Rahkaran (read at analysis, refreshed at run): the new voucher takes it.
+    rahkaran_last_date: Mapped[str | None] = mapped_column(String(10), nullable=True)
     sub_number: Mapped[str | None] = mapped_column(String(20), nullable=True)  # «شماره فرعی»
     header_description: Mapped[str | None] = mapped_column(Text, nullable=True)  # «شرح» of the voucher (user-editable)
     # Names of derived fields the user typed by hand (voucher_date | sub_number | header_description): never re-derived.
@@ -97,7 +99,10 @@ class DeEntry(Base):
     project_norm: Mapped[str] = mapped_column(String(500), default="", server_default="", nullable=False)
     category_text: Mapped[str | None] = mapped_column(String(300), nullable=True)  # «مصالح» / «خوراکی»
     items: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]", nullable=False)  # short item nouns
-    vendor: Mapped[str | None] = mapped_column(String(300), nullable=True)  # seller when different from the payee
+    vendor: Mapped[str | None] = mapped_column(String(300), nullable=True)  # shop / invoice stamp as spoken
+    # Rahkaran account of that shop: the DEBIT line's level 5 when found (else the payee, as before).
+    vendor_code: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    vendor_matched_name: Mapped[str | None] = mapped_column(String(500), nullable=True)
     invoice_count: Mapped[int] = mapped_column(Integer, default=1, server_default="1", nullable=False)
     invoice_number: Mapped[str | None] = mapped_column(String(60), nullable=True)  # the seller's own invoice no.
     amount: Mapped[Decimal | None] = mapped_column(Numeric(20, 2), nullable=True)  # rial

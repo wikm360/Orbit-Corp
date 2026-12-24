@@ -69,6 +69,9 @@ export interface Entry {
   category_text: string | null;
   items: string[];
   vendor: string | null;
+  /** حساب راهکاران برای فروشگاه/مهر فاکتور؛ سطح ۵ قلم بدهکار (اولویت با «در وجه») */
+  vendor_code: string | null;
+  vendor_matched_name: string | null;
   invoice_count: number;
   invoice_number: string | null;
   amount: string | null;
@@ -147,6 +150,9 @@ export interface EntryUpdate {
   category_text?: string | null;
   items?: string[];
   vendor?: string | null;
+  vendor_code?: string | null;
+  vendor_matched_name?: string | null;
+  confirm_vendor?: boolean;
   invoice_count?: number;
   invoice_number?: string | null;
   amount?: string;

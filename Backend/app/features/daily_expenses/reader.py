@@ -7,6 +7,7 @@ from collections import Counter
 
 from app.features.daily_payments import rahkaran
 from app.features.daily_payments.rahkaran import RahkaranReader, _in_placeholders, _query
+from app.features.technical_office.jalali import to_jalali
 
 # The expense moeins a person's own history used on the DEBIT side (level 5 = the person, counterparty = the person).
 SQL_PERSON_EXPENSE_MOEINS = """
@@ -42,6 +43,12 @@ FROM ai.ledger_lines
 WHERE counterparty_dl_code IN ({code_ph}) AND is_valid_for_reports = 1 AND credit > 0 AND sl_code = '111003'
   AND CHARINDEX(N'= ', line_description) > 0 AND voucher_date >= DATEADD(month, -18, GETDATE())
 """
+# Date of the newest voucher already booked (future-dated typos can't poison it: capped at today).
+SQL_LAST_VOUCHER_DATE = """
+SELECT MAX(voucher_date) AS last_date
+FROM ai.ledger_lines
+WHERE is_valid_for_reports = 1 AND voucher_date <= CAST(GETDATE() AS date)
+"""
 _SHORT_STYLE = re.compile(r"^[^\s\-]+ ?- ?[^\s\-]+$")  # «کریمی-شهابی» — one word either side of the dash
 
 
@@ -60,6 +67,19 @@ class ExpenseReader(RahkaranReader):
         self._last_payable: dict[str, str | None] = {}
         self._recent_projects: dict[str, list[tuple[str, str, int]]] = {}
         self._display: dict[str, str | None] = {}
+        self._last_date: str | None = None
+        self._last_date_read = False
+
+    async def last_voucher_date(self) -> str | None:
+        """Jalali yyyy/mm/dd of the latest voucher in Rahkaran — the date a new expense voucher is booked on."""
+        if not self._last_date_read:
+            rows = await _query(SQL_LAST_VOUCHER_DATE, (), 1)
+            value = rows[0].get("last_date") if rows else None
+            if value is not None:
+                jy, jm, jd = to_jalali(value.date() if hasattr(value, "date") else value)
+                self._last_date = f"{jy:04d}/{jm:02d}/{jd:02d}"
+            self._last_date_read = True
+        return self._last_date
 
     async def tanhoh_display_names(self, dl_codes: list[str]) -> dict[str, str]:
         """code → the short name accountants write after « = » for this petty-cash holder (one bulk query, cached)."""

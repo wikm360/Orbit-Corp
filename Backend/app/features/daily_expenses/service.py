@@ -123,7 +123,7 @@ def _desc_entry(e: DeEntry, catalog: dict[str, DeExpenseMoein]) -> DescEntry:
         label=(moein.short_label if moein else (e.category_text or "")),
         items=list(e.items or []),
         vendor=e.vendor,
-        date=e.entry_date,
+        date=None if "date_defaulted" in (e.flags or []) else e.entry_date,  # a date nobody spoke is not written
         invoice_number=e.invoice_number,
         payee=(e.payee_name or e.matched_name or "").strip(),
     )
@@ -131,17 +131,18 @@ def _desc_entry(e: DeEntry, catalog: dict[str, DeExpenseMoein]) -> DescEntry:
 
 def derive_fields(batch: DeBatch, entries: list[DeEntry], catalog: dict[str, DeExpenseMoein]) -> None:
     """Voucher date / sub-number / header / total / warnings from the invoices. Fields the user typed by hand
-    (`batch.overrides`) are left alone. Rules: the voucher takes the date of the LAST invoice (spoken order);
-    «شماره فرعی» = the ناسین document number (the last one when several differ)."""
+    (`batch.overrides`) are left alone. Rules: the voucher is dated with the newest voucher already in Rahkaran
+    (`batch.rahkaran_last_date`; the invoice dates only go into the line descriptions — if the ledger could not be read
+    the LAST invoice's date is the stopgap, with a warning); «شماره فرعی» = the ناسین document number (the last one
+    when several differ)."""
     overrides = set(batch.overrides or [])
     warnings: list[dict] = []
     ordered = sorted(entries, key=lambda e: e.entry_no)
     dated = [e for e in ordered if e.entry_date]
     if "voucher_date" not in overrides:
-        batch.voucher_date = dated[-1].entry_date if dated else None
-    if dated and max(e.entry_date for e in dated) != dated[-1].entry_date:
-        warnings.append({"code": "voucher_date_not_latest", "voucher_date": dated[-1].entry_date,
-                         "latest": max(e.entry_date for e in dated)})
+        batch.voucher_date = batch.rahkaran_last_date or (dated[-1].entry_date if dated else None)
+        if ordered and not batch.rahkaran_last_date and batch.voucher_date:
+            warnings.append({"code": "voucher_date_from_invoice", "voucher_date": batch.voucher_date})
     numbers = [e.doc_number for e in ordered if e.doc_number]
     if "sub_number" not in overrides:
         batch.sub_number = numbers[-1] if numbers else None
@@ -297,6 +298,7 @@ async def update_entry(
     catalog = await _catalog_map(db)
     fields = payload.model_fields_set
     flags = list(entry.flags or [])
+    previous_vendor = entry.vendor
 
     for name in ("payee_name", "project_name", "category_text", "vendor", "invoice_number", "entry_date", "doc_number"):
         if name in fields:
@@ -306,6 +308,17 @@ async def update_entry(
         entry.payee_norm = norm_key(entry.payee_name or "")
     if "project_name" in fields:
         entry.project_norm = norm_key(entry.project_name or "")
+    if "vendor" in fields and (entry.vendor or None) != (previous_vendor or None):
+        # a different shop was typed → the old account no longer applies (re-set below if the user supplied one)
+        entry.vendor_code = entry.vendor_matched_name = None
+        flags = _drop_flags(flags, "vendor_unmatched", "vendor_fuzzy_match")
+    if "vendor_code" in fields:
+        code = (payload.vendor_code or "").strip()
+        entry.vendor_code = code or None
+        entry.vendor_matched_name = (payload.vendor_matched_name or "").strip() or None if code else None
+        flags = _drop_flags(flags, "vendor_unmatched", "vendor_fuzzy_match")
+    elif payload.confirm_vendor:
+        flags = _drop_flags(flags, "vendor_fuzzy_match")
     if "items" in fields and payload.items is not None:
         entry.items = [i.strip() for i in payload.items if i and i.strip()][:6]
     if "invoice_count" in fields and payload.invoice_count:
@@ -598,6 +611,8 @@ class _JobRunner:
         candidates = await reader.candidates()
         tanhoh = await reader.tanhoh_codes()
         grounding = await build_grounding(self.session, reader)
+        batch.rahkaran_last_date = await reader.last_voucher_date()
+        await self.emit("info", f"آخرین سند ثبت‌شده در راهکاران: {batch.rahkaran_last_date or 'نامشخص'} (تاریخ سند جدید)")
         await self.emit("info", f"{len(candidates)} شخص/شرکت فعال · {len(grounding.holders)} تنخواه‌دار · {len(grounding.projects)} پروژه‌ی ثبت‌شده به مدل معرفی شد")
         await self._check_cancel(batch)
 
@@ -655,6 +670,7 @@ class _JobRunner:
         unresolved = await matching.resolve_payees(
             entries, candidates, aliases, self.emit, titles=titles, tanhoh=tanhoh, defer_llm=settings.de_agent_enabled
         )
+        await matching.resolve_vendors(entries, candidates, aliases, self.emit)
         await self._progress(batch, 55, "تطبیق پروژه‌ها")
         await matching.resolve_projects(self.session, entries, batch.default_project_name, reader, self.emit)
         await self._check_cancel(batch)
@@ -723,6 +739,7 @@ class _JobRunner:
         if problems:
             raise BadRequestError("; ".join(problems[:10]))
         catalog = await _catalog_map(self.session)
+        batch.rahkaran_last_date = await ExpenseReader().last_voucher_date() or batch.rahkaran_last_date  # newest at booking time
         derive_fields(batch, entries, catalog)  # the user may have edited invoices since the analysis
         if not batch.voucher_date or not batch.header_description:
             raise BadRequestError("تاریخ یا شرح سند مشخص نیست")
@@ -750,13 +767,13 @@ class _JobRunner:
         inputs: list[EntryInput] = []
         for e in entries:
             moein = catalog[e.expense_moein or ""]
-            desc = e.description or line_description(_desc_entry(e, catalog), batch.voucher_date)
+            desc = e.description or line_description(_desc_entry(e, catalog))
             inputs.append(
                 EntryInput(
                     entry_no=e.entry_no, amount=e.amount or Decimal("0"), expense_moein=e.expense_moein,
-                    l5_kind=moein.l5_kind, project_code=e.project_code, payee_code=e.level4_code,
+                    l5_kind=moein.l5_kind, project_code=e.project_code, payee_code=e.level4_code, vendor_code=e.vendor_code,
                     payee_key=e.level4_code or e.payee_norm, is_tanhoh=(e.level4_code in tanhoh) if e.level4_code else False,
-                    description=desc, flags=[f for f in (e.flags or []) if f in ("fuzzy_match", "llm_match", "evidence_match")
+                    description=desc, flags=[f for f in (e.flags or []) if f in ("fuzzy_match", "llm_match", "evidence_match", "vendor_fuzzy_match", "vendor_unmatched")
                                              or str(f).startswith("project_")],
                 )
             )

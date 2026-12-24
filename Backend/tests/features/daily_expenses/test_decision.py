@@ -96,6 +96,24 @@ def test_equipment_moeins_leave_level5_empty_and_flagged():
     assert debit.level5_code is None and "equipment_unresolved" in debit.flags
 
 
+def test_vendor_account_takes_level5_of_the_debit_but_the_credit_stays_the_person():
+    debit, credit = run([entry(vendor_code="208100")])
+    assert debit.level5_code == "208100" and debit.trace["l5_source"] == "vendor" and "person_unmatched" not in debit.flags
+    assert (credit.level4_code, credit.level5_code) == ("204611", "661279")
+    assert run([entry()])[0].trace["l5_source"] == "payee"  # no vendor found → the previous behaviour
+
+
+def test_vendor_without_a_matched_payee_still_fills_the_debit_level5():
+    debit, credit = run([entry(payee=None, vendor_code="208100")])
+    assert debit.level5_code == "208100" and "person_unmatched" not in debit.flags
+    assert "person_unmatched" in credit.flags  # the creditor is still unknown
+
+
+def test_equipment_ignores_the_vendor():
+    debit = run([entry(moein="111780", kind="equipment", vendor_code="208100")])[0]
+    assert debit.level5_code is None and "equipment_unresolved" in debit.flags
+
+
 def test_missing_project_is_flagged_not_blocking():
     lines = run([entry(project=None)])
     assert all(l.level4_code != "None" for l in lines)

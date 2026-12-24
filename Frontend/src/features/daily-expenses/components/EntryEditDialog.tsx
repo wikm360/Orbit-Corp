@@ -37,6 +37,7 @@ export function EntryEditDialog({ batchId, entry, moeins, onClose, onSaved }: Pr
   const [date, setDate] = useState(entry.entry_date ?? "");
   const [docNo, setDocNo] = useState(entry.doc_number ?? "");
   const [vendor, setVendor] = useState(entry.vendor ?? "");
+  const [vendorCode, setVendorCode] = useState(entry.vendor_code ?? "");
   const [items, setItems] = useState((entry.items ?? []).join("، "));
   const [description, setDescription] = useState(entry.description ?? "");
   const [busy, setBusy] = useState(false);
@@ -69,6 +70,8 @@ export function EntryEditDialog({ batchId, entry, moeins, onClose, onSaved }: Pr
     if (dateValue && dateValue !== (entry.entry_date ?? "")) out.entry_date = dateValue;
     if (trimmed(docNo) !== (entry.doc_number ?? "")) out.doc_number = trimmed(docNo) || null;
     if (trimmed(vendor) !== (entry.vendor ?? "")) out.vendor = trimmed(vendor) || null;
+    if (trimmed(vendorCode) !== (entry.vendor_code ?? "")) out.vendor_code = trimmed(vendorCode) || null;
+    else if (entry.flags.includes("vendor_fuzzy_match")) out.confirm_vendor = true; // ذخیرهٔ فرم = تأیید تطبیق تقریبی
     const itemList = items.split(/[،,\n]/).map((i) => i.trim()).filter(Boolean);
     if (itemList.join("|") !== (entry.items ?? []).join("|")) out.items = itemList;
     if (trimmed(description) !== (entry.description ?? "")) out.description = trimmed(description) || null;
@@ -227,8 +230,13 @@ export function EntryEditDialog({ batchId, entry, moeins, onClose, onSaved }: Pr
           <input id="de-items" value={items} onChange={(e) => setItems(e.target.value)} className={inputClass} placeholder="کیک، آب معدنی، ساندویچ" />
         </div>
         <div>
-          <label className={labelClass} htmlFor="de-vendor">فروشنده (اختیاری)</label>
+          <label className={labelClass} htmlFor="de-vendor">فروشگاه / مهر فاکتور (اختیاری؛ در شرح قلم بعد از «-» می‌آید)</label>
           <input id="de-vendor" value={vendor} onChange={(e) => setVendor(e.target.value)} className={inputClass} />
+        </div>
+        <div>
+          <label className={labelClass} htmlFor="de-vendor-code">کد حساب فروشگاه (سطح ۵ قلم بدهکار؛ خالی = «در وجه»)</label>
+          <input id="de-vendor-code" dir="ltr" value={vendorCode} onChange={(e) => setVendorCode(e.target.value)} className={`${inputClass} text-left`} />
+          {entry.vendor_matched_name && <p className="text-xs opacity-70 mt-1">حساب: {entry.vendor_matched_name}</p>}
         </div>
         <div>
           <label className={labelClass} htmlFor="de-count">تعداد فاکتور در این ردیف</label>

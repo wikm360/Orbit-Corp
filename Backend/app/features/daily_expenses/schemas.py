@@ -50,6 +50,8 @@ class EntryRead(ORM):
     category_text: str | None = None
     items: list = []
     vendor: str | None = None
+    vendor_code: str | None = None
+    vendor_matched_name: str | None = None
     invoice_count: int = 1
     invoice_number: str | None = None
     amount: Decimal | None = None
@@ -79,6 +81,7 @@ class BatchRead(ORM):
     clips: list = []
     default_project_name: str | None = None
     voucher_date: str | None = None
+    rahkaran_last_date: str | None = None
     sub_number: str | None = None
     header_description: str | None = None
     overrides: list = []
@@ -115,6 +118,9 @@ class EntryUpdate(BaseModel):
     category_text: str | None = None
     items: list[str] | None = None
     vendor: str | None = None
+    vendor_code: str | None = Field(default=None, max_length=20)  # Rahkaran account of the shop (""/null = clear)
+    vendor_matched_name: str | None = None
+    confirm_vendor: bool = False  # accept an automatic (fuzzy) vendor match
     invoice_count: int | None = Field(default=None, ge=1, le=500)
     invoice_number: str | None = None
     amount: Decimal | None = Field(default=None, gt=0)

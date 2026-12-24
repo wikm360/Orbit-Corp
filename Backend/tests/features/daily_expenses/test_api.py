@@ -105,7 +105,8 @@ async def test_users_example_end_to_end(client, admin, llm, rahkaran_stub):
     assert (r2[col["سطح 4"]], r2[col["سطح 5"]], r2[col["شماره فرعی"]]) == (204611, 661279, 1405004711)
 
 
-async def test_multi_invoice_tanhoh_voucher_takes_last_invoice_date(client, admin, llm, rahkaran_stub):
+async def test_multi_invoice_tanhoh_voucher_is_dated_by_the_ledger_and_lines_keep_their_own_dates(client, admin, llm, rahkaran_stub):
+    rahkaran_stub["last_voucher_date"] = "1405/09/21"
     rahkaran_stub["tanhoh"] = {"204060"}
     rahkaran_stub["nets"]["204060"] = {"111904": 999, "211238": -999}  # ignored for a tanhoh holder
     llm["answer"] = {"doc_number_words": None, "payee": "کریمی-شهابی", "project": "چنگوله", "notes": [], "invoices": [
@@ -118,8 +119,8 @@ async def test_multi_invoice_tanhoh_voucher_takes_last_invoice_date(client, admi
     d = await detail(client, admin, batch["id"])
     assert [e["amount"] for e in d["entries"]] == ["33600000.00", "16250000.00", "3800000.00"]
     assert {e["level4_code"] for e in d["entries"]} == {"204060"}  # «کریمی-شهابی» ↔ «حامد کریمی - علی شهابی»
-    assert d["voucher_date"] == "1405/07/19"  # the LAST invoice, not the latest date
-    assert any(w["code"] == "voucher_date_not_latest" for w in d["warnings"])
+    assert d["voucher_date"] == "1405/09/21" and d["rahkaran_last_date"] == "1405/09/21"  # newest voucher in Rahkaran, not an invoice date
+    assert not any(w["code"].startswith("voucher_date") for w in d["warnings"])
     assert d["header_description"] == "بابت 3 فقره فاکتور خوراکی و مصرفی و حمل = کریمی-شهابی"
 
     assert (await job(client, admin, batch["id"], "run"))["job_state"] == "done"
@@ -128,7 +129,11 @@ async def test_multi_invoice_tanhoh_voucher_takes_last_invoice_date(client, admi
     assert sides == [("debit", "111720"), ("debit", "111751"), ("debit", "111756"), ("credit", "111003")]
     assert d["lines"][-1]["credit"] == "53650000.00" and d["lines"][-1]["description"] == d["header_description"]
     assert d["lines"][0]["description"].startswith("بابت 1 فقره فاکتور خوراکی(تخم مرغ،پنیر)")
-    assert "به تاریخ 1405/07/20" in d["lines"][0]["description"]  # its own date differs from the voucher date
+    assert "به تاریخ 1405/07/20" in d["lines"][0]["description"]  # every line carries ITS invoice's date
+    assert "به تاریخ 1405/07/21" in d["lines"][1]["description"] and "به تاریخ 1405/07/19" in d["lines"][2]["description"]
+    rahkaran_stub["last_voucher_date"] = "1405/09/25"  # a newer voucher appeared before the run → the run re-reads it
+    assert (await job(client, admin, batch["id"], "run"))["job_state"] == "done"
+    assert (await detail(client, admin, batch["id"]))["voucher_date"] == "1405/09/25"
 
 
 async def test_prepayment_then_last_used_payable_code(client, admin, llm, rahkaran_stub):
@@ -360,3 +365,52 @@ async def test_agent_suggestion_is_accepted_with_one_click(client, admin, llm, r
     accepted = (await client.put(f"{PREFIX}/{batch['id']}/entries/{e['id']}", headers=admin, json={"accept_suggestion": True})).json()
     assert accepted["level4_code"] == "205205" and accepted["confirmed"] is True
     assert "agent_suggestion" not in accepted["flags"] and "person_unmatched" not in accepted["flags"]
+
+
+async def test_users_example_voucher_dated_by_ledger_and_invoice_date_in_line_description(client, admin, llm, rahkaran_stub):
+    rahkaran_stub["last_voucher_date"] = "1405/09/21"
+    llm["answer"] = {"doc_number_words": "هزار و چهارصد و پنج دو صفر پنجاه و پنجاه و دو", "payee": "ضیاءدینی سلطانی", "project": "چنگوله",
+                     "notes": [], "invoices": [invoice("خوراکی", "111720", "سی و هفت میلیون پانصد هزار ریال", "شانزده هفت چهارصد و پنج", items=["نان"])]}
+    batch = await create(client, admin)
+    assert (await job(client, admin, batch["id"], "analyze"))["job_state"] == "done"
+    d = await detail(client, admin, batch["id"])
+    assert d["entries"][0]["entry_date"] == "1405/07/16" and d["voucher_date"] == "1405/09/21"
+    assert (await job(client, admin, batch["id"], "run"))["job_state"] == "done"
+    d = await detail(client, admin, batch["id"])
+    assert d["lines"][0]["description"].startswith("بابت 1 فقره فاکتور خوراکی(نان)") and "به تاریخ 1405/07/16" in d["lines"][0]["description"]
+    ws = openpyxl.load_workbook(io.BytesIO((await client.get(f"{PREFIX}/{batch['id']}/export", headers=admin)).content)).active
+    col = {c.value: i for i, c in enumerate(ws[1])}
+    assert {ws.cell(row=r, column=col["تاریخ"] + 1).value for r in (2, 3)} == {"1405/09/21"}
+
+
+async def test_without_ledger_date_the_last_invoice_date_is_a_flagged_stopgap(client, admin, llm, rahkaran_stub):
+    llm["answer"] = SINGLE
+    batch = await create(client, admin)
+    assert (await job(client, admin, batch["id"], "analyze"))["job_state"] == "done"
+    d = await detail(client, admin, batch["id"])
+    assert d["voucher_date"] == "1405/07/21" and any(w["code"] == "voucher_date_from_invoice" for w in d["warnings"])
+
+
+async def test_spoken_vendor_account_becomes_level5_of_the_debit_and_falls_back_to_the_payee(client, admin, llm, rahkaran_stub):
+    llm["answer"] = {"doc_number_words": None, "payee": "ابوذر عبدی", "project": "چنگوله", "notes": [], "invoices": [
+        invoice("خوراکی", "111720", "ده میلیون ریال", "شانزده هفت چهارصد و پنج", vendor="فروشگاه نان بربری حسینی"),
+        invoice("خوراکی", "111720", "پنج میلیون ریال", "شانزده هفت چهارصد و پنج", vendor="فروشگاه ناشناس"),
+        invoice("خوراکی", "111720", "یک میلیون ریال", "شانزده هفت چهارصد و پنج"),
+    ]}
+    batch = await create(client, admin)
+    assert (await job(client, admin, batch["id"], "analyze"))["job_state"] == "done"
+    d = await detail(client, admin, batch["id"])
+    first, second, third = d["entries"]
+    assert (first["vendor_code"], first["vendor_matched_name"]) == ("208100", "نان بربری حسینی")  # «فروشگاه» stripped for the search
+    assert second["vendor_code"] is None and "vendor_unmatched" in second["flags"]
+    assert third["vendor_code"] is None and "vendor_unmatched" not in third["flags"]
+    assert (await job(client, admin, batch["id"], "run"))["job_state"] == "done"
+    debits = [l for l in (await detail(client, admin, batch["id"]))["lines"] if l["side"] == "debit"]
+    assert [l["level5_code"] for l in debits] == ["208100", "204611", "204611"]  # vendor first, else the payee
+    assert "- فروشگاه نان بربری حسینی" in debits[0]["description"]
+    # fixing the shop by hand sets the account and the edit makes the stored lines stale
+    fixed = await client.put(f"{PREFIX}/{batch['id']}/entries/{second['id']}", json={"vendor_code": "208100", "vendor_matched_name": "نان بربری حسینی"}, headers=admin)
+    assert fixed.json()["vendor_code"] == "208100" and "vendor_unmatched" not in fixed.json()["flags"]
+    changed = await client.put(f"{PREFIX}/{batch['id']}/entries/{first['id']}", json={"vendor": "جای دیگر"}, headers=admin)
+    assert changed.json()["vendor_code"] is None  # another shop was typed → the old account is dropped
+    assert (await detail(client, admin, batch["id"]))["status"] == "analyzed"

@@ -63,6 +63,8 @@ export const FLAG_LABEL: Record<string, string> = {
   project_agent_suggestion: "پروژه: پیشنهاد بررسی هوشمند",
   project_suggested_from_history: "پروژه: پیشنهاد از سابقه",
   prepayment_applied: "پیش‌پرداخت مصرف شد",
+  vendor_fuzzy_match: "فروشنده: تطبیق تقریبی",
+  vendor_unmatched: "فروشنده در راهکاران پیدا نشد",
 };
 
 /** پرچم‌هایی که یعنی «کاربر باید کاری بکند»؛ بقیه فقط اطلاعات‌اند. */
@@ -85,6 +87,7 @@ export const ATTENTION_FLAGS = new Set([
   "expense_low_confidence",
   "equipment_unresolved",
   "multi_moein_balance",
+  "vendor_fuzzy_match",
 ]);
 
 /** «پروژه بدون کد» وقتی دلیل دقیق‌تری هست تکراری است. */
@@ -98,8 +101,8 @@ export function warningText(warning: { code: string; fragments?: string[]; numbe
   switch (warning.code) {
     case "ignored_fragments":
       return `تکه‌های نادیده‌گرفته‌شده (احتمالاً صدای پس‌زمینه): ${(warning.fragments ?? []).map((f) => `«${f}»`).join("، ")}`;
-    case "voucher_date_not_latest":
-      return `تاریخ سند طبق آخرین فاکتور ${toFa(warning.voucher_date ?? "")} است، ولی فاکتور دیگری با تاریخ دیرتر ${toFa(warning.latest ?? "")} هم هست.`;
+    case "voucher_date_from_invoice":
+      return `آخرین تاریخ سند از راهکاران خوانده نشد؛ تاریخ آخرین فاکتور (${toFa(warning.voucher_date ?? "")}) به‌عنوان تاریخ سند گذاشته شد.`;
     case "multiple_doc_numbers":
       return `چند شمارهٔ سند گفته شده (${(warning.numbers ?? []).map(toFa).join("، ")}) — آخرین، «شماره فرعی» شد.`;
     case "entries_missing_amount":

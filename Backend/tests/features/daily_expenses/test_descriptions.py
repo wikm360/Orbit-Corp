@@ -25,6 +25,11 @@ def test_duplicate_labels_and_several_payees():
 def test_line_description_details():
     e = DescEntry(count=1, label="مصالح", items=["شن نخودی", "ماسه شسته"], vendor="تولیدی شن", date="1405/07/13",
                   invoice_number="8265", payee="ابوذر عبدی")
-    assert line_description(e, "1405/07/21") == "بابت 1 فقره فاکتور مصالح(شن نخودی،ماسه شسته) - تولیدی شن به تاریخ 1405/07/13 به شماره 8265 = ابوذر عبدی"
-    # the date is only spelled out when it differs from the voucher date
-    assert "به تاریخ" not in line_description(e, "1405/07/13")
+    assert line_description(e) == "بابت 1 فقره فاکتور مصالح(شن نخودی،ماسه شسته) - تولیدی شن به تاریخ 1405/07/13 به شماره 8265 = ابوذر عبدی"
+
+
+def test_invoice_date_is_always_written_and_the_shop_follows_a_dash():
+    e = DescEntry(count=1, label="خوراکی", items=["نان"], vendor="فروشگاه رحمانی", date="1405/07/16", payee="ضیاءدینی-سلطانی")
+    assert line_description(e) == "بابت 1 فقره فاکتور خوراکی(نان) - فروشگاه رحمانی به تاریخ 1405/07/16 = ضیاءدینی-سلطانی"
+    assert " - " not in line_description(DescEntry(label="خوراکی", date="1405/07/16", payee="الف"))  # no shop → no dash
+    assert "به تاریخ" not in line_description(DescEntry(label="خوراکی", payee="الف"))  # no date spoken → none written
