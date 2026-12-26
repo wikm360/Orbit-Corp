@@ -11,21 +11,25 @@ import "./globals.css";
 import "@/core/styles/tokens.css";
 import "@/core/styles/hostpay.css";
 
-// Fallback for B Nazanin (see globals.css). Self-hosted (OFL licence) so the
-// app never depends on Google Fonts — which is unreliable from inside Iran.
-// Persian UI font (Peyda: Regular / Bold / Black — no medium weight, so 500–599 renders as Regular).
-// To try another font, change the one `--font-fa` line in globals.css (e.g. to var(--font-vazirmatn)).
-const peyda = localFont({
-  src: [
-    { path: "../../public/fonts/Peyda-Regular.ttf", weight: "400", style: "normal" },
-    { path: "../../public/fonts/Peyda-Bold.ttf", weight: "700", style: "normal" },
-    { path: "../../public/fonts/Peyda-Black.ttf", weight: "900", style: "normal" },
-  ],
-  variable: "--font-peyda",
+// Persian UI fonts, self-hosted: B Nazanin for text, B Titr for headings. Both ship TrueType hinting, which
+// Windows needs for clean small text. B Nazanin has no bold file (the browser synthesises it) and runs small
+// for its point size, hence size-adjust.
+const bNazanin = localFont({
+  src: "../../public/fonts/BNazanin.ttf",
+  weight: "400",
+  variable: "--font-bnazanin",
+  display: "swap",
+  declarations: [{ prop: "size-adjust", value: "112%" }],
+});
+
+const bTitr = localFont({
+  src: "../../public/fonts/BTitr-Bold.ttf",
+  weight: "100 900", // one face for every weight, so headings are never double-bolded
+  variable: "--font-btitr",
   display: "swap",
 });
 
-// Previous Persian font, kept as the fallback for glyphs Peyda lacks (loaded only when needed).
+// Fallback for glyphs the B fonts lack (loaded only when needed).
 const vazirmatn = localFont({
   src: "../../public/fonts/Vazirmatn-Variable.woff2",
   weight: "100 900",
@@ -66,7 +70,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const branding = await getBranding();
   return (
     // next-themes flips the class before hydration; suppress React's mismatch warning.
-    <html lang="fa" dir="rtl" data-scroll-behavior="smooth" className={`${peyda.variable} ${vazirmatn.variable} ${plusJakarta.variable}`} suppressHydrationWarning>
+    <html lang="fa" dir="rtl" data-scroll-behavior="smooth" className={`${bNazanin.variable} ${bTitr.variable} ${vazirmatn.variable} ${plusJakarta.variable}`} suppressHydrationWarning>
       <head>
         {/* Apply the saved effect switches (profile → «جلوه‌های تصویری») before first paint.
             دیفالت اول‌باز: grid/glow روشن (فقط با false صریح خاموش)، cursor خاموش (فقط با true صریح روشن). */}

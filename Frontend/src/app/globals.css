@@ -33,8 +33,8 @@
   --radius-card: var(--r-card);
   --radius-md: var(--r-md);
   --radius-sm: var(--r-sm);
-  /* The Persian UI font — change this one line to try another (var(--font-vazirmatn), var(--font-peyda)). */
-  --font-fa: var(--font-peyda);
+  /* The Persian UI font — change this one line to try another (var(--font-vazirmatn), var(--font-bnazanin)). */
+  --font-fa: var(--font-bnazanin);
   --font-sans: var(--font-latin), var(--font-fa), var(--font-vazirmatn), system-ui, sans-serif;
 }
 

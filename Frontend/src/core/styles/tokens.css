@@ -34,9 +34,9 @@
   --text-muted: #8a918d;
   --text-on-accent: #fff;
   --text-on-white: #16332b;
-  /* Peyda Regular is thin at UI sizes; a hairline stroke gives it a medium weight (heavier on light paper). */
-  --text-stroke: 0.14px;
-  --text-stroke-medium: 0.3px;
+  /* Optional hairline stroke for thin fonts; off, because it smears hinted text on Windows. */
+  --text-stroke: 0px;
+  --text-stroke-medium: 0px;
   --cursor-ink: rgba(255, 255, 255, 0.88);
   --grid-dot: rgba(255, 255, 255, 0.07);
 
@@ -164,8 +164,8 @@ html.light {
   --text-muted: #565c58;
   --text-on-accent: #fff;
   --text-on-white: #fff;
-  --text-stroke: 0.26px;
-  --text-stroke-medium: 0.42px;
+  --text-stroke: 0px;
+  --text-stroke-medium: 0px;
   --cursor-ink: rgba(23, 24, 26, 0.8);
   --grid-dot: rgba(23, 24, 26, 0.13);
 
