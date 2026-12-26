@@ -14,12 +14,14 @@ import "@/core/styles/hostpay.css";
 // Persian UI fonts, self-hosted: B Nazanin for text, B Titr for headings. Both ship TrueType hinting, which
 // Windows needs for clean small text. B Nazanin has no bold file (the browser synthesises it) and runs small
 // for its point size, hence size-adjust.
+// Persian digits everywhere: in both files the ASCII digits are remapped to the Persian digit glyphs, and
+// Plus Jakarta (first in the stack) leaves digits out so they fall through to these fonts. Data is unchanged.
 const bNazanin = localFont({
   src: "../../public/fonts/BNazanin.ttf",
   weight: "400",
   variable: "--font-bnazanin",
   display: "swap",
-  declarations: [{ prop: "size-adjust", value: "112%" }],
+  declarations: [{ prop: "size-adjust", value: "122%" }],
 });
 
 const bTitr = localFont({
@@ -43,6 +45,8 @@ const plusJakarta = localFont({
   weight: "400 700",
   variable: "--font-latin",
   display: "swap",
+  adjustFontFallback: false, // the generated Arial fallback would otherwise catch the digits
+  declarations: [{ prop: "unicode-range", value: "U+0000-002F, U+003A-05FF, U+2000-20CF" }], // everything Latin but 0-9
 });
 
 // viewport-fit=cover lets the layout use env(safe-area-inset-*) on notched phones; the theme colours match --bg-base.

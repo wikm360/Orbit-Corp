@@ -34,9 +34,9 @@
   --text-muted: #8a918d;
   --text-on-accent: #fff;
   --text-on-white: #16332b;
-  /* Optional hairline stroke for thin fonts; off, because it smears hinted text on Windows. */
-  --text-stroke: 0px;
-  --text-stroke-medium: 0px;
+  /* B Nazanin is thin and has no bold file: a stroke gives it weight (heavier on light paper). */
+  --text-stroke: 0.35px;
+  --text-stroke-medium: 0.5px;
   --cursor-ink: rgba(255, 255, 255, 0.88);
   --grid-dot: rgba(255, 255, 255, 0.07);
 
@@ -164,8 +164,8 @@ html.light {
   --text-muted: #565c58;
   --text-on-accent: #fff;
   --text-on-white: #fff;
-  --text-stroke: 0px;
-  --text-stroke-medium: 0px;
+  --text-stroke: 0.4px;
+  --text-stroke-medium: 0.55px;
   --cursor-ink: rgba(23, 24, 26, 0.8);
   --grid-dot: rgba(23, 24, 26, 0.13);
 

@@ -942,4 +942,8 @@ body.orbit-body { -webkit-text-stroke: var(--text-stroke) currentColor; }
 .orbit-canvas .presentation-page :is(.rounded-3xl) { border-radius: 1.5rem !important; }
 
 /* Headings use B Titr. */
-body.orbit-body :is(h1, h2, h3, .ant-modal-title, .ant-drawer-title, .orbit-page-header__title, .orbit-page-card__title, .hp-page-header__title, .hp-panel__title) { font-family: var(--font-latin), var(--font-btitr), var(--font-fa), Tahoma, sans-serif; }
+body.orbit-body :is(h1, h2, h3, .ant-modal-title, .ant-drawer-title, .orbit-page-header__title, .orbit-page-card__title, .hp-page-header__title, .hp-panel__title) { font-family: var(--font-latin), var(--font-btitr), var(--font-fa), Tahoma, sans-serif; -webkit-text-stroke: 0; }
+
+/* Code and e-mail addresses keep Latin digits. */
+body.orbit-body :is(code, pre, kbd, .font-mono, input[type="email"]) { font-family: var(--font-latin), ui-monospace, Consolas, monospace; }
+body.orbit-body :is(code, pre, kbd, .font-mono) :is(span) { font-family: inherit; }
