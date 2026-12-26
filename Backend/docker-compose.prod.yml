@@ -287,6 +287,9 @@ services:
       # Needed when SITE_ADDRESS is a list ("a.ir, 10.0.0.1"): the single name served to clients that send no SNI.
       DEFAULT_SNI: ${DEFAULT_SNI:-${SITE_ADDRESS:-localhost}}
       HSTS_VALUE: ${HSTS_VALUE:-max-age=31536000; includeSubDomains}
+      # DOMAIN_CONFIG=domain serves DOMAIN_ADDRESS with the certificate files mounted below (do not repeat those names in SITE_ADDRESS).
+      DOMAIN_CONFIG: ${DOMAIN_CONFIG:-none}
+      DOMAIN_ADDRESS: ${DOMAIN_ADDRESS:-}
     ports:
       - "${BIND_IP:-127.0.0.1}:${PUBLIC_PORT:-443}:8443"
       # Optional second listener for the LAN (e.g. LAN_BIND_IP=0.0.0.0 LAN_PORT=7443); loopback-only unless set.
@@ -295,6 +298,7 @@ services:
     volumes:
       - caddy_data:/data
       - caddy_config:/config
+      - ${TLS_CERT_DIR:-./data/caddy-certs}:/etc/caddy/certs:ro
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:8080/healthz"]
       interval: 15s

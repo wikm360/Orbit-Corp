@@ -16,6 +16,10 @@
 	import /etc/caddy/app.caddy
 }
 
+# Optional site with a publicly trusted certificate (DOMAIN_CONFIG=domain in .env; see domain.caddy).
+# With the default ("none") the glob matches nothing and only the internal-CA site above is served.
+import /etc/caddy/{$DOMAIN_CONFIG:none}*.caddy
+
 # Container-internal health probe (port 8080 is never published).
 http://:8080 {
 	respond /healthz "ok" 200

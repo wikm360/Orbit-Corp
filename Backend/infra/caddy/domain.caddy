@@ -1,0 +1,7 @@
+# Imported by Caddyfile when DOMAIN_CONFIG=domain. The certificate is issued outside Caddy (acme.sh, DNS-01)
+# and mounted read-only; after it is renewed, restart the caddy service (the admin API is off, so no reload).
+{$DOMAIN_ADDRESS} {
+	tls /etc/caddy/certs/fullchain.cer /etc/caddy/certs/domain.key
+	header Strict-Transport-Security "{$HSTS_VALUE:max-age=31536000; includeSubDomains}"
+	import /etc/caddy/app.caddy
+}

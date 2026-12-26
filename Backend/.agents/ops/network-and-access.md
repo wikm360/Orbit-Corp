@@ -139,6 +139,14 @@
 
 ---
 
+### گواهی معتبر دامنه (۲۰۲۶-۱۲-۲۶)
+- Let's Encrypt برای `orbitcorp.ir` و `*.orbitcorp.ir` با `acme.sh` (`~/.acme.sh` کاربر taha) و DNS-01 **دستی**؛ **انقضا ۲۰۲۷-۰۳-۲۶**.
+- DNS عمومی (آروان): `orbitcorp.ir` → `200.20.20.75`، `wire.orbitcorp.ir` → `10.54.146.1`.
+- فایل‌ها: `data/caddy-certs/{fullchain.cer,domain.key}` (در git نیست)؛ سرویس‌دهی با `infra/caddy/domain.caddy` و متغیرهای `.env`: `DOMAIN_CONFIG=domain`، `DOMAIN_ADDRESS=orbitcorp.ir, wire.orbitcorp.ir`. این نام‌ها نباید در `SITE_ADDRESS` تکرار شوند. IPهای خام همچنان با `tls internal` هستند.
+- تمدید دستی: `~/.acme.sh/acme.sh --renew -d orbitcorp.ir --ecc --force --yes-I-know-dns-manual-mode-enough-go-ahead-please` → TXTهای `_acme-challenge` جدید را در آروان بگذارید → همان دستور را دوباره اجرا کنید (reloadcmd خودش فایل‌ها را نصب و caddy را restart می‌کند).
+
+---
+
 ## ۵) متغیرهای شبکه‌ای `.env` (مقادیر فعلی ۲۰۲۶-۱۲-۱۳)
 
 | متغیر | مقدار فعلی | نقش |
