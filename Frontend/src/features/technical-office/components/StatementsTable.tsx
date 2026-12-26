@@ -131,7 +131,7 @@ function StatementIncomes({ statement, onChanged }: { statement: Statement; onCh
 export function StatementsTable({ fixed, embedded = false, onChanged }: { fixed?: Record<string, string>; embedded?: boolean; onChanged?: () => void }) {
   const router = useRouter();
   const toast = useToast();
-  const query = useListQuery({ defaultSort: { orderBy: "created_at", order: "desc" }, fixed, syncUrl: !embedded });
+  const query = useListQuery({ defaultSort: { orderBy: "default", order: "asc" }, fixed, syncUrl: !embedded });
   const { data, loading, error, reload } = useRemoteList(() => technicalOfficeApi.listStatements(query.params), JSON.stringify(query.params));
   const exportList = useListExport("statements", query.params);
   const columnsState = useColumnVisibility(embedded ? "statements-embedded" : "statements", OPTIONAL.map((item) => item.key));

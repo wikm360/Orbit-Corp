@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from difflib import SequenceMatcher
 
-from sqlalchemy import String, cast, func, select
+from sqlalchemy import String, case, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import BadRequestError, ConflictError, NotFoundError
@@ -24,7 +24,7 @@ from . import export as export_module
 from .calculation import compute_income_amounts
 from .extraction import parse_contracts_csv, parse_incomes_csv, parse_statements_csv
 from .models import ContractStatus, IncomeWorkflow, StatementSection, StatementType, ToContract, ToIncomeRegistration, ToStatement
-from .querying import jalali_bound, jalali_key, split_values
+from .querying import jalali_bound, jalali_key, number_key, split_values
 
 # (rate field, amount field) pairs that derive from gross; VAT is treated the same way.
 _RATE_AMOUNT_PAIRS = [
@@ -386,7 +386,7 @@ async def delete_contract(db: AsyncSession, contract_id: uuid.UUID) -> None:
 # Sortable columns for statement lists (query params are whitelisted, never raw input).
 _STATEMENT_ORDER_FIELDS = {
     "created_at": ToStatement.created_at,
-    "statement_no": ToStatement.statement_no,
+    "statement_no": number_key(ToStatement.statement_no),
     "amount": ToStatement.amount,
     "type": ToStatement.type,
     "is_final": ToStatement.is_final,
@@ -398,9 +398,36 @@ _STATEMENT_ORDER_FIELDS = {
 }
 
 
+# Order of sections within one type in the default listing.
+_SECTION_ORDER = [
+    StatementSection.EXECUTION,
+    StatementSection.ENGINEERING,
+    StatementSection.PURCHASE,
+    StatementSection.AR2,
+    StatementSection.WASTE,
+    StatementSection.MINE_CLEARANCE,
+]
+
+
+def _default_statement_order() -> tuple:
+    """Contract by contract; inside each: type, then section, then statement number."""
+    return (
+        _STATEMENT_ORDER_FIELDS["project_name"].asc().nulls_last(),
+        ToContract.contract_no.asc(),
+        ToContract.id,
+        case(*((ToStatement.type == kind, index) for index, kind in enumerate(StatementType)), else_=len(StatementType)),
+        case(*((ToStatement.section == section, index) for index, section in enumerate(_SECTION_ORDER)), else_=len(_SECTION_ORDER)),
+        _STATEMENT_ORDER_FIELDS["statement_no"].asc().nulls_last(),
+        ToStatement.statement_no,
+        ToStatement.id,
+    )
+
+
 def _statement_order(order_by: str | None, order: str | None) -> tuple:
-    """Order clause for statement lists (callers join ToContract); default = newest first."""
-    return _order_clause(_STATEMENT_ORDER_FIELDS, order_by, order, "created_at", ToStatement.id)
+    """Order clause for statement lists (callers join ToContract); no `order_by` = the default register order."""
+    if not order_by or order_by == "default":
+        return _default_statement_order()
+    return _order_clause(_STATEMENT_ORDER_FIELDS, order_by, order, "default", ToStatement.id)
 
 
 # Approval chain: پیمانکار → مشاور → کارفرما. `pending_*` selects the statements waiting on that stage.

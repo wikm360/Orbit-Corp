@@ -402,7 +402,7 @@ async def test_statements_grouped_by_contract_summary_covers_whole_filtered_set(
     group_a = next(g for g in page["items"] if g["contract"]["id"] == contract_a["id"])
     assert group_a["contract"]["contract_no"] == "A-1"
     assert group_a["statement_count"] == 2 and int(float(group_a["statements_amount"])) == 150
-    assert [s["id"] for s in group_a["statements"]] == [second["id"], first["id"]]  # از آخرین به اولین
+    assert [s["id"] for s in group_a["statements"]] == [first["id"], second["id"]]  # ترتیب پیش‌فرض: وضعیت قبل از تعدیل
 
     # Pagination runs on contracts, yet the summary still covers all three statements.
     tiny_page = (await client.get("/api/v1/technical-office/statements/grouped?limit=1", headers=root)).json()
@@ -442,7 +442,7 @@ async def test_statements_grouped_by_contract_summary_covers_whole_filtered_set(
 
 @pytest.mark.asyncio
 async def test_statement_ordering_params_on_flat_and_nested_lists(client, db_session):
-    """`order_by`/`order` work on the flat and nested lists; nested default = newest first."""
+    """`order_by`/`order` work on the flat and nested lists; nested default = register order."""
     ((root, _), _) = await make_super_admin_and_user(client)
     contract = await _contract(client, root)
     older = await _statement(client, root, contract["id"], type="وضعیت", statement_no="1", amount="100")
@@ -460,9 +460,9 @@ async def test_statement_ordering_params_on_flat_and_nested_lists(client, db_ses
     await db_session.commit()
 
     nested = (await client.get(f"/api/v1/technical-office/contracts/{contract['id']}/statements", headers=root)).json()
-    assert [s["id"] for s in nested] == [newer["id"], older["id"]]  # default = newest first
+    assert [s["id"] for s in nested] == [older["id"], newer["id"]]  # default = وضعیت before تعدیل
     ascending = (
-        await client.get(f"/api/v1/technical-office/contracts/{contract['id']}/statements?order=asc", headers=root)
+        await client.get(f"/api/v1/technical-office/contracts/{contract['id']}/statements?order_by=created_at&order=asc", headers=root)
     ).json()
     assert [s["id"] for s in ascending] == [older["id"], newer["id"]]
     filtered = (
@@ -480,3 +480,24 @@ async def test_statement_ordering_params_on_flat_and_nested_lists(client, db_ses
     flat = (await client.get("/api/v1/technical-office/statements?order_by=amount&order=desc", headers=root)).json()
     assert [int(float(s["amount"])) for s in flat["items"]] == [300, 100]
     assert (await client.get("/api/v1/technical-office/statements?order_by=amount&order=sideways", headers=root)).status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_statement_default_order_is_type_section_then_number(client):
+    ((root, _), _) = await make_super_admin_and_user(client)
+    contract = await _contract(client, root)
+    rows = [
+        ("تعدیل", "اجرا", "1"),
+        ("وضعیت", "مهندسی", "1"),
+        ("وضعیت", "اجرا", "10"),
+        ("وضعیت", "اجرا", "۲"),
+        ("وضعیت", "اجرا", "1"),
+    ]
+    for kind, section, number in rows:
+        await _statement(client, root, contract["id"], type=kind, section=section, statement_no=number)
+    expected = [rows[4], rows[3], rows[2], rows[1], rows[0]]
+
+    for query in ("", "&order_by=default&order=asc"):
+        page = (await client.get(f"/api/v1/technical-office/statements?contract_id={contract['id']}{query}", headers=root)).json()
+        assert [(s["type"], s["section"], s["statement_no"]) for s in page["items"]] == expected
+

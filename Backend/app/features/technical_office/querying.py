@@ -9,7 +9,7 @@ import re
 import uuid
 from decimal import Decimal
 
-from sqlalchemy import func
+from sqlalchemy import Numeric, cast, func
 
 from app.core.exceptions import BadRequestError
 
@@ -26,6 +26,12 @@ def jalali_key(column):
         "/",
         func.lpad(func.split_part(column, "/", 3), 2, "0"),
     )
+
+
+def number_key(column):
+    """SQL expression for the first number in a free-text column (Persian digits accepted), so 2 sorts before 10."""
+    ascii_digits = func.translate(column, "۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+    return cast(func.substring(ascii_digits, "[0-9]+"), Numeric)
 
 
 def jalali_bound(value: str | None, field_name: str) -> str | None:
