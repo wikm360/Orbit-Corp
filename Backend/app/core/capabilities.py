@@ -20,6 +20,8 @@ TECHNICAL_OFFICE = "technical_office"
 DAILY_PAYMENTS = "daily_payments"
 USER_MANAGEMENT = "user_management"
 WORKSPACE = "workspace"
+DATA_LAB_ANALYST = "data_lab.analyst"
+DATA_LAB_VIEW = "data_lab.view"
 
 
 @dataclass(frozen=True)
@@ -47,6 +49,8 @@ _CAPABILITY_LIST = (
     Capability(DAILY_PAYMENTS, "پرداختی‌های روزانه", "تبدیل فایل اکسل به سند حسابداری", "مستقل از دسترسی مالی؛ هزینهٔ AI به‌نام سازنده ثبت می‌شود.", legacy_column="daily_payments_access"),
     Capability(WORKSPACE, "مدیریت فضای کاری", "ساخت تیم و پروژه و مدیریت اعضا (بدون دسترسی به محتوای پروژه‌ها)", "مدیران همیشه دارند.", implied_roles=("super_admin", "admin"), legacy_column="workspace_access"),
     Capability(USER_MANAGEMENT, "مدیریت کاربران", "ساخت و ویرایش کاربران عادی، ریست رمز و حذف", "مناسب تیم IT؛ بدون دسترسی به بقیهٔ پنل مدیریت.", legacy_column="user_management_access"),
+    Capability(DATA_LAB_ANALYST, "تحلیلگر آزمایشگاه داده", "بارگذاری، بازخوانی و اصلاح داده‌های آزمایشگاه آنالیز داده", "همه‌ی شرکت‌ها و پروژه‌ها را می‌بیند."),
+    Capability(DATA_LAB_VIEW, "مشاهده‌ی آزمایشگاه داده", "دیدن داده‌های همه‌ی شرکت‌ها و پروژه‌ها در آزمایشگاه (فقط خواندنی)", "برای مدیرعامل و مدیر فنی."),
     Capability(
         PROJECTS_READ_ALL,
         "مشاهدهٔ همهٔ پروژه‌ها (فقط خواندنی)",

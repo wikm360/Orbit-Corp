@@ -10,10 +10,12 @@ from app.core.dependencies import (
     forbid_self_grant,
     get_current_user_context,
     require_workspace_manager,
+    require_team_manager,
 )
-from app.core.exceptions import ForbiddenError
+from app.core.exceptions import ForbiddenError, NotFoundError
 from app.features.access_control import service
-from app.features.access_control.models import TeamRole
+from app.features.access_control.models import Team, TeamRole
+from app.features.projects import service as project_service
 from app.features.auth.schemas import UserRead
 
 router = APIRouter(prefix="/teams", tags=["teams"])
@@ -42,6 +44,11 @@ class TeamMembershipUpsert(BaseModel):
     role: TeamRole = TeamRole.MEMBER
 
 
+class TeamDeleteRead(BaseModel):
+    preserved_document_count: int
+    deleted_project_count: int
+
+
 @router.post("", response_model=TeamRead, dependencies=[Depends(require_workspace_manager)])
 async def create_team(
     payload: TeamCreate,
@@ -49,6 +56,23 @@ async def create_team(
     db: AsyncSession = Depends(get_db),
 ):
     return await service.create_team(db, payload.name, payload.description, context.id)
+
+
+@router.delete("/{team_id}", response_model=TeamDeleteRead)
+async def delete_team(
+    team_id: uuid.UUID,
+    preserve_documents: bool = True,
+    _: UserContext = Depends(require_team_manager),
+    db: AsyncSession = Depends(get_db),
+):
+    """Delete a team and its projects; preserve documents in the shared library by default."""
+    team = await db.get(Team, team_id)
+    if team is None:
+        raise NotFoundError("Team not found")
+    if team.is_system:
+        raise ForbiddenError("System teams cannot be deleted")
+    preserved, projects = await project_service.delete_team(db, team, preserve_documents=preserve_documents)
+    return TeamDeleteRead(preserved_document_count=preserved, deleted_project_count=projects)
 
 
 @router.get("", response_model=list[TeamRead], dependencies=[Depends(require_workspace_manager)])

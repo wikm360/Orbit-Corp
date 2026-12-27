@@ -16,7 +16,7 @@ export function DocumentsScreen() {
 
   const allProjects = workspace ? [...workspace.projects, ...workspace.readOnlyProjects] : [];
   const selectedProject = allProjects.find((project) => project.id === projectId);
-  const canManageProject = Boolean(selectedProject && (user?.role === "admin" || user?.role === "super_admin" || workspace?.managedTeamIds.has(selectedProject.team_id) || hasProjectPermission(selectedProject, "documents")));
+  const canManageProject = Boolean(selectedProject && selectedProject.access !== "read_only" && !selectedProject.is_shared_library && (user?.role === "admin" || user?.role === "super_admin" || workspace?.managedTeamIds.has(selectedProject.team_id) || hasProjectPermission(selectedProject, "documents")));
 
   useEffect(() => {
     if (!user) return;
@@ -66,7 +66,7 @@ export function DocumentsScreen() {
               id="documents-project"
               value={projectId ?? ""}
               onValueChange={setProjectId}
-              options={allProjects.map((project) => ({ value: project.id, label: project.access === "read_only" ? `${project.name} · فقط خواندنی` : project.name, description: project.description }))}
+              options={allProjects.map((project) => ({ value: project.id, label: project.is_shared_library ? "کتابخانه" : project.access === "read_only" ? `${project.name} · فقط خواندنی` : project.name, description: project.is_shared_library ? null : project.description }))}
             />
           </div>
           {projectId && <FileManager key={projectId} projectId={projectId} canManage={canManageProject} />}

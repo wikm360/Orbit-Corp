@@ -13,6 +13,8 @@ export const workspaceApi = {
   myProjects: () => apiRequest<Project[]>("/projects/mine"),
   createProject: (teamId: string, name: string, description?: string, isPrivate = false) => apiRequest<Project>(`/teams/${teamId}/projects`, { method: "POST", body: { name, description: description || null, is_private: isPrivate } }),
   setProjectPrivacy: (projectId: string, isPrivate: boolean) => apiRequest<Project>(`/projects/${projectId}/privacy`, { method: "PUT", body: { is_private: isPrivate } }),
+  deleteProject: (projectId: string, preserveDocuments = true) => apiRequest<{ preserved_document_count: number }>(`/projects/${projectId}?preserve_documents=${preserveDocuments}`, { method: "DELETE" }),
+  deleteTeam: (teamId: string, preserveDocuments = true) => apiRequest<{ preserved_document_count: number; deleted_project_count: number }>(`/teams/${teamId}?preserve_documents=${preserveDocuments}`, { method: "DELETE" }),
   capabilities: () => apiRequest<CapabilityInfo[]>("/admin/capabilities"),
   setUserCapability: (userId: string, key: string, enabled: boolean) => apiRequest<User>(`/admin/users/${userId}/capabilities/${key}`, { method: "PUT", body: { enabled } }),
   adminProjects: () => apiRequest<AdminProject[]>("/admin/projects"),
@@ -89,8 +91,8 @@ export async function loadWorkspace(user: User, options: { manageAll?: boolean }
     Promise.all(teams.map((team) => workspaceApi.teamProjects(team.id).catch(() => [] as Project[]))),
     isAdmin ? Promise.resolve([]) : Promise.all(teams.map((team) => workspaceApi.teamMembers(team.id).catch(() => [] as TeamMembership[]))),
   ]);
-  const readOnlyProjects = myProjects.filter((project) => project.access === "read_only");
-  const projects = Array.from(new Map([...myProjects.filter((project) => project.access !== "read_only"), ...teamProjects.flat()].map((project) => [project.id, project])).values());
+  const readOnlyProjects = myProjects.filter((project) => project.access === "read_only" || project.is_shared_library);
+  const projects = Array.from(new Map([...myProjects.filter((project) => project.access !== "read_only" && !project.is_shared_library), ...teamProjects.flat().filter((project) => !project.is_shared_library)].map((project) => [project.id, project])).values());
   const managedTeamIds = new Set(isAdmin
     ? teams.map((team) => team.id)
     : teams.filter((team, index) => memberships[index]?.some((membership) => membership.user.id === user.id && membership.role === "leader")).map((team) => team.id));

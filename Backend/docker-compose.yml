@@ -109,6 +109,20 @@ services:
       redis:
         condition: service_healthy
 
+  # Data-lab jobs (own queue). Starts with a plain `up`; idle when DATA_LAB_ENABLED=false.
+  lab-worker:
+    <<: *app
+    command: python -m workers.data_lab_worker
+    deploy:
+      replicas: 1
+    volumes:
+      - uploads_data:/app/data/uploads
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
   mssql:
     image: mcr.microsoft.com/mssql/server:2022-CU27-ubuntu-22.04
     restart: unless-stopped

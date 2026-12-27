@@ -61,7 +61,9 @@ export interface Project {
   my_permissions?: ProjectPermission[];
   /** Private projects are hidden from holders of the org-wide read-only grant (`projects.read_all`). */
   is_private?: boolean;
-  /** "read_only": visible only through `projects.read_all` (no writes, no memory, no group chat). */
+  /** Organization-wide retained file library; visible everywhere but never writable. */
+  is_shared_library?: boolean;
+  /** "read_only": visible through `projects.read_all` or the retained shared library (no project writes). */
   access?: "member" | "read_only";
 }
 

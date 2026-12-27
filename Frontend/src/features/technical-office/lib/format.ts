@@ -24,21 +24,10 @@ export function formatNumber(value: string | number | null | undefined): string 
   return toFa(amount.toLocaleString("en-US", { maximumFractionDigits: 2 }));
 }
 
-/**
- * Short money for KPI tiles and hints: «۱۲٫۵ میلیارد ریال». `full` carries the exact figure for tooltips.
- * Tables keep the exact number (`formatNumber`) so columns stay comparable.
- */
-export function formatCompactRial(value: string | number | null | undefined): { short: string; full: string } {
+/** Full grouped Rial amount for summaries and hints. Tables use `formatNumber` under a Rial column header. */
+export function formatRialSummary(value: string | number | null | undefined): { display: string; full: string } {
   const full = formatRial(value);
-  if (value === null || value === undefined || value === "") return { short: "—", full };
-  const amount = typeof value === "number" ? value : Number(value);
-  if (Number.isNaN(amount)) return { short: "—", full };
-  const abs = Math.abs(amount);
-  const unit = abs >= 1e12 ? ["همت", 1e12] : abs >= 1e9 ? ["میلیارد", 1e9] : abs >= 1e6 ? ["میلیون", 1e6] : null;
-  if (!unit) return { short: full, full };
-  const scaled = amount / (unit[1] as number);
-  const text = scaled.toLocaleString("en-US", { maximumFractionDigits: scaled >= 100 ? 0 : 1 }).replace(".", "٫");
-  return { short: `${toFa(text)} ${unit[0]} ریال`, full };
+  return { display: full, full };
 }
 
 /** ISO timestamp → shamsi `YYYY/MM/DD` (dates are stored shamsi in this module; timestamps are Gregorian). */

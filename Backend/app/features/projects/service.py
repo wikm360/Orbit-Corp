@@ -1,14 +1,15 @@
 import uuid
 
-from sqlalchemy import and_, select
+from sqlalchemy import and_, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import BadRequestError, ConflictError, NotFoundError
-from app.features.access_control.models import TeamMembership
+from app.features.access_control.models import Team, TeamMembership
 from app.features.access_control.service import is_team_member
 from app.features.auth.models import User
 from app.features.projects.models import Project, ProjectMembership
 from app.features.projects.permissions import PROJECT_PERMISSIONS
+from app.features.documents.models import ArchiveImport, ArchiveImportStatus, Document, DocumentFolder
 
 
 async def get_project(db: AsyncSession, project_id: uuid.UUID) -> Project:
@@ -185,3 +186,176 @@ async def set_project_privacy(db: AsyncSession, project: Project, is_private: bo
     await db.commit()
     await db.refresh(project)
     return project
+
+
+async def _shared_document_library(db: AsyncSession) -> Project:
+    # Serialize first-time creation across concurrent project deletions.
+    await db.execute(select(func.pg_advisory_xact_lock(7_204_002)))
+    result = await db.execute(select(Project).where(Project.is_shared_library.is_(True)).limit(1))
+    library = result.scalar_one_or_none()
+    if library is not None:
+        return library
+
+    team_result = await db.execute(select(Team).where(Team.name == "__orbit_shared_document_library__", Team.is_system.is_(True)).limit(1))
+    team = team_result.scalar_one_or_none()
+    if team is None:
+        team = Team(
+            name="__orbit_shared_document_library__",
+            description="Internal container for documents retained from deleted projects.",
+            created_by=None,
+            is_system=True,
+        )
+        db.add(team)
+        await db.flush()
+
+    library = Project(
+        team_id=team.id,
+        name="کتابخانه",
+        description="اسنادی که هنگام حذف پروژهٔ مبدأ نگه داشته شده‌اند.",
+        created_by=None,
+        is_private=False,
+        is_shared_library=True,
+    )
+    db.add(library)
+    await db.flush()
+    return library
+
+
+async def _preserve_project_documents(db: AsyncSession, project: Project, library: Project) -> int:
+    count_result = await db.execute(select(func.count(Document.id)).where(Document.project_id == project.id))
+    document_count = int(count_result.scalar_one() or 0)
+    if not document_count:
+        return 0
+
+    # Keep the original folder tree under a uniquely named library folder. This preserves duplicate filenames
+    # that were valid in separate source folders, while moving only document ownership (never chunks/files).
+    archive_name = project.name.replace("/", "／").replace("\\", "＼")[:220]
+    root_folder = DocumentFolder(
+        project_id=library.id,
+        parent_id=None,
+        name=f"{archive_name} · {str(project.id)[:8]}",
+        created_by=project.created_by,
+    )
+    db.add(root_folder)
+    await db.flush()
+    old_folders_result = await db.execute(
+        select(DocumentFolder).where(DocumentFolder.project_id == project.id).order_by(DocumentFolder.created_at)
+    )
+    old_folders = list(old_folders_result.scalars().all())
+    folder_map: dict[uuid.UUID, uuid.UUID] = {}
+    pending = old_folders
+    while pending:
+        remaining: list[DocumentFolder] = []
+        progress = False
+        for old_folder in pending:
+            if old_folder.parent_id is not None and old_folder.parent_id not in folder_map:
+                remaining.append(old_folder)
+                continue
+            new_folder = DocumentFolder(
+                project_id=library.id,
+                parent_id=folder_map.get(old_folder.parent_id, root_folder.id),
+                name=old_folder.name,
+                created_by=old_folder.created_by,
+            )
+            db.add(new_folder)
+            await db.flush()
+            folder_map[old_folder.id] = new_folder.id
+            progress = True
+        if not progress:
+            # Defensive fallback for malformed legacy parent cycles: retain the folder at the project archive root.
+            for old_folder in remaining:
+                new_folder = DocumentFolder(
+                    project_id=library.id,
+                    parent_id=root_folder.id,
+                    name=f"{old_folder.name[:220]} · {str(old_folder.id)[:8]}",
+                    created_by=old_folder.created_by,
+                )
+                db.add(new_folder)
+                await db.flush()
+                folder_map[old_folder.id] = new_folder.id
+            break
+        pending = remaining
+
+    await db.execute(
+        update(Document)
+        .where(Document.project_id == project.id, Document.folder_id.is_(None))
+        .values(project_id=library.id, folder_id=root_folder.id)
+    )
+    for old_folder_id, new_folder_id in folder_map.items():
+        await db.execute(
+            update(Document)
+            .where(Document.project_id == project.id, Document.folder_id == old_folder_id)
+            .values(project_id=library.id, folder_id=new_folder_id)
+        )
+    return document_count
+
+
+async def _assert_no_active_archives(db: AsyncSession, project_ids: list[uuid.UUID]) -> None:
+    if not project_ids:
+        return
+    active_archive = await db.execute(
+        select(ArchiveImport.id).where(
+            ArchiveImport.project_id.in_(project_ids),
+            ArchiveImport.status == ArchiveImportStatus.EXTRACTING,
+        ).limit(1)
+    )
+    if active_archive.scalar_one_or_none() is not None:
+        raise ConflictError("Wait for archive extraction to finish before deleting this project or team")
+
+
+async def delete_project(db: AsyncSession, project: Project, *, preserve_documents: bool) -> int:
+    """Delete a project and return the number of documents moved to the shared library."""
+    await _assert_no_active_archives(db, [project.id])
+    document_count_result = await db.execute(
+        select(func.count(Document.id)).where(Document.project_id == project.id)
+    )
+    document_count = int(document_count_result.scalar_one() or 0)
+    if preserve_documents and document_count:
+        library = await _shared_document_library(db)
+        await _preserve_project_documents(db, project, library)
+    elif document_count:
+        from app.features.documents import service as document_service
+
+        ids_result = await db.execute(select(Document.id).where(Document.project_id == project.id))
+        for document_id in ids_result.scalars().all():
+            await document_service.delete_document(db, document_id)
+
+    await db.delete(project)
+    await db.commit()
+    return document_count if preserve_documents else 0
+
+
+async def delete_team(db: AsyncSession, team: Team, *, preserve_documents: bool) -> tuple[int, int]:
+    """Delete a team and all its projects; optionally retain their documents in the shared library."""
+    projects_result = await db.execute(select(Project).where(Project.team_id == team.id).order_by(Project.created_at))
+    projects = list(projects_result.scalars().all())
+    project_ids = [project.id for project in projects]
+    await _assert_no_active_archives(db, project_ids)
+
+    preserved_count = 0
+    if preserve_documents:
+        counts_result = await db.execute(
+            select(Project.id, func.count(Document.id))
+            .outerjoin(Document, Document.project_id == Project.id)
+            .where(Project.id.in_(project_ids))
+            .group_by(Project.id)
+        ) if project_ids else None
+        document_counts = {project_id: int(count or 0) for project_id, count in counts_result.all()} if counts_result else {}
+        if any(document_counts.values()):
+            library = await _shared_document_library(db)
+            for project in projects:
+                if document_counts.get(project.id, 0):
+                    preserved_count += await _preserve_project_documents(db, project, library)
+    else:
+        from app.features.documents import service as document_service
+
+        ids_result = await db.execute(
+            select(Document.id).where(Document.project_id.in_(project_ids))
+        ) if project_ids else None
+        if ids_result is not None:
+            for document_id in ids_result.scalars().all():
+                await document_service.delete_document(db, document_id)
+
+    await db.delete(team)
+    await db.commit()
+    return preserved_count, len(projects)

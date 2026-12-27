@@ -22,7 +22,7 @@ import { useColumnVisibility } from "../hooks/useColumnVisibility";
 import { useListExport } from "../hooks/useListExport";
 import { useListQuery } from "../hooks/useListQuery";
 import { useRemoteList } from "../hooks/useRemoteList";
-import { CONTRACT_STATUS_LABEL, formatCompactRial, formatNumber, toFa } from "../lib/format";
+import { CONTRACT_STATUS_LABEL, formatRialSummary, formatNumber, toFa } from "../lib/format";
 import type { Contract } from "../types";
 
 const OPTIONAL = [
@@ -112,7 +112,7 @@ export function ContractsScreen() {
   // The search box shows `q` itself; its chip would just repeat it.
   const visibleChips = chips.filter((chip) => chip.keys[0] !== "q");
 
-  const amount = formatCompactRial(summary?.amount_total ?? "0");
+  const amount = formatRialSummary(summary?.amount_total ?? "0");
 
   return (
     <div className="to-page">
@@ -123,7 +123,7 @@ export function ContractsScreen() {
           { label: "فعال", value: toFa(String(summary?.active_count ?? 0)), tone: "good" },
           { label: "مختوم", value: toFa(String(summary?.closed_count ?? 0)) },
           { label: "لغو شده", value: toFa(String(summary?.cancelled_count ?? 0)), tone: (summary?.cancelled_count ?? 0) > 0 ? "bad" : "default" },
-          { label: "جمع مبلغ قراردادها", value: amount.short, title: amount.full, hint: query.activeFilterCount ? "با فیلتر فعلی" : undefined },
+          { label: "جمع مبلغ قراردادها", value: amount.display, title: amount.full, hint: query.activeFilterCount ? "با فیلتر فعلی" : undefined },
         ]}
       />
       <ListToolbar

@@ -156,6 +156,10 @@ if settings.volume_report_enabled:
     from app.features.volume_report.router import router as volume_report_router
 
     app.include_router(volume_report_router, prefix=settings.api_prefix)
+if settings.data_lab_enabled:
+    from app.features.data_lab.router import router as data_lab_router
+
+    app.include_router(data_lab_router, prefix=settings.api_prefix)
 if settings.technical_office_enabled:
     app.include_router(technical_office_router, prefix=settings.api_prefix)
 if settings.daily_payments_enabled:

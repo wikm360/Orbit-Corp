@@ -36,7 +36,7 @@ async def is_team_member(db: AsyncSession, user_id: uuid.UUID, team_id: uuid.UUI
 
 
 async def list_teams(db: AsyncSession) -> list[Team]:
-    result = await db.execute(select(Team).order_by(Team.name))
+    result = await db.execute(select(Team).where(Team.is_system.is_(False)).order_by(Team.name))
     return list(result.scalars().all())
 
 
@@ -54,7 +54,7 @@ async def get_team(db: AsyncSession, team_id: uuid.UUID) -> Team:
 
 async def get_user_teams(db: AsyncSession, user_id: uuid.UUID) -> list[Team]:
     result = await db.execute(
-        select(Team).join(TeamMembership).where(TeamMembership.user_id == user_id).order_by(Team.name)
+        select(Team).join(TeamMembership).where(TeamMembership.user_id == user_id, Team.is_system.is_(False)).order_by(Team.name)
     )
     return list(result.scalars().all())
 

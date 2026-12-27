@@ -1,6 +1,6 @@
 import uuid
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -46,7 +46,8 @@ class ProjectRead(BaseModel):
     # What the caller may do here: everything for admins/the team's leader, else the delegated permissions.
     my_permissions: list[str] = []
     is_private: bool = False
-    # "member": belongs to the project (or leads its team / is admin); "read_only": visible only through `projects.read_all`.
+    is_shared_library: bool = False
+    # "member": belongs to the project (or leads its team / is admin); "read_only": org-wide library or `projects.read_all`.
     access: str = "member"
 
 
@@ -59,13 +60,18 @@ class MemberPermissionsUpdate(BaseModel):
     permissions: list[str]
 
 
+class ProjectDeleteRead(BaseModel):
+    preserved_document_count: int
+
+
 def _project_read(project: Project, context: UserContext) -> ProjectRead:
     effective = context.project_permission_set(project.id, project.team_id)
     return ProjectRead(
         id=project.id, team_id=project.team_id, name=project.name, description=project.description,
-        my_permissions=[p for p in PROJECT_PERMISSIONS if p in effective],
+        my_permissions=[] if project.is_shared_library else [p for p in PROJECT_PERMISSIONS if p in effective],
         is_private=project.is_private,
-        access="read_only" if context.reads_via_read_all(project.id) and not context.leads_team(project.team_id) else "member",
+        is_shared_library=project.is_shared_library,
+        access="read_only" if project.is_shared_library or (context.reads_via_read_all(project.id) and not context.leads_team(project.team_id)) else "member",
     )
 
 
@@ -92,7 +98,7 @@ async def list_team_projects(
 ):
     if team_id not in context.team_ids and not context.manages_workspace:
         raise ForbiddenError("You are not a member of this team")
-    all_projects = await service.list_team_projects(db, team_id)
+    all_projects = [project for project in await service.list_team_projects(db, team_id) if not project.is_shared_library]
     if context.can_manage_team(team_id):
         return [_project_read(p, context) for p in all_projects]
     # Regular team members only see the projects they've actually been added to.
@@ -109,6 +115,17 @@ async def list_my_projects(
     own_ids = {p.id for p in own}
     extra = await service.list_projects_by_ids(db, context.read_all_project_ids - own_ids)
     return [_project_read(p, context) for p in [*own, *extra]]
+
+
+@router.delete("/projects/{project_id}", response_model=ProjectDeleteRead)
+async def delete_project(
+    preserve_documents: bool = Query(default=True),
+    project: Project = Depends(require_project_manager),
+    db: AsyncSession = Depends(get_db),
+):
+    """Delete a project. By default, its documents move to the organization-wide read-only library."""
+    preserved = await service.delete_project(db, project, preserve_documents=preserve_documents)
+    return ProjectDeleteRead(preserved_document_count=preserved)
 
 
 @router.put("/projects/{project_id}/privacy", response_model=ProjectRead)

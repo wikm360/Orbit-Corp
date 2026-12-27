@@ -3,7 +3,7 @@
 import { Input } from "antd";
 import { useId } from "react";
 
-import { formatCompactRial, fromFa } from "../../lib/format";
+import { formatRialSummary, fromFa } from "../../lib/format";
 
 /** Normalise typed text to a plain numeric string: digits (Persian accepted) and at most one decimal point. */
 export function cleanMoney(raw: string): string {
@@ -36,14 +36,14 @@ export function MoneyInput({
   placeholder?: string;
   disabled?: boolean;
   invalid?: boolean;
-  /** Echo the amount in words-ish form («۱۲٫۵ میلیارد ریال») under the field — typos in zeros are the usual mistake. */
+  /** Show the complete grouped Rial amount under the field to help catch zero-entry mistakes. */
   showWords?: boolean;
   "aria-label"?: string;
 }) {
   const generated = useId();
   const raw = value ? String(value).replace(/\.00$/, "") : "";
   const numeric = Number(raw);
-  const echo = showWords && raw && !Number.isNaN(numeric) && Math.abs(numeric) >= 1e6 ? formatCompactRial(numeric).short : null;
+  const echo = showWords && raw && !Number.isNaN(numeric) && Math.abs(numeric) >= 1e6 ? formatRialSummary(numeric).display : null;
   return (
     <div className="to-money">
       <Input

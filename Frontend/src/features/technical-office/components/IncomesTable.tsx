@@ -19,7 +19,7 @@ import { useListExport } from "../hooks/useListExport";
 import { useListQuery } from "../hooks/useListQuery";
 import { useRemoteList } from "../hooks/useRemoteList";
 import { useToast } from "../hooks/useToast";
-import { formatCompactRial, formatNumber, toFa } from "../lib/format";
+import { formatRialSummary, formatNumber, toFa } from "../lib/format";
 import type { Income, IncomeTypeSummary } from "../types";
 import { DeleteDialog } from "./dialogs/DeleteDialog";
 import { ImportDialog } from "./dialogs/ImportDialog";
@@ -176,9 +176,9 @@ export function IncomesTable({ fixed, embedded = false, onChanged }: { fixed?: R
     { keys: ["date_from", "date_to"], label: "تاریخ", format: (f) => `${toFa(f.date_from ?? "…")} تا ${toFa(f.date_to ?? "…")}` },
   ];
 
-  const gross = formatCompactRial(summary?.gross_total ?? "0");
-  const receivable = formatCompactRial(summary?.net_receivable_total ?? "0");
-  const finalReceivable = formatCompactRial(summary?.final_net_receivable_total ?? "0");
+  const gross = formatRialSummary(summary?.gross_total ?? "0");
+  const receivable = formatRialSummary(summary?.net_receivable_total ?? "0");
+  const finalReceivable = formatRialSummary(summary?.final_net_receivable_total ?? "0");
   /** One row per statement type (وضعیت / تعدیل / مابه‌التفاوت) under a headline figure. */
   const byType = (value: (row: IncomeTypeSummary) => string, title?: (row: IncomeTypeSummary) => string) =>
     (summary?.by_type ?? []).map((row) => ({ label: row.type, value: value(row), title: title?.(row) }));
@@ -189,9 +189,9 @@ export function IncomesTable({ fixed, embedded = false, onChanged }: { fixed?: R
         <KpiStrip
           items={[
             { label: "نامه‌ها", value: toFa((summary?.total_count ?? 0).toLocaleString("en-US")), hint: `${toFa(String(summary?.final_count ?? 0))} نهایی · ${toFa(String(summary?.draft_count ?? 0))} پیش‌نویس`, breakdown: byType((row) => toFa(String(row.total_count))) },
-            { label: "جمع ناخالص", value: gross.short, title: gross.full, breakdown: byType((row) => formatCompactRial(row.gross_total).short, (row) => formatCompactRial(row.gross_total).full) },
-            { label: "جمع خالص بستانکاری", value: receivable.short, title: receivable.full, tone: "good", breakdown: byType((row) => formatCompactRial(row.net_receivable_total).short, (row) => formatCompactRial(row.net_receivable_total).full) },
-            { label: "بستانکاری نهایی‌شده", value: finalReceivable.short, title: finalReceivable.full, breakdown: byType((row) => formatCompactRial(row.final_net_receivable_total).short, (row) => formatCompactRial(row.final_net_receivable_total).full) },
+            { label: "جمع ناخالص", value: gross.display, title: gross.full, breakdown: byType((row) => formatRialSummary(row.gross_total).display, (row) => formatRialSummary(row.gross_total).full) },
+            { label: "جمع خالص بستانکاری", value: receivable.display, title: receivable.full, tone: "good", breakdown: byType((row) => formatRialSummary(row.net_receivable_total).display, (row) => formatRialSummary(row.net_receivable_total).full) },
+            { label: "بستانکاری نهایی‌شده", value: finalReceivable.display, title: finalReceivable.full, breakdown: byType((row) => formatRialSummary(row.final_net_receivable_total).display, (row) => formatRialSummary(row.final_net_receivable_total).full) },
             { label: "در انتظار تأیید نهایی", value: toFa(String(summary?.draft_count ?? 0)), tone: (summary?.draft_count ?? 0) > 0 ? "warn" : "default", breakdown: byType((row) => toFa(String(row.draft_count))) },
           ]}
         />

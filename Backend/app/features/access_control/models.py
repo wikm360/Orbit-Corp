@@ -2,7 +2,7 @@ import enum
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, Enum, ForeignKey, String, Text, UniqueConstraint, func
+from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, String, Text, UniqueConstraint, false, func
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -36,6 +36,8 @@ class Team(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+    # Internal organization containers (for example the retained document library) never appear in team management.
+    is_system: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
 
     memberships: Mapped[list["TeamMembership"]] = relationship(
         back_populates="team", cascade="all, delete-orphan"

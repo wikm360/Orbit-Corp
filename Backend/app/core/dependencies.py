@@ -12,6 +12,7 @@ from app.core.capabilities import PROJECTS_READ, PROJECTS_READ_ALL
 from app.core.database import get_db
 from app.core.exceptions import ForbiddenError, NotFoundError, UnauthorizedError
 from app.core.security import decode_access_token
+from app.features.access_control.models import Team
 from app.features.access_control.service import get_user_led_team_ids, get_user_team_ids
 from app.features.auth.models import User, UserRole
 from app.features.projects.models import Project
@@ -152,6 +153,8 @@ async def build_user_context(db: AsyncSession, user: User) -> UserContext:
     led_team_ids = await get_user_led_team_ids(db, user.id)
     project_permissions = await get_user_project_permissions(db, user.id)
     read_only_ids: set[UUID] = set()
+    shared_rows = await db.execute(select(Project.id).where(Project.is_shared_library.is_(True)))
+    read_only_ids.update(shared_rows.scalars().all())
     if user.role not in ADMIN_ROLES:
         if user.has_capability(PROJECTS_READ_ALL):
             rows = await db.execute(select(Project.id).where(Project.is_private.is_(False)))
@@ -262,8 +265,14 @@ def forbid_self_grant(context: UserContext, team_id: UUID, target_user_id: UUID)
 async def require_team_workspace_manager(
     team_id: UUID,
     context: UserContext = Depends(get_current_user_context),
+    db: AsyncSession = Depends(get_db),
 ) -> UserContext:
     """Like `require_team_manager`, plus delegated workspace managers (membership/project administration only)."""
+    team = await db.get(Team, team_id)
+    if team is None:
+        raise NotFoundError("Team not found")
+    if team.is_system:
+        raise ForbiddenError("System teams cannot contain user-created projects")
     if not context.can_manage_team(team_id):
         raise ForbiddenError("Team leader or workspace-management privileges required")
     return context
@@ -279,6 +288,8 @@ async def require_project_membership_manager(
     project = await db.get(Project, project_id)
     if project is None:
         raise NotFoundError("Project not found")
+    if project.is_shared_library:
+        raise ForbiddenError("The shared document library is read-only")
     if not context.can_manage_team(project.team_id):
         raise ForbiddenError("Team leader or workspace-management privileges required")
     return project
@@ -303,6 +314,8 @@ async def require_project_manager(
     project = await db.get(Project, project_id)
     if project is None:
         raise NotFoundError("Project not found")
+    if project.is_shared_library:
+        raise ForbiddenError("The shared document library is read-only")
     if not context.leads_team(project.team_id):
         raise ForbiddenError("Team leader or admin privileges required")
     return project
@@ -319,6 +332,8 @@ def require_project_permission(permission: str):
         project = await db.get(Project, project_id)
         if project is None:
             raise NotFoundError("Project not found")
+        if project.is_shared_library:
+            raise ForbiddenError("The shared document library is read-only")
         if not context.has_project_permission(project.id, project.team_id, permission):
             raise ForbiddenError("You do not have permission to perform this action in this project")
         return project

@@ -12,6 +12,7 @@ from app.features.budget_dashboard import models as _budget_dashboard_models  # 
 from app.features.chat import models as _chat_models  # noqa: F401
 from app.features.daily_payments import models as _daily_payments_models  # noqa: F401
 from app.features.daily_expenses import models as _daily_expenses_models  # noqa: F401
+from app.features.data_lab import models as _data_lab_models  # noqa: F401
 from app.features.db_connector import models as _db_connector_models  # noqa: F401
 from app.features.documents import models as _documents_models  # noqa: F401
 from app.features.memory import models as _memory_models  # noqa: F401

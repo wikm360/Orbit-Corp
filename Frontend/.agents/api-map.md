@@ -7,7 +7,7 @@
 | نشست/برند | features/auth/api/authApi.ts, shared/lib/branding.ts | /auth/login, /auth/register, /auth/logout, /auth/me, /auth/refresh, /auth/me/quota, /auth/me/usage, /branding. |
 | چت | features/chat/api/chatApi.ts | /chat/runtime-settings (اجبار reasoning از env), /chat/conversations (هر مورد `has_active_turn`), /chat/conversations/{id}, /messages, /documents, /documents/batch, **/chat (شروع turn + SSE و reasoning_effort), /chat/conversations/{id}/stream (اتصال دوباره به پاسخ در حال تولید), /chat/conversations/{id}/stop**؛ stream SSE/WebSocket در همین feature. |
 | پرس‌وجوی مالی در چت | features/chat/api/accountingApi.ts | /accounting-db/queries/{id}/rows, /export, /feedback. |
-| workspace | shared/lib/workspaceApi.ts | /teams, /teams/mine, /teams/{id}/members, /teams/{id}/projects, /projects/mine, /projects/{id}/members, permission و فایل/پوشه‌های پروژه. |
+| workspace | shared/lib/workspaceApi.ts | /teams (حذف تیم با preserve_documents)، /teams/mine، اعضا/پروژه‌های تیم، /projects/{id} (حذف پروژه با preserve_documents)، /projects/mine، مجوزها و فایل/پوشه‌های پروژه. |
 | اسناد | features/documents/api/documentsApi.ts | /projects/{id}/documents, /folders, /files, /archives؛ upload batch، preview/download، retry/reprocess و CRUD فایل/پوشه. |
 | حافظه | features/memory/api/memoryApi.ts | /projects/{id}/memories و عملیات روی حافظه. |
 | مدیریت | features/admin/api/adminApi.ts | /admin/users، role/access/quota/token usage، /admin/documents، /admin/branding، /admin/model-prices، /admin/usage، backup import/export. |
@@ -16,7 +16,7 @@
 | پرداخت روزانه | features/daily-payments/api/dailyPaymentsApi.ts | /daily-payments، batch detail/preview/run/job/cancel، aliases، row update، /settings/project-codes، xlsx export. |
 | دفتر فنی | features/technical-office/api/technicalOfficeApi.ts | contracts/statements/incomes با sort و فیلتر ستونی و `summary` کل-فیلتر، facets، bulk-workflow، grouped statements، import/template، export هم‌فیلتر، PDF نامه درآمد و export هر فهرست. |
 | گزارش حجم | features/volume-reports/api/volumeReportApi.ts | /volume-reports, /catalog، report CRUD/run/continue/recompute/reopen/publish، files، questions/review، results، activity، analytics، insights، weekly packs و settings. |
-| سوئیت تحلیل | features/analytics-suite/api/analyticsSuiteApi.ts | متدهای آماده برای APIهای ماژول‌های تحلیل؛ routeهای audit/costs/forecasting/fleet/portfolio/revenue/evm-risk فعلاً placeholder هستند. |
+| آزمایشگاه داده | features/data-lab/api/dataLabApi.ts | /data-lab: status (probe)، companies، coverage، files (list/upload/import-volume-reports/PATCH/reprocess/DELETE)، sheets/{id}/source و records. |
 
 ## رفتارهای مهم سطح API
 

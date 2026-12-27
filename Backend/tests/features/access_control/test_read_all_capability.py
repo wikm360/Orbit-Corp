@@ -57,7 +57,7 @@ async def test_only_super_admin_grants_and_roles_that_imply_it_are_refused(clien
     assert granted.status_code == 200 and granted.json()["capabilities"] == [CAP]
     assert (await client.get("/api/v1/auth/me", headers=viewer)).json()["capabilities"] == [CAP]
     registry = (await client.get("/api/v1/admin/capabilities", headers=admin)).json()
-    assert CAP in {c["key"] for c in registry} and len(registry) == 8
+    assert CAP in {c["key"] for c in registry} and len(registry) == 10
 
 
 async def test_holder_reads_public_project_documents_but_cannot_write(client):

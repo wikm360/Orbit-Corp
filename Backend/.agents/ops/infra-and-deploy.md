@@ -106,3 +106,6 @@ docker compose ps                                       # rahkaran-smb-sync با
 | `BIND_IP` / `PUBLIC_PORT` / `SITE_ADDRESS` / `CADDY_CONFIG` | listener اصلی و نام سایت | بخش بالا |
 
 آپدیت سرور: `git pull --ff-only && scripts/prod_prepare.sh && docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build`. اگر `git pull` به‌خاطر ویرایش دستی خطا داد، تغییر را به `.env` منتقل و فایل را `git checkout -- <file>` کنید (نه `stash`).
+
+## `lab-worker` (آزمایشگاه داده)
+worker صف `data_lab` (`python -m workers.data_lab_worker`)، volume مشترک `uploads_data`، در prod فقط شبکه‌ی `data` (خروجی اینترنت ندارد)، `mem_limit 2g`. با `DATA_LAB_ENABLED=false` بیکار است. بعد از روشن‌کردن فلگ: `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build backend lab-worker` (migration `0066` را سرویس `migrate` اجرا می‌کند).

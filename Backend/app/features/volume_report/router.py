@@ -18,11 +18,9 @@ from app.features.volume_report.schemas import (
     ThresholdsUpdate,
 )
 from app.features.volume_report.extraction.normalize import normalize_text
-from app.features.volume_report.analytics_suite.router import suite_router
 from app.features.volume_report.seed import bump_catalog_version, ensure_seeded
 
 router = APIRouter(prefix="/volume-reports", tags=["volume-reports"])
-router.include_router(suite_router)
 
 _XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 

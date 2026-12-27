@@ -32,7 +32,9 @@
 
 **`projects.read_all` (مشاهدهٔ همهٔ پروژه‌ها — فقط خواندنی)** — ضمنی برای admin/super_admin. دارنده‌ی غیر‌admin می‌تواند: اسناد/فایل‌ها/پوشه‌ها/پیش‌نمایش و دانلود **پروژه‌های غیرخصوصی** را ببیند (`require_project_access`)، آن پروژه‌ها را در `GET /projects/mine` با `access="read_only"` ببیند، و در چت شخصی به‌عنوان پایگاه دانش لینک کند (agent از `resolve_retrieval_scope` می‌خواند؛ هر بار دوباره چک می‌شود پس لغو فوری اثر می‌کند). **نمی‌تواند:** نوشتن/آپلود/پوشه، مدیریت اعضا یا پرمیشن، حافظهٔ پروژه (REST و ابزارهای agent: `resolve_member_scope` فقط عضویت)، چت گروهی پروژه، لیست اعضا، گزارش حجم (endpointهای گزارش فقط عضو؛ فقط ابزار چت `get_volume_report` گزارش‌های منتشرشده را از scope می‌خواند). پیاده‌سازی: `UserContext.read_all_project_ids` (در `build_user_context` فقط برای دارنده‌ی غیر‌admin: idهای پروژه‌های `is_private=false`) و `can_read_project()`؛ `is_project_member` عمداً بی‌تغییر (مشارکت/چت گروهی). هر خواندن از مسیر read-all لاگ می‌شود (`read-all access: user= project=`). `build_user_context` تنها سازندهٔ `UserContext` است (REST و WebSocket هر دو).
 
-**پروژهٔ خصوصی (`projects.is_private`)** — پیش‌فرض false (همهٔ پروژه‌های موجود عمومی ماندند؛ اعطای `projects.read_all` عملی عمدی است). پروژهٔ خصوصی از دید دارندگان `read_all` پنهان است؛ اعضا/سرپرست تیم/admin بی‌تأثیر. سازنده هنگام ساخت (`POST /teams/{id}/projects {is_private}`) و بعداً سرپرست همان تیم یا admin با `PUT /projects/{id}/privacy {is_private}` (`require_project_manager`؛ مدیر فضای کاری تفویضی نه) تعیین می‌کند. `GET /admin/projects` (admin+) فهرست همهٔ پروژه‌ها با تیم و وضعیت را برای پنل مدیریت می‌دهد.
+**پروژهٔ خصوصی (`projects.is_private`)** — پیش‌فرض false (همهٔ پروژه‌های موجود عمومی ماندند؛ اعطای `projects.read_all` عملی عمدی است). پروژهٔ خصوصی از دید دارندگان `read_all` پنهان است؛ اعضا/سرپرست تیم/admin بی‌تأثیر. سازنده هنگام ساخت (`POST /teams/{id}/projects {is_private}`) و بعداً سرپرست همان تیم یا admin با `PUT /projects/{id}/privacy {is_private}` (`require_project_manager`؛ مدیر فضای کاری تفویضی نه) تعیین می‌کند. `GET /admin/projects` (admin+) فهرست پروژه‌های عادی با تیم و وضعیت را برای پنل مدیریت می‌دهد؛ کتابخانهٔ مشترک را نمایش نمی‌دهد.
+
+**کتابخانهٔ اسناد نگهداری‌شده** — پروژهٔ داخلی یگانه با `projects.is_shared_library=true` و تیم والد `teams.is_system=true` است. برای همهٔ کاربران به شکل `access="read_only"` در `/projects/mine` ظاهر می‌شود و در `/teams`, `/teams/mine` و فهرست پروژه‌های پنل ادمین نمایش داده نمی‌شود. `require_project_access` محتوایش را می‌خواند، اما dependencyهای نوشتن، مدیریت اعضا، تغییر privacy و حذف آن را رد می‌کنند. هنگام حذف پروژه با `DELETE /projects/{id}?preserve_documents=true` (پیش‌فرض)، اسناد به کتابخانه منتقل می‌شوند و فایل فیزیکی/chunks/embeddings حفظ می‌شوند؛ با `false` سندها از مسیر cleanup عادی حذف می‌شوند. آپلود بایت‌به‌بایت یکسان در پروژهٔ دیگر از dedup فعلی استفاده می‌کند و پردازش/embedding را دوباره اجرا نمی‌کند.
 
 **نقش داخل تیم** — `team_memberships.role` (`TeamRole`): `leader` یا `member`. یک نفر می‌تواند در تیم A لیدر و در تیم B عضو ساده باشد. (مفهوم «Leader Team» در سند اولیه‌ی نیازمندی.)
 
@@ -121,7 +123,7 @@
 2. **حذف از تیم** در `access_control.service.remove_user_from_team` همه‌ی `project_memberships` کاربر در پروژه‌های آن تیم را هم پاک می‌کند.
 3. سازنده‌ی پروژه خودکار عضو پروژه می‌شود.
 4. تغییر نقش `leader→member` توسط leader دیگر ممکن است: `POST /teams/{id}/members` با `role=member` فقط `leads_team` می‌خواهد؛ فقط **ارتقا به leader** admin می‌خواهد. (رفتار فعلی؛ در صورت نیاز سخت‌گیری شود.)
-5. endpoint حذف تیم/پروژه وجود ندارد (حذف کاربر فقط از `/user-management`). تغییر نام تیم/پروژه هم نیست.
+5. حذف تیم با `DELETE /teams/{id}` فقط برای leader همان تیم یا admin/super_admin است؛ مدیر واگذارشدهٔ فضای کاری مجاز نیست. پروژه با `DELETE /projects/{id}` فقط برای leader همان تیم/admin حذف می‌شود. در هر دو، نگهداری اسناد پیش‌فرض و گفتگوهای گروهی/حافظه‌های وابسته حذف می‌شوند؛ تغییر نام تیم/پروژه endpoint ندارد.
 
 ## تعیین «scope بازیابی» برای agent (`agent/scope.py`)
 `resolve_retrieval_scope(context, conversation) -> project_id | None` تعیین می‌کند agent کدام **پایگاه دانش پروژه** را ببیند:
@@ -163,6 +165,9 @@ Document.status == READY  AND  ( Document.conversation_id == :conversation_id
 | `memory/router.py` | `require_project_manager` + `memory.project_id == project.id` |
 | `db_connector/router._get_owned_log` | صاحب log یا admin (برای feedback/export) |
 | `agent/tools/*` | `resolve_retrieval_scope` (خواندن؛ شامل read_all) + فیلتر اسناد؛ ابزارهای حافظه `resolve_member_scope` (فقط عضو) |
+
+## data_lab
+router `/data-lab` (فقط با `DATA_LAB_ENABLED=true`). دو قابلیت registry: `data_lab.view` (خواندن) و `data_lab.analyst` (خواندن و تغییر)؛ super_admin ضمنی. **هر دو همه‌ی شرکت‌ها و پروژه‌ها را می‌بینند** و مستقل از عضویت پروژه‌ی Orbit و دسترسی مالی‌اند؛ دسترسی محدوده‌دار مدیر پروژه در فاز ۴ می‌آید. ← [flows/data-lab.md](flows/data-lab.md)
 
 ## volume_report
 دامنه‌ی دسترسی = پروژه‌ی Orbit (`vr_reports.project_id`)؛ جدول دسترسی جدید ندارد. اعضای پروژه (و leader تیم والد/admin) گزارش را می‌بینند/می‌سازند/اجرا و منتشر می‌کنند؛ غیرعضو 403، گزارش ناموجود 404، سند پروژه‌ی دیگر 404. ویرایش تنظیمات سراسری (شرکت‌ها، نوع کارگاه، پارامترهای تبدیل، **آستانه‌های مدیریتی `PUT /settings/thresholds`**، **کد پروژه‌ی واحد `PUT /settings/sites/{id}`**): فقط admin یا کاربری با `led_team_ids` غیرتهی (وگرنه 403)؛ `GET /catalog` و `GET /settings/thresholds` برای هر کاربر لاگین‌شده (داشبورد برای رنگ چراغ‌راهنما به آن نیاز دارد). آپلود فایل منبع همچنان فقط leader/admin در فایل‌منیجر. `GET /volume-reports/insights?project_id=` و مسیرهای بسته‌ی هفتگی (`/{id}/weekly-pack*`) = عضو پروژه (مثل هر endpoint گزارش؛ غیرعضو 403).

@@ -19,13 +19,15 @@
 |---|---|---|
 | `POST /teams` `{name, description?}` · `GET /teams` | admin | |
 | `GET /teams/mine` | لاگین | |
+| `DELETE /teams/{id}?preserve_documents=true` | leader همان تیم/admin | همهٔ پروژه‌های تیم و داده‌های وابسته حذف می‌شوند؛ پیش‌فرض اسناد همهٔ پروژه‌ها را به کتابخانه منتقل می‌کند. با `false` اسناد و فایل‌های بدون مرجع هم حذف می‌شوند؛ آرشیو در حال استخراج → 409. پاسخ `{preserved_document_count,deleted_project_count}` |
 | `GET /teams/{id}/members` | عضو تیم/admin | `[{user, role}]` |
 | `POST /teams/{id}/members` `{user_id, role=member}` | leader/admin (leader شدن: admin) | 204، upsert |
 | `DELETE /teams/{id}/members/{user}` | leader/admin (حذف leader: admin) | 204، عضویت پروژه‌ها هم پاک |
 | `POST /teams/{id}/projects` `{name, description?, is_private?}` | leader/admin (+ مدیر فضای کاری) | `ProjectRead{id,team_id,name,description,my_permissions,is_private,access}` |
+| `DELETE /projects/{id}?preserve_documents=true` | leader همان تیم/admin | پروژه و داده‌های وابسته حذف می‌شوند؛ پیش‌فرض اسناد را بدون حذف chunk/embedding به کتابخانهٔ مشترک فقط‌خواندنی منتقل می‌کند. با `false` اسناد و فایل‌های بدون مرجع هم پاک می‌شوند؛ آرشیو در حال استخراج → 409. پاسخ `{preserved_document_count}` |
 | `PUT /projects/{id}/privacy` `{is_private}` | leader همان تیم/admin | `ProjectRead`؛ پروژهٔ خصوصی از `projects.read_all` پنهان می‌شود |
 | `GET /teams/{id}/projects` | عضو تیم/admin | فیلتر برای member |
-| `GET /projects/mine` · `GET /projects/{id}` | لاگین / عضو پروژه (یا دارندهٔ `projects.read_all` برای پروژهٔ عمومی) | `/mine` پروژه‌های فقط‌خواندنی را هم با `access="read_only"` می‌آورد |
+| `GET /projects/mine` · `GET /projects/{id}` | لاگین / عضو پروژه (یا دارندهٔ `projects.read_all` برای پروژهٔ عمومی) | `/mine` پروژه‌های فقط‌خواندنی را هم با `access="read_only"` می‌آورد؛ کتابخانهٔ مشترک برای همهٔ کاربران فقط‌خواندنی است |
 | `GET /projects/{id}/members` | عضو پروژه | `[{user, permissions}]` |
 | `PUT /projects/{id}/members/{user}/permissions` `{permissions:[…]}` | manager (leader/admin) | عضو با پرمیشن‌های جدید؛ نام ناشناخته 400، غیرعضو 404 |
 | `GET /project-permissions` | لاگین‌شده | نام پرمیشن‌های قابل‌واگذاری |
@@ -191,9 +193,21 @@
 | `GET /{id}/weekly-pack` · `POST /{id}/weekly-pack/generate` · `GET /{id}/weekly-pack/download?format=pdf\|xlsx` | بسته‌ی گزارش هفتگی خودکار (فاز ۱): وضعیت و شناسنامه‌ی زمان دریافت فایل‌ها، تولید/بازتولید دستی، دانلود PDF مدیریتی و اکسل ۵شیته؛ فقط عضو پروژه (403) |
 | `GET /catalog` | آیتم‌های فعال (هر کاربر) |
 | `GET /insights?project_id=&weeks=8\|12\|26` | داشبورد پایش سه‌سطحی: چراغ‌راهنمای آخرین گزارش پردازش‌شده + روند هفتگی + بایاس پیش‌بینی + تابلوی علل؛ فقط عضو پروژه (403)؛ بدون گزارش 404 |
-| `GET /suite/overview?project_id=&report_id=` | نمای کلی و موجودی داده‌ی «سوئیت آنالیز داده‌ی هلدینگ» (`analytics_suite/router.py`، ۷ ماژول تخصصی)؛ فقط عضو پروژه (403)؛ نقشه‌ی کامل در `../../Analytics-Suite/` |
 | `GET/POST/PUT /settings/{items,lexicon,companies,sites,conversions}` · `GET/POST /settings/item-rules` · `PUT/DELETE /settings/item-rules/{id}` · `GET /settings/decisions[/similar]` · `POST /settings/decisions/{id}/revoke` | تنظیمات (GET برای همه؛ نوشتن و تصمیم‌ها admin/leader) |
 | `GET /settings/thresholds` · `PUT /settings/thresholds` | آستانه‌های مدیریتی چراغ‌راهنما/هشدار (فاز ۰): GET هر کاربر لاگین‌شده؛ PUT فقط admin/leader؛ merge روی پیش‌فرض‌ها (`service.DEFAULT_THRESHOLDS`) |
+
+## data-lab (فقط با `DATA_LAB_ENABLED=true`) ← [flows/data-lab.md](../flows/data-lab.md)
+پیشوند `/api/v1/data-lab`. خواندن: `data_lab.view` یا `data_lab.analyst`؛ تغییر: فقط `data_lab.analyst` (وگرنه 403). با فلگ خاموش router ثبت نمی‌شود (404).
+
+| مسیر | کار |
+|---|---|
+| `GET /status` | `{enabled, can_analyze}`؛ probe فرانت |
+| `GET /companies` · `GET /coverage` | شرکت‌ها؛ خلاصه‌ی «هفته × شرکت» + شیت‌های نیازمند بررسی |
+| `GET /files?company_id&status&q&limit&offset` · `GET /files/{id}` | فهرست `{total, items}`؛ فایل با همه‌ی شیت‌ها، وضعیت و تطبیق |
+| `POST /files` (multipart `files`، اختیاری `company`, `period_start`, `period_end`) | 201؛ برای هر فایل `accepted|duplicate|rejected` |
+| `POST /files/import-volume-reports` | بازخوانی فایل‌های موجود گزارشات حجم `{queued, existing, skipped}` |
+| `PATCH /files/{id}` · `POST /files/{id}/reprocess` (202) · `DELETE /files/{id}` | اصلاح شرکت/دوره؛ خواندن دوباره؛ حذف با داده‌ها |
+| `GET /sheets/{id}/source` · `GET /sheets/{id}/records` | «دیدن منبع»: گرید + بلوک‌ها؛ fact‌های استخراج‌شده |
 
 ## technical-office (فقط با `TECHNICAL_OFFICE_ENABLED=true`)
 پیشوند `/api/v1/technical-office`؛ **همه** مسیرها `Depends(require_technical_office_access)` دارند (فلگ `technical_office_access`؛ super_admin همیشه) و با فلگ خاموش کل router ثبت نمی‌شود (404). لیست‌ها `limit/offset` با پاسخ `{items,total}`؛ اعداد رشته‌ی دسیمال. جزئیات: [../flows/technical-office.md](../flows/technical-office.md).

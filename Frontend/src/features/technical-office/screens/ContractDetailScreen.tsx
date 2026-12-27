@@ -17,7 +17,7 @@ import { ContractStatusTag, KpiStrip } from "../components/kit";
 import { PageTitle } from "../components/PageTitle";
 import { StatementsTable } from "../components/StatementsTable";
 import { useRemoteList } from "../hooks/useRemoteList";
-import { formatCompactRial, formatJalaliDate, formatNumber, toFa } from "../lib/format";
+import { formatRialSummary, formatJalaliDate, formatNumber, toFa } from "../lib/format";
 import type { ContractDetail, IncomeSummary, IncomeTypeSummary, Statement } from "../types";
 
 interface DetailData {
@@ -64,10 +64,10 @@ export function ContractDetailScreen() {
   const baseTotal = statements.filter((statement) => statement.type === "وضعیت").reduce((sum, statement) => sum + (Number(statement.amount) || 0), 0);
   const progress = contractAmount > 0 ? baseTotal / contractAmount : null;
   const over = progress !== null && progress > 1;
-  const amount = formatCompactRial(contract.amount);
-  const finalGross = formatCompactRial(contract.final_gross_total);
-  const finalNet = formatCompactRial(contract.final_net_total);
-  const receivable = formatCompactRial(income.net_receivable_total);
+  const amount = formatRialSummary(contract.amount);
+  const finalGross = formatRialSummary(contract.final_gross_total);
+  const finalNet = formatRialSummary(contract.final_net_total);
+  const receivable = formatRialSummary(income.net_receivable_total);
 
   // Per statement type (وضعیت / تعدیل / مابه‌التفاوت) rows under the headline figures.
   const TYPES = ["وضعیت", "تعدیل", "مابه‌التفاوت"] as const;
@@ -92,17 +92,17 @@ export function ContractDetailScreen() {
 
       <KpiStrip
         items={[
-          { label: "مبلغ قرارداد", value: amount.short, title: amount.full },
+          { label: "مبلغ قرارداد", value: amount.display, title: amount.full },
           {
             label: "صورت‌وضعیت‌ها",
             value: toFa(String(contract.statement_count)),
             hint: progress !== null ? `«وضعیت»: ${toFa(Math.round(progress * 100).toString())}٪ مبلغ قرارداد` : undefined,
             tone: over ? "warn" : "default",
-            breakdown: statementsByType.map((row) => ({ label: `${row.type} (${toFa(String(row.count))})`, value: formatCompactRial(row.amount).short, title: formatCompactRial(row.amount).full })),
+            breakdown: statementsByType.map((row) => ({ label: `${row.type} (${toFa(String(row.count))})`, value: formatRialSummary(row.amount).display, title: formatRialSummary(row.amount).full })),
           },
-          { label: "ناخالص قطعی‌ها", value: finalGross.short, title: finalGross.full, breakdown: incomeByType((row) => formatCompactRial(row.final_gross_total ?? "0").short, (row) => formatCompactRial(row.final_gross_total ?? "0").full) },
-          { label: "خالص بستانکاری قطعی", value: finalNet.short, title: finalNet.full, tone: "good", breakdown: incomeByType((row) => formatCompactRial(row.final_net_receivable_total).short, (row) => formatCompactRial(row.final_net_receivable_total).full) },
-          { label: "نامه‌های درآمد", value: toFa(String(income.total_count)), hint: `${toFa(String(income.draft_count))} پیش‌نویس · جمع بستانکاری ${receivable.short}`, tone: income.draft_count > 0 ? "warn" : "default", breakdown: incomeByType((row) => `${toFa(String(row.total_count))}${row.draft_count ? ` (${toFa(String(row.draft_count))} پیش‌نویس)` : ""}`) },
+          { label: "ناخالص قطعی‌ها", value: finalGross.display, title: finalGross.full, breakdown: incomeByType((row) => formatRialSummary(row.final_gross_total ?? "0").display, (row) => formatRialSummary(row.final_gross_total ?? "0").full) },
+          { label: "خالص بستانکاری قطعی", value: finalNet.display, title: finalNet.full, tone: "good", breakdown: incomeByType((row) => formatRialSummary(row.final_net_receivable_total).display, (row) => formatRialSummary(row.final_net_receivable_total).full) },
+          { label: "نامه‌های درآمد", value: toFa(String(income.total_count)), hint: `${toFa(String(income.draft_count))} پیش‌نویس · جمع بستانکاری ${receivable.display}`, tone: income.draft_count > 0 ? "warn" : "default", breakdown: incomeByType((row) => `${toFa(String(row.total_count))}${row.draft_count ? ` (${toFa(String(row.draft_count))} پیش‌نویس)` : ""}`) },
         ]}
       />
       {progress !== null && (

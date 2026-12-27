@@ -131,7 +131,11 @@ BROWSER_CHANNEL=chrome npm run test:browser
 - **Master data شرکت‌ها:** `getCompanyColor` و `matchCompanyLogo` در هر دو کپی `presentation.ts` اول `color`/`logo_url` ذخیره‌شده در DB را استفاده می‌کنند و در صورت NULL به پالت/لوگوهای ثابت fallback می‌کنند (`InsightsDashboardScreen`، `PresentationScreen`، `HoldingRadialOverview`).
 - **تنظیمات و کیفیت داده:** در `SettingsPanel.tsx` ویرایش رنگ/لوگوی شرکت‌ها، `project_code` (کد پروژه واحد) کارگاه‌ها و تب جدید «آستانه‌های مدیریتی» (`/settings/thresholds`) اضافه شد؛ در `SourcesPanel.tsx` و `lib/status.ts` برچسب و جزئیات فارسی هشدارهای validator فاز ۰ اضافه شد؛ در `AnalyticsPanel.tsx` عنوان خام شیت‌های هزینه‌ی بی‌کارگاه (`raw_site_name`، A5) و دکمه‌های «نمایش همه / نمایش کمتر» همراه شمارش کل (رفع A8) اضافه شدند.
 
-### شیفت به پوسته‌ی چندصفحه‌ای «آزمایشگاه آنالیز داده» (فاز ۰ سوئیت آنالیز — آذر ۱۴۰۵)
-- مستندات و نقشه‌ی ۵فازه‌ی کامل در ریشه‌ی مخزن: `../Analytics-Suite/README.md` و وضعیت زنده در `../Analytics-Suite/progress/STATUS.md`.
-- ماژول اختصاصی `src/features/analytics-suite/` (`SuiteShell.tsx`, `PhasePlaceholder.tsx`, `lib/modules.ts`, `api/analyticsSuiteApi.ts`, `types.ts`) و پوسته‌ی مشترک `src/app/(main)/volume-reports/insights/layout.tsx` برای ۷ زیرمسیر تخصصی: `/audit`, `/fleet`, `/evm-risk`, `/revenue`, `/costs`, `/forecasting`, `/portfolio` (در کنار نمای کلی فعلی در `/volume-reports/insights`).
-- برچسب منوی کنار در `AppSidebar.tsx` به «آزمایشگاه آنالیز داده» تغییر یافت و `isActive` برای تفکیک `/volume-reports` و `/volume-reports/insights/*` اصلاح شد. تست قرارداد: ۷۲/۷۲ passed.
+## آزمایشگاه آنالیز داده (`/data-lab`، فاز ۰ و ۱ — دی ۱۴۰۵)
+ماژول مستقل با منوی خودش (بخش `lab` در `sidebar/nav.ts`)، فقط وقتی `GET /data-lab/status` برای کاربر ۲۰۰ بدهد. طرح: `../Analytics-Suite/`.
+
+- **نمای کلی:** کاشی‌های فایل/شیت/پوشش/تطبیق؛ تب‌ها: ماتریس «هفته × شرکت»، فایل‌ها، نیازمند بررسی. تا وقتی فایلی در صف است هر ۴ ثانیه تازه می‌شود.
+- **فایل:** جدول همه‌ی شیت‌ها (مخفی و برنامه‌ای برچسب دارند) با وضعیت، تطبیق جمع و پوشش.
+- **شیت («دیدن منبع»):** گرید خام با رنگ وضعیت بلوک‌ها، ردیف‌های مخفی کم‌رنگ، تب هر مجموعه‌ی استخراج‌شده؛ شماره‌ی ردیف کاربر را به همان خانه‌ها می‌برد.
+- پوسته‌ی قبلی `features/analytics-suite` و ۷ زیرمسیر `insights/*` حذف شدند؛ `/volume-reports/insights` دوباره «داشبورد پایش» است.
+- مقادیر پولی رشته‌ی دسیمال‌اند و با `formatQuantity` نمایش داده می‌شوند؛ بدون خروجی Excel.

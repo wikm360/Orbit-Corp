@@ -63,6 +63,7 @@ pip install -r requirements.txt
 alembic upgrade head
 uvicorn app.main:app --reload                 # terminal 1: API روی :8000
 python -m workers.ingestion_worker            # terminal 2: worker ingestion
+python -m workers.data_lab_worker             # فقط با DATA_LAB_ENABLED=true (آزمایشگاه داده)
 ```
 `DATABASE_URL=postgresql+asyncpg://postgres:<POSTGRES_PASSWORD>@localhost:5432/org_rag` و `REDIS_URL=redis://localhost:6379/0` باید در `.env` باشند.
 

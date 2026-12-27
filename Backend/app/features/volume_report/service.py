@@ -282,6 +282,14 @@ async def _serialize_report_files(
     ]
 
 
+def _notify_data_lab(report_id: uuid.UUID) -> None:
+    """The data lab (if on) keeps its own copy of every file; it never affects this request."""
+    if settings.data_lab_enabled:
+        from app.features.data_lab import hooks
+
+        hooks.report_files_attached(report_id)
+
+
 async def set_files(db: AsyncSession, report: Report, selections: list[FileSelection]) -> list[dict]:
     wanted, suggestions, kind_suggestions = await _build_file_selections(db, report, selections)
     existing = (await db.execute(select(ReportFile).where(ReportFile.report_id == report.id))).scalars().all()
@@ -295,6 +303,7 @@ async def set_files(db: AsyncSession, report: Report, selections: list[FileSelec
         else:
             db.add(new)
     await db.commit()
+    _notify_data_lab(report.id)
     return await _serialize_report_files(db, report, suggestions, kind_suggestions)
 
 
@@ -312,6 +321,7 @@ async def add_files(db: AsyncSession, report: Report, selections: list[FileSelec
         else:
             db.add(new)
     await db.commit()
+    _notify_data_lab(report.id)
     return await _serialize_report_files(db, report, suggestions, kind_suggestions)
 
 

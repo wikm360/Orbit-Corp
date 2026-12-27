@@ -52,13 +52,13 @@ erDiagram
 `id` · `user_id` FK→users **CASCADE** · `token_hash` char(64) unique+index (SHA-256 توکن خام) · `expires_at` · `revoked_at` nullable (null=معتبر) · `created_at`. توکن خام هرگز ذخیره نمی‌شود.
 
 ### `teams` (`access_control/models.py`)
-`id` · `name` unique · `description` · `created_by` FK→users SET NULL · `created_at`.
+`id` · `name` unique · `description` · `created_by` FK→users SET NULL · `created_at` · `is_system` bool default false (migration `0067`؛ ظرف داخلیِ کتابخانهٔ اسناد که در مدیریت تیم‌ها دیده نمی‌شود).
 
 ### `team_memberships`
 `id` · `user_id` FK CASCADE · `team_id` FK CASCADE · `role` enum `team_role` (`leader|member`) · `added_by` FK SET NULL · `created_at` · **unique** `uq_user_team(user_id, team_id)`.
 
 ### `projects` (`projects/models.py`)
-`id` · `team_id` FK→teams CASCADE · `name` · `description` · `created_by` SET NULL · `created_at` · **unique** `uq_project_team_name(team_id, name)` (نام فقط داخل تیم یکتاست).
+`id` · `team_id` FK→teams CASCADE · `name` · `description` · `created_by` SET NULL · `created_at` · **unique** `uq_project_team_name(team_id, name)` (نام فقط داخل تیم یکتاست) · `is_shared_library` bool default false (migration `0067`؛ ایندکس یکتای جزئی `uq_project_shared_library` یعنی حداکثر یک کتابخانه؛ فقط‌خواندنی برای همه، نگاه کنید به [flows/teams-projects-membership.md](flows/teams-projects-membership.md)).
 
 ### `project_memberships`
 `id` · `project_id` FK CASCADE · `user_id` FK CASCADE · `added_by` SET NULL · `created_at` · **unique** `uq_project_user(project_id, user_id)`.
@@ -148,6 +148,9 @@ erDiagram
 
 ## ماژول volume_report (migration `0014_volume_report`)
 جدول‌های `vr_companies, vr_sites, vr_reports, vr_report_files, vr_lines, vr_items, vr_lexicon, vr_decisions, vr_classifications, vr_line_results, vr_conversions, vr_item_rules, vr_results, vr_snapshots, vr_agent_runs, vr_agent_steps, vr_activity, vr_questions, vr_settings`. `vr_reports.project_id` → `projects` CASCADE؛ `vr_report_files.document_id` → `documents` SET NULL (با snapshot نام/hash). `vr_evm_exclusions` (migration 0033: پروژه‌های حذف‌شده از EVM یک گزارش، با نام نرمال‌شده). `vr_report_files.forecast_for` (`auto|this_period|next_period`) و `title_period_start/end` (migration 0032) دوره‌ی یک فایل پیش‌بینی را مشخص می‌کنند. `vr_lines.quantity` Numeric(20,4) و هرگز به LLM نمی‌رود. `vr_decisions.embedding` با `settings.embedding_dimensions` + ایندکس HNSW/trigram (فقط در migration). `vr_expense_rows` و `vr_line_prices` (migration 0034، فقط با `VR_ANALYTICS_ENABLED=true` نوشته می‌شوند: ردیف‌های شیت «گزارش هزینه» با `section` و `site_id` اختیاری، و قیمت واحد صورت‌وضعیت با کلید `(report_file, sheet, row_no)`). `vr_expense_rows.code` از migration 0035 نوع `TEXT` دارد تا مقدار طولانی/OCR ادغام‌شده‌ی سلول منبع موجب شکست import نشود. جزئیات: [flows/volume-report.md](flows/volume-report.md).
+
+## ماژول data_lab (migration `0066_data_lab`)
+فقط جدول‌های `lab_*`: `lab_companies`, `lab_projects`, `lab_files` (یکتا `content_hash`)، `lab_sheets` (گرید JSONB، پوشش، تطبیق)، `lab_blocks`، و fact‌ها `lab_machine_usage`, `lab_contractor_costs`, `lab_cost_items` (`kind`: materials|consumables|running|labor|sales)، `lab_sheet_totals`, `lab_evm_facts`, `lab_income_lines`, `lab_reference_rates`. حذف فایل همه را cascade می‌کند. تنها FK به بیرون: `lab_files.vr_report_file_id` (SET NULL) و `uploaded_by`. ← [flows/data-lab.md](flows/data-lab.md)
 
 ## ماژول daily_expenses (migration `0061_daily_expenses`)
 `de_batches` (رونوشت `transcript`، `clips`، `default_project_name`، فیلدهای مشتق `voucher_date/sub_number/header_description` + `rahkaran_last_date` (تاریخ «آخرین سند عطف» راهکاران؛ migration `0065`) + `overrides` JSONB برای فیلدهای دستی، `input_total`، `warnings`، وضعیت job مثل `dp_batches`؛ status رشته: `draft|analyzing|analyzed|processing|ready|failed|cancelled`) · `de_entries` (فاکتور: `payee_name/_norm`، `project_name/_norm/project_code`، `category_text`، `items`، `vendor`، `vendor_code/vendor_matched_name` (حساب فروشگاه = سطح ۵ بدهکار؛ `0065`)، `invoice_count/number`، `amount`+`amount_text`، `entry_date`+`date_text`، `doc_number`، `expense_moein/_source`، تطبیق شخص `level4_code/matched_name/match_source/suggested_*`، `suggested_project_*`، `flags`، `project_candidates`، `confirmed`) · `de_voucher_lines` (`side` debit|credit، `moein_code`، `level4/5_code`، `debit`/`credit`، `description`، `flags`، `decision_trace`؛ `entry_id` فقط روی بدهکار) · `de_job_events` · `de_expense_moeins` (`sl_code` unique، `short_label`، `l5_kind` person|equipment، `enabled`) · `de_expense_aliases` (`keyword_norm` unique → `sl_code`). حافظه‌های نام/پروژه مشترک با `dp_person_aliases`/`dp_project_codes`.

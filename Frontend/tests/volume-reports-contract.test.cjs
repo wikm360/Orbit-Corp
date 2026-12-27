@@ -913,30 +913,3 @@ test('insights dashboard uses master-data company color and renders weekly pack 
   assert.match(html, /گزارش هفتگی PDF/);
   assert.match(html, /گزارش هفتگی Excel/);
 });
-
-// ---- پوسته‌ی چندصفحه‌ای سوئیت آنالیز داده (فاز ۰) ---------------------------------------------------------------
-
-const { SUITE_MODULES, getSuiteModule } = load('features/analytics-suite/lib/modules.ts', componentMocks);
-const { PhasePlaceholderCard } = load('features/analytics-suite/components/PhasePlaceholder.tsx', componentMocks);
-
-test('analytics suite exposes all 7 specialized analytical modules under /volume-reports/insights/*', () => {
-  assert.equal(SUITE_MODULES.length, 7);
-  assert.deepEqual(
-    SUITE_MODULES.map((m) => m.key),
-    ['audit', 'fleet', 'evm-risk', 'revenue', 'costs', 'forecasting', 'portfolio'],
-  );
-  assert.ok(SUITE_MODULES.every((m) => m.href.startsWith('/volume-reports/insights/') && m.methods.length >= 3));
-  const html = render(React.createElement(PhasePlaceholderCard, {
-    moduleMeta: getSuiteModule('audit'),
-    overview: {
-      project_id: 'p1',
-      selected_report: { id: 'r1', title: 'r', period_label: 'هفته اول آذر', period_start: '2026-11-23', period_end: '2026-11-29', status: 'needs_review' },
-      reports: [],
-      coverage: { reports_processed: 4, files: 18, evm_rows: 51, volume_lines: 249, expense_rows: 495, line_prices: 800, raw_sheets: 303 },
-      modules: [],
-    },
-  }));
-  assert.match(html, /ممیزی سلامت و کشف تناقض‌ها/);
-  assert.match(html, /هفته اول آذر/);
-  assert.match(html, /۳۰۳/);
-});

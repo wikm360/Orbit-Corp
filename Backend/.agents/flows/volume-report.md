@@ -178,3 +178,6 @@
 
 ## فرانت‌اند
 پیاده‌سازی و قواعدش در `Frontend/FRONTEND_PLAN.md` (بخش «ماژول گزارش حجم عملیات»). نکات قراردادی که از بک‌اند می‌آید: فعال‌بودن ماژول با probe روی `GET /volume-reports/catalog` (۴۰۴ = خاموش)؛ `review/groups` حالا `confidence` و `locations` دارد، `questions` نیز `locations` برمی‌گرداند و `/catalog` حالا `rollup_of`؛ خطای قفل انتشار پیام `Publish blocked: [{"code","count"}…]` است.
+
+## اعلان به آزمایشگاه داده
+با `DATA_LAB_ENABLED=true`، پس از commit در `set_files`/`add_files` فایل‌های گزارش برای خواندن کامل به صف `data_lab` می‌روند (`data_lab/hooks.py`). روال گزارش تغییر نمی‌کند و خطای آزمایشگاه به آن نمی‌رسد. ← [data-lab.md](data-lab.md)

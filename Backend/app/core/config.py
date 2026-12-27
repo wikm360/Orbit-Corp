@@ -277,6 +277,12 @@ class Settings(BaseSettings):
     # Off = exactly the pre-analytics behaviour: no extra parsing, no extra tables touched, endpoints 404.
     vr_analytics_enabled: bool = False
 
+    # Data analysis lab (آزمایشگاه آنالیز داده): reads whole report files into `lab_*` tables, in its own queue/worker.
+    # Off = no routes, and volume-report uploads queue nothing for it.
+    data_lab_enabled: bool = False
+    data_lab_queue_name: str = "data_lab"
+    data_lab_job_timeout_seconds: int = 900
+
     # Rahkaran accounting-database connector (read-only SQL Server, schema `ai`).
     # Off by default: when enabled the agent gets the `ask_accounting_db` tool.
     rahkaran_db_enabled: bool = False

@@ -373,7 +373,7 @@ async def list_all_projects(db: AsyncSession = Depends(get_db)):
     """Every project with its team and privacy flag (admin panel; toggle via `PUT /projects/{id}/privacy`)."""
     from app.features.access_control.models import Team
 
-    rows = await db.execute(select(Project, Team.name).join(Team, Team.id == Project.team_id).order_by(Team.name, Project.name))
+    rows = await db.execute(select(Project, Team.name).join(Team, Team.id == Project.team_id).where(Project.is_shared_library.is_(False), Team.is_system.is_(False)).order_by(Team.name, Project.name))
     return [AdminProjectRead(id=p.id, name=p.name, team_id=p.team_id, team_name=team_name, is_private=p.is_private) for p, team_name in rows.all()]
 
 

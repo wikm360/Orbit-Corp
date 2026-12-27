@@ -161,6 +161,15 @@ OCR و SQL از همان `LLM_API_BASE_URL`/`LLM_API_KEY` استفاده می‌
 | `VR_PDF_TABLE_READER` | true | صفحه‌ی درآمد PDF با خانه‌های جدول (PyMuPDF) هم خوانده می‌شود و اگر چیزی نسبت به pypdf گم نشود جایگزین آن می‌شود ([flows/volume-report.md](../flows/volume-report.md))؛ false = فقط pypdf |
 | `VR_ANALYTICS_ENABLED` | false | گذر آنالیتیکس فاز ۱: پارس شیت «گزارش هزینه» + قیمت واحد صورت‌وضعیت (`vr_expense_rows`/`vr_line_prices`) و endpointهای `GET /volume-reports/{id}/analytics|expenses`. خاموش = دقیقاً رفتار قبل (هیچ پارس/نوشته‌ی اضافه، endpointها 404) |
 
+## Data lab (`data_lab`)
+| env | پیش‌فرض | توضیح |
+|---|---|---|
+| `DATA_LAB_ENABLED` | false | سوییچ اصلی: ثبت `/data-lab` و job خودکار پس از آپلود گزارش حجم؛ خاموش = هیچ اثری |
+| `DATA_LAB_QUEUE_NAME` | data_lab | صف RQ؛ worker: `python -m workers.data_lab_worker` (سرویس `lab-worker`) |
+| `DATA_LAB_JOB_TIMEOUT_SECONDS` | 900 | timeout خواندن هر فایل |
+
+فایل‌ها در `UPLOAD_DIR/data_lab/` کپی می‌شوند. ← [../flows/data-lab.md](../flows/data-lab.md)
+
 ## Technical office (`technical_office`)
 | متغیر | پیش‌فرض | کار |
 |---|---|---|

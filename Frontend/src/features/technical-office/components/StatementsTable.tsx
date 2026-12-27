@@ -20,7 +20,7 @@ import { useListExport } from "../hooks/useListExport";
 import { useListQuery } from "../hooks/useListQuery";
 import { useRemoteList } from "../hooks/useRemoteList";
 import { useToast } from "../hooks/useToast";
-import { APPROVAL_STAGE_LABEL, formatCompactRial, formatNumber, toFa } from "../lib/format";
+import { APPROVAL_STAGE_LABEL, formatRialSummary, formatNumber, toFa } from "../lib/format";
 import type { ApprovalStage, Income, Statement, StatementTypeTotal } from "../types";
 import { DeleteDialog } from "./dialogs/DeleteDialog";
 import { ImportDialog } from "./dialogs/ImportDialog";
@@ -262,9 +262,9 @@ export function StatementsTable({ fixed, embedded = false, onChanged }: { fixed?
     { keys: ["period_from", "period_to"], label: "دوره", format: (f) => `${toFa(f.period_from ?? "…")} تا ${toFa(f.period_to ?? "…")}` },
   ];
 
-  const total = formatCompactRial(summary?.total_amount ?? "0");
-  const final = formatCompactRial(summary?.final_amount ?? "0");
-  const nonFinal = formatCompactRial(summary?.non_final_amount ?? "0");
+  const total = formatRialSummary(summary?.total_amount ?? "0");
+  const final = formatRialSummary(summary?.final_amount ?? "0");
+  const nonFinal = formatRialSummary(summary?.non_final_amount ?? "0");
   /** One row per statement type (وضعیت / تعدیل / مابه‌التفاوت) under a headline figure. */
   const byType = (value: (row: StatementTypeTotal) => string, title?: (row: StatementTypeTotal) => string) =>
     (summary?.by_type ?? []).map((row) => ({ label: row.type, value: value(row), title: title?.(row) }));
@@ -275,9 +275,9 @@ export function StatementsTable({ fixed, embedded = false, onChanged }: { fixed?
         <KpiStrip
           items={[
             { label: "صورت‌وضعیت‌ها", value: toFa((summary?.total_count ?? 0).toLocaleString("en-US")), breakdown: byType((row) => toFa(String(row.count))) },
-            { label: "جمع مبالغ", value: total.short, title: total.full, breakdown: byType((row) => formatCompactRial(row.amount).short, (row) => formatCompactRial(row.amount).full) },
-            { label: "قطعی", value: final.short, title: final.full, tone: "good", hint: `${toFa(String(summary?.final_count ?? 0))} مورد`, breakdown: byType((row) => formatCompactRial(row.final_amount).short, (row) => formatCompactRial(row.final_amount).full) },
-            { label: "غیرقطعی", value: nonFinal.short, title: nonFinal.full, tone: "warn", hint: `${toFa(String(summary?.non_final_count ?? 0))} مورد`, breakdown: byType((row) => formatCompactRial(Number(row.amount) - Number(row.final_amount)).short, (row) => formatCompactRial(Number(row.amount) - Number(row.final_amount)).full) },
+            { label: "جمع مبالغ", value: total.display, title: total.full, breakdown: byType((row) => formatRialSummary(row.amount).display, (row) => formatRialSummary(row.amount).full) },
+            { label: "قطعی", value: final.display, title: final.full, tone: "good", hint: `${toFa(String(summary?.final_count ?? 0))} مورد`, breakdown: byType((row) => formatRialSummary(row.final_amount).display, (row) => formatRialSummary(row.final_amount).full) },
+            { label: "غیرقطعی", value: nonFinal.display, title: nonFinal.full, tone: "warn", hint: `${toFa(String(summary?.non_final_count ?? 0))} مورد`, breakdown: byType((row) => formatRialSummary(Number(row.amount) - Number(row.final_amount)).display, (row) => formatRialSummary(Number(row.amount) - Number(row.final_amount)).full) },
           ]}
         />
       )}

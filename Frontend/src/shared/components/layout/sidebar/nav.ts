@@ -9,7 +9,7 @@ import type { IconName } from "./icons";
  * A section only gets a sub-sidebar when it has something to list (see `hasSubSidebar`).
  */
 
-export type SidebarSection = "chat" | "technical" | "finance" | "reports" | "documents" | "workspace" | "admin" | "settings";
+export type SidebarSection = "chat" | "technical" | "finance" | "reports" | "lab" | "documents" | "workspace" | "admin" | "settings";
 
 /** `null` while a module probe is still running, then true/false. */
 type Flag = boolean | null | undefined;
@@ -20,6 +20,8 @@ export interface SidebarContext {
   technicalOfficeEnabled: Flag;
   dailyPaymentsEnabled: Flag;
   dailyExpensesEnabled: Flag;
+  /** True only when the lab is on and this user holds one of its capabilities. */
+  dataLabEnabled: Flag;
 }
 
 export interface RailItem {
@@ -45,6 +47,7 @@ export function sectionForPath(pathname: string): SidebarSection {
   if (pathname.startsWith("/technical-office")) return "technical";
   if (pathname.startsWith("/daily-payments") || pathname.startsWith("/daily-expenses") || pathname.startsWith("/budget-dashboard") || pathname.startsWith("/project-dashboard")) return "finance";
   if (pathname.startsWith("/volume-reports")) return "reports";
+  if (pathname.startsWith("/data-lab")) return "lab";
   if (pathname.startsWith("/documents")) return "documents";
   if (pathname.startsWith("/workspace") || pathname.startsWith("/memories")) return "workspace";
   if (pathname.startsWith("/admin") || pathname.startsWith("/user-management")) return "admin";
@@ -57,6 +60,7 @@ export const SECTION_TITLES: Record<SidebarSection, string> = {
   technical: "دفتر فنی",
   finance: "مالی",
   reports: "گزارشات",
+  lab: "آزمایشگاه داده",
   documents: "اسناد",
   workspace: "کارپوشه",
   admin: "مدیریت",
@@ -81,7 +85,9 @@ const SUB_NAV_ITEMS: SubNavItem[] = [
     href: "/volume-reports", label: "گزارش حجم عملیات", icon: "chart", section: "reports", visible: (ctx) => ctx.volumeEnabled === true,
     isActive: (pathname) => pathname.startsWith("/volume-reports") && !pathname.startsWith("/volume-reports/insights"),
   },
-  { href: "/volume-reports/insights", label: "آزمایشگاه آنالیز داده", icon: "chart", section: "reports", visible: (ctx) => ctx.volumeEnabled === true },
+  { href: "/volume-reports/insights", label: "داشبورد پایش", icon: "chart", section: "reports", visible: (ctx) => ctx.volumeEnabled === true },
+
+  { href: "/data-lab", label: "آزمایشگاه آنالیز داده", icon: "lab", section: "lab", visible: (ctx) => ctx.dataLabEnabled === true },
 
   { href: "/documents", label: "اسناد", icon: "document", section: "documents" },
 
@@ -119,6 +125,7 @@ export function getRailItems(ctx: SidebarContext): RailItem[] {
       ? [{ key: "finance" as const, href: user?.daily_payments_access && ctx.dailyPaymentsEnabled === true ? "/daily-payments" : user?.daily_payments_access && ctx.dailyExpensesEnabled === true ? "/daily-expenses" : "/budget-dashboard", label: "مالی", icon: "wallet" as const }]
       : []),
     ...(ctx.volumeEnabled === true ? [{ key: "reports" as const, href: "/volume-reports", label: "گزارشات", icon: "chart" as const }] : []),
+    ...(ctx.dataLabEnabled === true ? [{ key: "lab" as const, href: "/data-lab", label: "آزمایشگاه داده", icon: "lab" as const }] : []),
     { key: "documents", href: "/documents", label: "اسناد", icon: "document" },
     { key: "workspace", href: user?.workspace_access ? "/workspace" : "/memories", label: "کارپوشه", icon: "workspace" },
     ...((isAdmin(user) || user?.user_management_access)

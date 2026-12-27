@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text, UniqueConstraint, false, func, text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, String, Text, UniqueConstraint, false, func, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -14,7 +14,10 @@ class Project(Base):
     can see it via `ProjectMembership`."""
 
     __tablename__ = "projects"
-    __table_args__ = (UniqueConstraint("team_id", "name", name="uq_project_team_name"),)
+    __table_args__ = (
+        UniqueConstraint("team_id", "name", name="uq_project_team_name"),
+        Index("uq_project_shared_library", "is_shared_library", unique=True, postgresql_where=text("is_shared_library")),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(
         PG_UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
@@ -32,6 +35,8 @@ class Project(Base):
     )
     # Private projects are excluded from the org-wide read-only grant (`projects.read_all`); members/leaders/admins unaffected.
     is_private: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+    # One organization-wide, read-only project stores documents retained when their original project is deleted.
+    is_shared_library: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
 
     memberships: Mapped[list["ProjectMembership"]] = relationship(
         back_populates="project", cascade="all, delete-orphan"
