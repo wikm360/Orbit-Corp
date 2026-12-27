@@ -25,6 +25,8 @@ class SheetData:
     visibility: str  # visible | hidden | veryHidden
     _loader: Callable[[], Rows]
     _rows: Rows | None = None
+    # PDF pages only: a second, cell-exact reading of the page for the income parser (see pdf_table_reader).
+    _table_loader: Callable[[], Rows | None] | None = None
 
     @property
     def is_hidden(self) -> bool:
@@ -34,6 +36,9 @@ class SheetData:
         if self._rows is None:
             self._rows = self._loader()
         return self._rows
+
+    def table_rows(self) -> Rows | None:
+        return self._table_loader() if self._table_loader else None
 
 
 @dataclass

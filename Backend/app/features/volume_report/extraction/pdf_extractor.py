@@ -16,6 +16,7 @@ from typing import Any
 import pypdf
 
 from app.core.exceptions import BadRequestError
+from app.features.volume_report.extraction.pdf_table_reader import page_loader
 from app.features.volume_report.extraction.workbook import Rows, SheetData, WorkbookData
 
 logger = logging.getLogger(__name__)
@@ -1211,6 +1212,7 @@ def open_pdf_as_workbook(path: str) -> WorkbookData:
                 name=name,
                 visibility="visible",
                 _loader=lambda p=page: extract_pdf_page_grid(p),
+                _table_loader=page_loader(path, i - 1),
             )
         )
     return WorkbookData(sheets=sheets)

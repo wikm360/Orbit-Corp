@@ -5,6 +5,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any
 
+from app.core.config import get_settings
 from app.features.volume_report.extraction.continuation import continuation_grid
 from app.features.volume_report.extraction.evm_parser import ParsedEvm, parse_evm_sheet
 from app.features.volume_report.extraction.expense import ParsedExpense, parse_expense_sheet
@@ -13,11 +14,12 @@ from app.features.volume_report.extraction.income_totals import IncomeTotals, de
 from app.features.volume_report.extraction.income_parser import ParsedSheet, parse_income_sheet
 from app.features.volume_report.extraction.line_prices import ParsedLinePrices, parse_line_prices
 from app.features.volume_report.extraction.normalize import Lexicon
+from app.features.volume_report.extraction.pdf_table_reader import rejection_reason
 from app.features.volume_report.extraction.pv_plan import ParsedPvPlan, parse_pv_plan
 from app.features.volume_report.extraction.period_range import PeriodRange, find_period_range
 from app.features.volume_report.extraction.probe import SheetProbe, probe_workbook, suggest_company
 from app.features.volume_report.extraction.validator import RawGrid, json_safe_cell, validate_evm_sheets, validate_grids
-from app.features.volume_report.extraction.workbook import open_workbook
+from app.features.volume_report.extraction.workbook import Rows, SheetData, open_workbook
 
 # Caps of the raw-sheet archive (`vr_raw_sheets`): the workbook reader already limits sheets to about this size;
 # anything beyond is flagged `truncated` instead of silently dropped.
@@ -74,6 +76,21 @@ def _unreadable(rows: list[list[Any]]) -> bool:
     return len(text) >= 20 and controls / len(text) > 0.15
 
 
+def _prefer_table_reading(sheet: SheetData, parsed: ParsedSheet, lexicon: Lexicon) -> tuple[ParsedSheet, Rows, str | None]:
+    """(sheet to use, the grid its row numbers refer to, why the table reading of a PDF page was not used). Site name, basis
+    and the period check stay those of the first reading: the table grid holds the table only, not the page titles."""
+    grid = sheet.table_rows()
+    if grid is None:
+        return parsed, sheet.rows(), "no_table"
+    table = parse_income_sheet(sheet.name, grid, lexicon, None, None, parsed.basis)
+    reason = rejection_reason(parsed, table)
+    if reason is not None:
+        return parsed, sheet.rows(), reason
+    table.site_name, table.site_name_norm, table.site_kind_guess = parsed.site_name, parsed.site_name_norm, parsed.site_kind_guess
+    table.warnings += [w for w in parsed.warnings if w["code"] == "period_label_mismatch"]
+    return table, grid, None
+
+
 def extract_file(
     path: str, lexicon: Lexicon, period_label: str | None = None, layout_overrides: dict[str, dict] | None = None,
     force_planned: bool = False,
@@ -89,6 +106,7 @@ def extract_file(
     result = FileExtraction()
     last_income: ParsedSheet | None = None
     title_periods: Counter = Counter()
+    table_reader = get_settings().vr_pdf_table_reader and path.lower().endswith(".pdf")
     with open_workbook(path) as workbook:
         probes = probe_workbook(workbook)
         result.suggested_company = suggest_company(workbook, probes)
@@ -170,15 +188,20 @@ def extract_file(
             if evm_only:
                 continue  # re-reading only the EVM / income-totals / PV-plan rows: no income lines, nothing for the classification
             basis = "planned" if force_planned or probe.kind == "planned" or detect_basis(sheet.name, sheet.rows(), display_name, period_label) == "planned" else "actual"
-            parsed = parse_income_sheet(
-                sheet.name, sheet.rows(), lexicon, period_label, (layout_overrides or {}).get(sheet.name), basis,
-            ) if probe.used else None
+            override = (layout_overrides or {}).get(sheet.name)
+            parsed = parse_income_sheet(sheet.name, sheet.rows(), lexicon, period_label, override, basis) if probe.used else None
+            grid, reader, reader_reason = None, None, None
+            # A confirmed layout names rows and columns of the first reading, so such a sheet stays on it.
+            if parsed is not None and table_reader and not override:
+                parsed, grid, reader_reason = _prefer_table_reading(sheet, parsed, lexicon)
+                reader = "text" if reader_reason else "table"
             continuation = False
             if (parsed is None or parsed.status == "layout_unknown") and last_income is not None:
                 # A headerless page that carries on the previous project's table (whatever its name says: "هزینه", "صفحه", …).
-                grid = continuation_grid(sheet.rows())
-                if grid is not None:
-                    parsed = parse_income_sheet(sheet.name, grid, lexicon, None, None, last_income.basis)
+                carried = continuation_grid(sheet.rows())
+                if carried is not None:
+                    parsed = parse_income_sheet(sheet.name, carried, lexicon, None, None, last_income.basis)
+                    grid, reader, reader_reason = None, "text" if table_reader else None, None
                     parsed.site_name, parsed.site_name_norm, parsed.site_kind_guess = last_income.site_name, last_income.site_name_norm, last_income.site_kind_guess
                     continuation = True
             if parsed is not None and parsed.status == "ok" and not continuation:
@@ -187,7 +210,7 @@ def extract_file(
                 # Unit prices of the coefficient layout, keyed to the same (sheet, row_no) the quantities used.
                 # Reading them again from the raw rows keeps the quantity pass completely untouched.
                 try:
-                    prices = parse_line_prices(sheet.name, sheet.rows())
+                    prices = parse_line_prices(sheet.name, grid if reader == "table" else sheet.rows())
                 except Exception:  # noqa: BLE001 - prices are enrichment, they must not break the quantity pass
                     prices = None
                 if prices is not None:
@@ -203,6 +226,10 @@ def extract_file(
                 result.sheets.append(parsed)
                 result.warnings.extend({**w, "sheet": sheet.name} for w in parsed.warnings)
             entry = _log_entry(probe, parsed)
+            if parsed is not None and reader is not None:
+                entry["reader"] = reader
+                if reader_reason:
+                    entry["reader_reason"] = reader_reason
             if continuation:
                 entry.update(kind="planned" if parsed.basis == "planned" else "income", continuation=True)
             if probe.used and (layout_overrides or {}).get(sheet.name):

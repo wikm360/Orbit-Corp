@@ -270,6 +270,9 @@ class Settings(BaseSettings):
     vr_agent_batch_size: int = 40
     # Agent proposals with confidence >= this are also written to the decision memory. 1.0 = never (recommended).
     vr_llm_auto_accept_confidence: float = 1.0
+    # PDF income pages: read rows from the page's table cells (PyMuPDF) and keep them when nothing is lost against the pypdf
+    # reading. Off = pypdf only.
+    vr_pdf_table_reader: bool = True
     # Analytics pass (فاز ۱): weekly expense sheets + income-sheet unit prices + the read-only analytics endpoints.
     # Off = exactly the pre-analytics behaviour: no extra parsing, no extra tables touched, endpoints 404.
     vr_analytics_enabled: bool = False

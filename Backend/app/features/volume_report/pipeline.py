@@ -35,6 +35,26 @@ _CLASSIFY_LABELS = [
 ]
 
 
+def carried_keys(before: list[tuple], after: list[tuple], wanted: set[str]) -> dict[str, str]:
+    """{old group key: new group key} for human-decided rows whose description is read differently on this run (a group key
+    hashes the description, so a better reading would silently drop the decision). Rows are (file id, sheet, quantity,
+    group key); a key moves only when the quantity names exactly one group on that sheet, both before and after."""
+    def by_place(rows):
+        places: dict[tuple, set[str]] = {}
+        for file_id, sheet, quantity, key in rows:
+            places.setdefault((file_id, sheet, quantity), set()).add(key)
+        return places
+
+    old, new = by_place(before), by_place(after)
+    present = {row[3] for row in after}
+    targets: dict[str, set[str]] = {}
+    for place, keys in old.items():
+        key = next(iter(keys))
+        if len(keys) == 1 and key in wanted and key not in present and len(new.get(place, ())) == 1:
+            targets.setdefault(key, set()).update(new[place])
+    return {key: next(iter(found)) for key, found in targets.items() if len(found) == 1}
+
+
 async def _progress(db: AsyncSession, report: Report, step: str, done: int, total: int, message: str = "") -> None:
     report.progress = {"step": step, "done": done, "total": total, "message": message}
     await db.commit()
@@ -215,6 +235,8 @@ async def _execute(db: AsyncSession, report: Report) -> None:
             Classification.report_id == report.id, Classification.source == ClassificationSource.HUMAN))).scalars()
     }
     snapshot = {k: Classification(**{col.name: getattr(c, col.name) for col in Classification.__table__.columns if col.name != "id"}) for k, c in preserved.items()}
+    positions = select(Line.report_file_id, Line.sheet_name, Line.quantity, Line.group_key).where(Line.report_file_id.in_(file_ids))
+    before = (await db.execute(positions)).all()
     await db.execute(delete(Line).where(Line.report_file_id.in_(file_ids)))  # cascades to line results
     await db.execute(delete(EvmRow).where(EvmRow.report_file_id.in_(file_ids)))
     await db.execute(delete(IncomeTotal).where(IncomeTotal.report_file_id.in_(file_ids)))
@@ -230,6 +252,9 @@ async def _execute(db: AsyncSession, report: Report) -> None:
         await activity.log_activity(db, report.id, "done", "هیچ‌کدام از فایل‌ها خوانده نشد", kind="error", commit=False)
         await db.commit()
         return
+    after = (await db.execute(positions)).all()
+    for old_key, new_key in carried_keys(before, after, set(snapshot)).items():
+        snapshot.setdefault(new_key, snapshot[old_key])
     await _progress(db, report, "classify", 0, 1)
     await _classify(db, report, lexicon, snapshot)
     await _agent_and_finish(db, report, lexicon)
