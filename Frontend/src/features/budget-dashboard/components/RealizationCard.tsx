@@ -34,6 +34,7 @@ export function RealizationCard({ data }: { data: BudgetDashboardResponse }) {
       <div className="bd-realization__side">
         <p className="bd-realization__rule">
           بودجهٔ هر قلم = مبلغ سالانه × {formatSharePct(factor)}
+          {" · "}به‌جز هزینهٔ عملیاتی که جمع ستون‌های ماهانهٔ فایل × ضریب است
           {data.budget_revenue_source === "schedule" && data.budget && <> · به‌جز درآمد عملیاتی که از برنامهٔ ماهانهٔ فایل می‌آید: <b className="tabular-nums">{formatMilliard(data.budget.revenue_operating)}</b></>}
         </p>
         <div className="bd-realization__meta">

@@ -168,7 +168,7 @@ export function BudgetDashboardScreen() {
               <KpiCard featured label="درآمد عملیاتی" actual={actual.revenue_operating} budget={budget?.revenue_operating} hint="کد ۴۱۱۰؛ بودجه: برنامهٔ ماهانهٔ ماه‌های انتخاب‌شده" />
               <KpiCard featured label="هزینهٔ عملیاتی" actual={actual.expense_operating} budget={budget?.expense_operating} lowerIsBetter hint="جمع کدهای ۱۱۱۷، ۵۱۱۲، ۶۱۱۳ و ۶۱۱۲" />
               <KpiCard featured label="سود عملیاتی ناخالص" actual={actual.gross_profit} budget={budget?.gross_profit} hint="درآمد عملیاتی منهای هزینهٔ عملیاتی" />
-              <KpiCard featured label="سود عملیاتی" actual={actual.operating_profit} budget={budget?.operating_profit} hint="سود ناخالص منهای هزینهٔ اداری (۶۲۱۳) به‌علاوهٔ سایر درآمد عملیاتی (۴۱۱۳)" />
+              <KpiCard featured label="سود عملیاتی" actual={actual.operating_profit} budget={budget?.operating_profit} hint="سود ناخالص منهای هزینهٔ اداری (۶۲۱۳) به‌علاوهٔ سایر درآمد عملیاتی (۴۱۱۳) منهای سایر هزینهٔ عملیاتی (۵۱۱۰)" />
               <KpiCard featured label="سود قبل از مالیات" actual={actual.profit_before_tax} budget={budget?.profit_before_tax} hint="سود عملیاتی منهای هزینهٔ مالی (۶۲۱۱) به‌علاوهٔ درآمد غیرعملیاتی (۴۱۱۴)" />
             </div>
           </section>

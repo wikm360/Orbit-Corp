@@ -1,6 +1,6 @@
 /** Types mirroring the backend `budget-dashboard` endpoint (app/features/budget_dashboard/schemas.py). */
 
-/** P&L in the finance team's chain (Rial): 4110 − (1117+5111+5112+6113+6112) = gross; − 6213 + 4113 = operating; − 6211 + 4114 = before tax. */
+/** P&L in the finance team's chain (Rial): 4110 − (1117+5111+5112+6113+6112) = gross; − 6213 + 4113 − 5110 = operating; − 6211 + 4114 = before tax. */
 export interface PnlMetrics {
   revenue_operating: number; // 4110
   revenue_other_operating: number; // 4113
@@ -11,6 +11,7 @@ export interface PnlMetrics {
   revenue_other: number;
   expense_operating: number; // 1117 + 5111 + 5112 + 6113 + 6112
   expense_admin: number; // 6213
+  expense_other_operating: number; // 5110
   expense_financial: number; // 6211
   expense_non_operating: number;
   expense_total: number;
@@ -37,7 +38,7 @@ export interface PeriodInputRow {
   unrecorded_operating_expense: number;
 }
 
-/** A P&L account outside the finance formula (e.g. 5110); positive = expense. */
+/** A P&L account outside the finance formula (e.g. 5114); positive = expense. */
 export interface ExcludedAccount {
   code: string;
   title: string;

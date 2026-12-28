@@ -37,7 +37,7 @@ def _response(with_budget: bool) -> BudgetDashboardResponse:
         fiscal_year=1405, from_month=1, to_month=2, period_label="مهر ۱۴۰۵ تا آبان ۱۴۰۵", current=current,
         ratios_current=Ratios(profit_margin=0.198), balances_current=Balances(bank=10 * T), budget=budget, budget_version=version,
         budget_factor=0.04 if with_budget else None, manual_inputs=ManualInputsSummary(unrecorded_operating_revenue=3 * T),
-        excluded_accounts=[ExcludedAccount(code="5110", title="بهای تمام‌شده کالای فروش رفته", amount=269.3 * T)],
+        excluded_accounts=[ExcludedAccount(code="5114", title="حساب بیرون از فرمول", amount=269.3 * T)],
     )
 
 
@@ -45,7 +45,7 @@ def test_formatter_quotes_the_dashboard_chain_and_flags_exclusions():
     text = chat_tool.format_dashboard(_response(True))
     assert "درآمد عملیاتی (4110): 2,048.1 میلیارد ریال" in text and "| بودجه: 2,100.0 میلیارد ریال" in text
     assert "سود قبل از کسر مالیات: 405.2 میلیارد ریال" in text
-    assert "5110" in text and "بیرون از فرمول" in text  # excluded accounts are named, not silently dropped
+    assert "5114" in text and "بیرون از فرمول" in text  # excluded accounts are named, not silently dropped
     assert "ورودی‌های دستی" in text and "ضریب تحقق" in text and "19.8٪" in text and "سال کامل نیست" in text
 
 

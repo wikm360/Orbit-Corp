@@ -21,9 +21,10 @@ from openpyxl.utils import column_index_from_string, get_column_letter
 from app.core.exceptions import BadRequestError
 from app.core.text_normalization import norm_key
 
-_REQUIRED_SHEETS = {"7", "8", "9", "15", "16", "17", "18-19", "20", "25", "26", "27"}
+_REQUIRED_SHEETS = {"7", "8", "9", "15", "16", "17", "18-19", "20", "25", "26", "27", "Budget"}
 _TOLERANCE = Decimal("1.0")
 
+JALALI_FISCAL_MONTHS = ("مهر", "آبان", "آذر", "دی", "بهمن", "اسفند", "فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور")
 _DIGIT_MAP = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 # Sheets where the board-approval sentence has been seen (cover pages of the accountant template).
 _COVER_SHEETS = ("جلد", "1", "2", "3")
@@ -201,6 +202,31 @@ def _monthly_revenue_plan(ws) -> tuple[list[Decimal], list[Decimal]]:
     return cumulative, monthly
 
 
+def _flat_monthly_totals(ws, category: str) -> list[Decimal]:
+    """The 12 monthly columns (مهر..شهریور, cumulative) of one «Material_Salary_Overload» category of sheet «Budget».
+
+    Overhead has no monthly split anywhere else (sheet 18-19 is annual). The flat sheet carries formula errors in
+    some cells; those count as zero and the caller reconciles the شهریور total with the statement sheets.
+    """
+    rows = ws.iter_rows(values_only=True)
+    header = [_label(value) for value in next(rows, ())]
+    try:
+        category_column = header.index(_label("Material_Salary_Overload"))
+        month_columns = [header.index(_label(JALALI_FISCAL_MONTHS[index])) for index in range(12)]
+    except ValueError as exc:
+        raise BadRequestError("ستون‌های ماهانهٔ شیت Budget پیدا نشد") from exc
+    wanted = _label(category)
+    totals = [Decimal("0")] * 12
+    for row in rows:
+        if len(row) <= category_column or _label(row[category_column]) != wanted:
+            continue
+        for index, column in enumerate(month_columns):
+            value = row[column] if column < len(row) else None
+            if isinstance(value, (int, float)):
+                totals[index] += Decimal(str(value))
+    return totals
+
+
 def parse_budget_workbook(data: bytes) -> ParsedBudget:
     try:
         wb = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=True)
@@ -280,13 +306,22 @@ def parse_budget_workbook(data: bytes) -> ParsedBudget:
         # The finance team's chain: operating revenue (4110) − operating cost (1117/5111/5112/6112/6113) = gross
         # profit; − admin (6213) + other operating revenue (4113) = operating profit; − financial (6211)
         # + non-operating revenue (4114) = profit before tax. Budget counterpart of "operating cost" is the
-        # P&L line «بهای تمام شده درآمدهای عملیاتی» (+ «سایر هزینه های عملیاتی»).
-        operating_cost = cogs + other_operating_expense
+        # P&L line «بهای تمام شده درآمدهای عملیاتی»; «سایر هزینه های عملیاتی» (5110) is its own line below gross profit.
+        operating_cost = cogs
         gross_profit = operating_revenue - operating_cost
-        if abs((gross_profit - admin_expense + other_operating_revenue) - operating_profit) > _TOLERANCE:
+        if abs((gross_profit - admin_expense + other_operating_revenue - other_operating_expense) - operating_profit) > _TOLERANCE:
             raise BadRequestError("زنجیرهٔ سود عملیاتی با صورت سود و زیان تطبیق ندارد")
         if abs((operating_profit - financial_expense + non_operating_revenue) - profit_before_tax) > _TOLERANCE:
             raise BadRequestError("سود قبل از مالیات با درآمدها و هزینه‌های مالی بودجه تطبیق ندارد")
+
+        # Finance rule for the operating-cost BUDGET only: add up all 12 monthly columns (cumulative, taken as they
+        # are) of materials (16), direct labor (17) and overhead (flat sheet), then × factor.
+        flat_overhead = _flat_monthly_totals(wb["Budget"], "هزینه سربار پروژه ها")
+        if abs(flat_overhead[-1] - overhead_total) > _TOLERANCE:
+            raise BadRequestError("ستون‌های ماهانهٔ سربار در شیت Budget با جمع سالانهٔ شیت 18-19 تطبیق ندارد")
+        expense_operating_monthly_sum = sum(
+            (_amount(sheet, 32, column) for sheet in (materials, labor) for column in range(3, 15)), Decimal("0")
+        ) + sum(flat_overhead, Decimal("0"))
 
         asset_sales = _amount(non_operating, 29, 3)
         metrics = {
@@ -298,10 +333,12 @@ def parse_budget_workbook(data: bytes) -> ParsedBudget:
             "revenue_asset_sales": float(asset_sales),
             "revenue_other": float(non_operating_revenue - asset_sales),
             "expense_operating": float(operating_cost),
+            "expense_operating_monthly_sum": float(expense_operating_monthly_sum),
             "expense_admin": float(admin_expense),
+            "expense_other_operating": float(other_operating_expense),
             "expense_financial": float(financial_expense),
             "expense_non_operating": float(financial_expense),
-            "expense_total": float(operating_cost + admin_expense + financial_expense),
+            "expense_total": float(operating_cost + admin_expense + other_operating_expense + financial_expense),
             "expense_payroll": 0.0,
             "expense_depreciation": 0.0,
             "expense_subcontract": 0.0,

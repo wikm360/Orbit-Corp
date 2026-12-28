@@ -23,6 +23,7 @@ _CHAIN: list[tuple[str, str]] = [
     ("سود ناخالص", "gross_profit"),
     ("هزینه‌های اداری و تشکیلاتی (6213)", "expense_admin"),
     ("سایر درآمدهای عملیاتی (4113)", "revenue_other_operating"),
+    ("سایر هزینه‌های عملیاتی (5110)", "expense_other_operating"),
     ("سود عملیاتی", "operating_profit"),
     ("هزینه‌های مالی (6211)", "expense_financial"),
     ("سایر درآمدهای غیرعملیاتی (4114)", "revenue_non_operating"),
@@ -62,7 +63,7 @@ def format_dashboard(data: BudgetDashboardResponse) -> str:
         lines.append(
             f"بودجه: نسخه‌ی {version.version_number if version else '؟'} ({version.status if version else ''}، تصویب {version.approval_date if version else '—'}). "
             f"ضریب تحقق (درآمد واقعی بازه ÷ درآمد سالانه‌ی بودجه): {_pct(data.budget_factor)}. "
-            "درآمد عملیاتی بودجه از برنامه‌ی ماهانه همان ماه‌هاست و بقیه‌ی اقلام = بودجه‌ی سالانه × ضریب."
+            "درآمد عملیاتی بودجه از برنامه‌ی ماهانه همان ماه‌هاست، هزینه‌ی عملیاتی = جمع ستون‌های ماهانه‌ی فایل × ضریب و بقیه‌ی اقلام = بودجه‌ی سالانه × ضریب."
         )
     else:
         lines.append(f"بودجه: {data.budget_note}")

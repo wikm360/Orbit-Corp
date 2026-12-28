@@ -10,18 +10,19 @@ Definitions (the finance team's, by 4-digit GL code of `ai.ledger_lines.gl_code`
 - Period = fiscal year `fiscal_month_no` from_month..to_month (fiscal month 1 = مهر of the labeled year).
 - Operating revenue = 4110; other operating revenue = 4113; non-operating revenue = 4114
   (amount = −net_debit, credit is revenue).
-- Operating cost = 1117 + 5111 + 5112 + 6113 + 6112; admin = 6213; financial = 6211.
+- Operating cost = 1117 + 5111 + 5112 + 6113 + 6112; admin = 6213; other operating expense = 5110; financial = 6211.
   5111 is where the year-end voucher moves the year's 1117 (work in progress): after that transfer 1117 nets to zero, so a
   closed year's cost lives ONLY on 5111. During an open year 5111 is empty, so adding it never double counts.
-- Gross profit = 4110 − operating cost; operating profit = gross − 6213 + 4113;
+- Gross profit = 4110 − operating cost; operating profit = gross − 6213 + 4113 − 5110;
   profit before tax = operating profit − 6211 + 4114.
-- Any other P&L account (e.g. 5110 cost of goods sold) is outside the formula and is only reported in
+- Any other P&L account (e.g. 5114) is outside the formula and is only reported in
   `excluded_accounts`.
 - Vouchers: is_valid_for_reports=1 (موقت/بررسی‌شده/قطعی؛ یادداشت خارج). P&L uses is_regular=1
   (open/close vouchers excluded); balances additionally include opening vouchers (is_opening=1).
 - Budget: factor = 4110 of the period ÷ the workbook's annual operating revenue. Revenue budget = the
-  workbook's monthly plan (sheet 9) of the selected months; every other item (profits included) = annual
-  amount × factor.
+  workbook's monthly plan (sheet 9) of the selected months; operating-cost budget = the SUM of all 12 monthly
+  columns of materials, labor and overhead (`expense_operating_monthly_sum`) × factor; every other item (profits
+  included) = annual amount × factor.
   There is deliberately no prior-year comparison.
 """
 
@@ -119,7 +120,8 @@ _GL4 = "LEFT(gl_code, 4)"
 _OPERATING_COST_CODES = ("1117", "5111", "5112", "6113", "6112")
 _ADMIN_CODE = "6213"
 _FINANCIAL_CODE = "6211"
-_EXPENSE_CODES = (*_OPERATING_COST_CODES, _ADMIN_CODE, _FINANCIAL_CODE)
+_OTHER_OPERATING_COST_CODE = "5110"  # «سایر هزینه‌های عملیاتی»: below gross profit, not part of operating cost
+_EXPENSE_CODES = (*_OPERATING_COST_CODES, _ADMIN_CODE, _OTHER_OPERATING_COST_CODE, _FINANCIAL_CODE)
 _REVENUE_CODES = ("4110", "4113", "4114")
 
 
@@ -145,6 +147,7 @@ def _pnls_sql(fiscal_year: int, from_month: int, to_month: int) -> str:
         SUM(CASE WHEN {_GL4} = '4114' AND detail_category = N'فروش دارائی' THEN -net_debit ELSE 0 END) AS revenue_asset_sales,
         SUM(CASE WHEN {_GL4} IN {_codes(*_OPERATING_COST_CODES)} THEN net_debit ELSE 0 END) AS expense_operating,
         SUM(CASE WHEN {_GL4} = '{_ADMIN_CODE}' THEN net_debit ELSE 0 END) AS expense_admin,
+        SUM(CASE WHEN {_GL4} = '{_OTHER_OPERATING_COST_CODE}' THEN net_debit ELSE 0 END) AS expense_other_operating,
         SUM(CASE WHEN {_GL4} = '{_FINANCIAL_CODE}' THEN net_debit ELSE 0 END) AS expense_financial,
         SUM(CASE WHEN {in_chain} AND detail_category = N'حقوق' THEN net_debit ELSE 0 END) AS expense_payroll,
         SUM(CASE WHEN {in_chain} AND detail_category = N'استهلاک' THEN net_debit ELSE 0 END) AS expense_depreciation,
@@ -155,7 +158,7 @@ def _pnls_sql(fiscal_year: int, from_month: int, to_month: int) -> str:
 
 
 def _excluded_sql(fiscal_year: int, from_month: int, to_month: int) -> str:
-    """P&L accounts outside the finance formula (e.g. 5110 cost of goods sold) with their net amounts."""
+    """P&L accounts outside the finance formula (e.g. 5114) with their net amounts."""
     return f"""
     SELECT {_GL4} AS excluded_code, MAX(gl_title) AS excluded_title, SUM(net_debit) AS excluded_net_debit
     FROM ai.ledger_lines
@@ -298,12 +301,12 @@ def period_label(fiscal_year: int, from_month: int, to_month: int) -> str:
 def _derive(metrics: PnlMetrics) -> PnlMetrics:
     """Fills the chain figures from the inputs. Actual and budget go through the same function."""
     gross_profit = metrics.revenue_operating - metrics.expense_operating
-    operating_profit = gross_profit - metrics.expense_admin + metrics.revenue_other_operating
+    operating_profit = gross_profit - metrics.expense_admin + metrics.revenue_other_operating - metrics.expense_other_operating
     return metrics.model_copy(update={
         "revenue_contract": metrics.revenue_operating,
         "revenue_total": metrics.revenue_operating + metrics.revenue_other_operating + metrics.revenue_non_operating,
         "expense_non_operating": metrics.expense_financial,
-        "expense_total": metrics.expense_operating + metrics.expense_admin + metrics.expense_financial,
+        "expense_total": metrics.expense_operating + metrics.expense_admin + metrics.expense_other_operating + metrics.expense_financial,
         "gross_profit": gross_profit,
         "operating_profit": operating_profit,
         "profit_before_tax": operating_profit - metrics.expense_financial + metrics.revenue_non_operating,
@@ -324,6 +327,7 @@ def _row_to_metrics(row: dict | None) -> PnlMetrics:
         revenue_other=revenue_non_operating - revenue_asset_sales,
         expense_operating=value("expense_operating"),
         expense_admin=value("expense_admin"),
+        expense_other_operating=value("expense_other_operating"),
         expense_financial=value("expense_financial"),
         expense_payroll=value("expense_payroll"),
         expense_depreciation=value("expense_depreciation"),
@@ -592,7 +596,7 @@ async def build_dashboard(*, fiscal_year: int, from_month: int, to_month: int, d
         # «درآمد های عملیاتی». A period without any operating revenue gives factor 0 → no meaningful budget.
         annual_revenue = float(annual.get("revenue_operating") or 0)
         # Versions stored by the previous parser have another revenue/expense definition and no monthly plan.
-        outdated = "expense_admin" not in annual
+        outdated = "expense_admin" not in annual or "expense_operating_monthly_sum" not in annual
         if outdated:
             annual_revenue = 0.0
         if annual_revenue > 0 and current.revenue_operating > 0:
@@ -611,11 +615,15 @@ async def build_dashboard(*, fiscal_year: int, from_month: int, to_month: int, d
                 revenue_source = "schedule"
             else:
                 revenue_source = "factor"
+            # Finance rule: the operating-cost budget is based on the sum of the monthly columns, not the annual
+            # cost. Only this line changes; ratios and profit budgets keep the annual figures.
+            monthly_sum = float(annual["expense_operating_monthly_sum"]) * 1_000_000
+            budget_metrics = budget_metrics.model_copy(update={"expense_operating": monthly_sum * budget_factor})
 
     note = ""
     if version is None:
         note = "برای این سال مالی بودجه‌ی مصوب بارگذاری نشده است؛ فقط عملکرد راهکاران نمایش داده می‌شود."
-    elif "expense_admin" not in version.annual_metrics:
+    elif "expense_admin" not in version.annual_metrics or "expense_operating_monthly_sum" not in version.annual_metrics:
         note = "این نسخه با قالب قدیمی ذخیره شده است؛ فایل بودجه را حذف و دوباره بارگذاری کنید."
     elif budget_factor is None:
         note = (
@@ -626,7 +634,7 @@ async def build_dashboard(*, fiscal_year: int, from_month: int, to_month: int, d
     else:
         note = (
             f"ضریب تحقق درآمد عملیاتی بازه: {budget_factor:.1%}. بودجه‌ی درآمد از برنامه‌ی ماهانه‌ی فایل (شیت 9) "
-            "و بودجه‌ی بقیه‌ی اقلام مبلغ سالانه × ضریب است."
+            "است؛ بودجه‌ی هزینه‌ی عملیاتی جمع ستون‌های ماهانه‌ی فایل × ضریب و بودجه‌ی بقیه‌ی اقلام مبلغ سالانه × ضریب است."
             if revenue_source == "schedule"
             else f"بودجه‌ی هر قلم با ضریب تحقق درآمد عملیاتی بازه محاسبه شده است: {budget_factor:.1%}."
         )

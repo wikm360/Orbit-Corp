@@ -39,12 +39,13 @@ async def check_year(year: int, tolerance: float) -> list[str]:
         "operating_cost": _num(dash["expense_operating"]),
         "admin_expense": _num(dash["expense_admin"]),
         "other_operating_revenue": _num(dash["revenue_other_operating"]),
+        "other_operating_expense": _num(dash["expense_other_operating"]),
         "financial_expense": _num(dash["expense_financial"]),
         "non_operating_revenue": _num(dash["revenue_non_operating"]),
     }
     expected["profit_before_tax"] = (
         expected["operating_revenue"] - expected["operating_cost"] - expected["admin_expense"]
-        + expected["other_operating_revenue"] - expected["financial_expense"] + expected["non_operating_revenue"]
+        + expected["other_operating_revenue"] - expected["other_operating_expense"] - expected["financial_expense"] + expected["non_operating_revenue"]
     )
     for key, want in expected.items():
         got = _num(view[key])

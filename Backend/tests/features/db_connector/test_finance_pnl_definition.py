@@ -32,13 +32,13 @@ def test_view_cost_codes_equal_the_dashboard_constants():
     assert _codes_of("admin_expense") == {budget._ADMIN_CODE}  # noqa: SLF001
     assert _codes_of("financial_expense") == {budget._FINANCIAL_CODE}  # noqa: SLF001
     assert _codes_of("other_operating_revenue") == {"4113"} and _codes_of("non_operating_revenue") == {"4114"}
-    assert _codes_of("excluded_cost_of_goods_sold") == {"5110"}
+    assert _codes_of("other_operating_expense") == {budget._OTHER_OPERATING_COST_CODE}  # noqa: SLF001
 
 
 def test_view_excludes_exactly_what_is_outside_the_formula():
     excluded = set(re.findall(r"\d{4}", re.search(r"NOT IN \(([^)]*)\)", SQL).group(1)))
     in_formula = {"4110", "4113", "4114", *budget._EXPENSE_CODES}  # noqa: SLF001
-    assert excluded == in_formula | {"5110"}
+    assert excluded == in_formula
 
 
 def test_view_uses_the_dashboard_document_filter():

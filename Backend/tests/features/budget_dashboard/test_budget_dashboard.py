@@ -22,15 +22,15 @@ from app.features.db_connector.executor import QueryResult
 
 _PNL_COLUMNS = [
     "revenue_operating", "revenue_other_operating", "revenue_non_operating", "revenue_asset_sales",
-    "expense_operating", "expense_admin", "expense_financial",
+    "expense_operating", "expense_admin", "expense_other_operating", "expense_financial",
     "expense_payroll", "expense_depreciation", "expense_subcontract",
 ]
 
 
 def _pnl_row() -> list:
-    """The P&L aggregate by GL code (values in Rial): 4110 / 4113 / 4114 / asset sales, 1117+5111+5112+6113+6112 / 6213 / 6211."""
+    """The P&L aggregate by GL code (values in Rial): 4110 / 4113 / 4114 / asset sales, 1117+5111+5112+6113+6112 / 6213 / 5110 / 6211."""
     t = 1e12
-    return [10.68 * t, 0.05 * t, 0.92 * t, 0.73 * t, 9.50 * t, 0.40 * t, 0.06 * t, 3.82 * t, 0.83 * t, 1.33 * t]
+    return [10.68 * t, 0.05 * t, 0.92 * t, 0.73 * t, 9.50 * t, 0.40 * t, 0.27 * t, 0.06 * t, 3.82 * t, 0.83 * t, 1.33 * t]
 
 
 _FY1404_YMS = [140407, 140408, 140409, 140410, 140411, 140412, 140501, 140502, 140503, 140504, 140505, 140506]
@@ -47,8 +47,8 @@ async def _patch_executor(monkeypatch, headcount=547.0):
     """Patches execute_query so each of the fixed dashboard statements gets a fixture result."""
     async def fake_execute(sql: str, max_rows: int | None = None):
         assert "1403" not in sql and "140307" not in sql  # no prior-year (1403) data is requested any more
-        if "AS excluded_net_debit" in sql:  # accounts outside the finance formula (5110 …)
-            return _query_result(["excluded_code", "excluded_title", "excluded_net_debit"], [["5110", "قیمت تمام شده محصولات فروش رفته", 0.05e12]])
+        if "AS excluded_net_debit" in sql:  # accounts outside the finance formula (5114 …)
+            return _query_result(["excluded_code", "excluded_title", "excluded_net_debit"], [["5114", "حساب بیرون از فرمول", 0.05e12]])
         if "AS expense_admin" in sql:
             return _query_result(_PNL_COLUMNS, [_pnl_row()])
         if "AS ar_trade" in sql:  # balances
@@ -100,13 +100,14 @@ async def test_budget_dashboard_metrics_and_validation(client, db_session, monke
     assert "previous" not in data and "comparison_label" not in data and "balances_previous" not in data
 
     current = data["current"]
-    # finance chain: 4110 − (1117+5111+5112+6113+6112) = gross; − 6213 + 4113 = operating; − 6211 + 4114 = before tax
+    # finance chain: 4110 − (1117+5111+5112+6113+6112) = gross; − 6213 + 4113 − 5110 = operating; − 6211 + 4114 = before tax
     assert current["gross_profit"] == pytest.approx(current["revenue_operating"] - current["expense_operating"], abs=1.0)
-    assert current["operating_profit"] == pytest.approx(current["gross_profit"] - current["expense_admin"] + current["revenue_other_operating"], abs=1.0)
+    assert current["operating_profit"] == pytest.approx(current["gross_profit"] - current["expense_admin"] + current["revenue_other_operating"] - current["expense_other_operating"], abs=1.0)
+    assert current["expense_other_operating"] == pytest.approx(0.27e12)  # 5110
     assert current["profit_before_tax"] == pytest.approx(current["operating_profit"] - current["expense_financial"] + current["revenue_non_operating"], abs=1.0)
     assert current["revenue_operating"] == pytest.approx(10.68e12)  # 4110 only, no 4113 mixed in
-    assert [item["code"] for item in data["excluded_accounts"]] == ["5110"]  # reported, not in any total
-    assert current["expense_total"] == pytest.approx(current["expense_operating"] + current["expense_admin"] + current["expense_financial"], abs=1.0)
+    assert [item["code"] for item in data["excluded_accounts"]] == ["5114"]  # reported, not in any total
+    assert current["expense_total"] == pytest.approx(current["expense_operating"] + current["expense_admin"] + current["expense_other_operating"] + current["expense_financial"], abs=1.0)
 
     # Ratios: profit margin = profit / revenue
     assert data["ratios_current"]["profit_margin"] == pytest.approx(
@@ -255,7 +256,7 @@ async def test_budget_follows_finance_rule_schedule_revenue_and_factor_for_the_r
         "revenue_operating": 50_000_000.0, "revenue_other_operating": 500_000.0, "revenue_non_operating": 1_713_470.0,
         "expense_operating": 39_946_808.0, "expense_admin": 506_606.0, "expense_financial": 4_000_000.0,
         "expense_payroll": 9_679_357.0, "profit_before_tax": 7_760_056.0, "gross_profit": 10_053_192.0,
-        "monthly_revenue_plan": plan,
+        "monthly_revenue_plan": plan, "expense_operating_monthly_sum": 246_893_602.0,
     }
     db_session.add(BudgetVersion(
         fiscal_year=1404, version_number=1, status="approved", approval_date="1404/06/20",
@@ -275,8 +276,9 @@ async def test_budget_follows_finance_rule_schedule_revenue_and_factor_for_the_r
     assert data["budget_revenue_source"] == "schedule"
     # revenue budget = months 2..4 of the plan (آبان+آذر+دی), NOT annual × factor
     assert data["budget"]["revenue_operating"] == pytest.approx((5_542_000 + 5_222_000 + 4_622_000) * 1e6)
+    # operating cost: sum of the monthly columns × factor, not the annual cost
+    assert data["budget"]["expense_operating"] == pytest.approx(246_893_602 * 1e6 * factor)
     # everything else: annual × factor — including the profit lines
-    assert data["budget"]["expense_operating"] == pytest.approx(39_946_808 * 1e6 * factor)
     assert data["budget"]["gross_profit"] == pytest.approx(10_053_192 * 1e6 * factor, rel=1e-6)
     assert data["budget"]["profit_before_tax"] == pytest.approx(7_760_056 * 1e6 * factor, rel=1e-6)
     # ratios use the consistent annual proportions (not the scheduled revenue)
@@ -303,7 +305,7 @@ def test_unknown_nature_buckets_share_a_single_misc_budget():
 def test_parser_rejects_workbook_without_calculated_revenue():
     wb = openpyxl.Workbook()
     wb.remove(wb.active)
-    for name in ("7", "8", "9", "15", "16", "17", "18-19", "20", "25", "26", "27"):
+    for name in ("7", "8", "9", "15", "16", "17", "18-19", "20", "25", "26", "27", "Budget"):
         wb.create_sheet(name)
     wb["7"]["A1"] = "درآمد های عملیاتی"  # label present, forecast cell never calculated
     buffer = io.BytesIO()
@@ -330,7 +332,7 @@ def test_zero_operating_revenue_period_has_no_adjusted_budget():
     version = BudgetVersion(
         id=uuid.uuid4(), fiscal_year=1405, version_number=1, status="approved", approval_date="1405/06/31",
         source_filename="b.xlsx", source_sha256="b" * 64, source_file=b"x", unit="million_rial",
-        annual_metrics={"revenue_operating": 50_000_000.0, "expense_admin": 506_606.0}, validation={},
+        annual_metrics={"revenue_operating": 50_000_000.0, "expense_admin": 506_606.0, "expense_operating_monthly_sum": 246_893_602.0}, validation={},
         lines=[BudgetLine(category_key="payroll", title="حقوق و دستمزد", annual_amount=9_679_357.0, source_sheet="17", source_row=32)],
         uploaded_at=__import__("datetime").datetime.now(__import__("datetime").timezone.utc),
     )
@@ -377,9 +379,11 @@ def test_monthly_revenue_plan_of_the_sample_workbook_is_cumulative_with_carried_
     assert sum(plan) == pytest.approx(50_000_000.0)
     assert plan[0] == pytest.approx(3_890_000.0)  # مهر
     assert all(month >= 0 for month in plan)
+    assert parsed.annual_metrics["expense_operating_monthly_sum"] == pytest.approx(246_893_602.1, abs=1.0)
     # the budget's chain reproduces the workbook's own P&L
     metrics = parsed.annual_metrics
     assert metrics["gross_profit"] == pytest.approx(metrics["revenue_operating"] - metrics["expense_operating"])
+    assert metrics["operating_profit"] == pytest.approx(metrics["gross_profit"] - metrics["expense_admin"] + metrics["revenue_other_operating"] - metrics["expense_other_operating"], abs=1.0)
     assert metrics["profit_before_tax"] == pytest.approx(7_760_056.0, abs=1.0)
 
 

@@ -21,6 +21,7 @@ const ROWS: ChainRow[] = [
   { key: "gross_profit", label: "سود عملیاتی ناخالص", total: true },
   { key: "expense_admin", label: "هزینه‌های اداری و تشکیلاتی", codes: "6213", sign: "−", lowerIsBetter: true },
   { key: "revenue_other_operating", label: "سایر درآمدهای عملیاتی", codes: "4113", sign: "+" },
+  { key: "expense_other_operating", label: "سایر هزینه‌های عملیاتی", codes: "5110", sign: "−", lowerIsBetter: true },
   { key: "operating_profit", label: "سود عملیاتی", total: true },
   { key: "expense_financial", label: "هزینه‌های مالی", codes: "6211", sign: "−", lowerIsBetter: true },
   { key: "revenue_non_operating", label: "سایر درآمدهای غیرعملیاتی", codes: "4114", sign: "+" },
@@ -74,6 +75,7 @@ export function PnlChainTable({ data }: { data: BudgetDashboardResponse }) {
       {budget && (
         <p className="bd-note">
           {fromSchedule ? "بودجهٔ درآمد عملیاتی از برنامهٔ ماهانهٔ فایل (شیت ۹) برای ماه‌های انتخاب‌شده است؛ " : ""}
+          بودجهٔ هزینهٔ عملیاتی جمع ستون‌های ماهانهٔ مواد، دستمزد و سربار × ضریب تحقق است.{" "}
           بودجهٔ بقیهٔ ردیف‌ها، از جمله سودها، مبلغ سالانهٔ فایل × ضریب تحقق است و از جمع و تفریق ردیف‌های همین جدول به‌دست نمی‌آید.
         </p>
       )}

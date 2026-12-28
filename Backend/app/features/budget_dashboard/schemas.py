@@ -10,7 +10,7 @@ class PnlMetrics(BaseModel):
     """P&L of the selected fiscal-month range in the finance team's chain (all amounts in Rial):
 
     operating revenue (4110) − operating cost (1117+5111+5112+6113+6112) = gross profit;
-    gross − admin (6213) + other operating revenue (4113) = operating profit;
+    gross − admin (6213) + other operating revenue (4113) − other operating expense (5110) = operating profit;
     operating profit − financial (6211) + non-operating revenue (4114) = profit before tax.
     """
 
@@ -24,9 +24,10 @@ class PnlMetrics(BaseModel):
     revenue_other: float = 0.0  # 4114: the rest
     expense_operating: float = 0.0  # 1117 + 5111 + 5112 + 6113 + 6112
     expense_admin: float = 0.0  # 6213
+    expense_other_operating: float = 0.0  # 5110
     expense_financial: float = 0.0  # 6211
     expense_non_operating: float = 0.0  # = expense_financial (ratio input)
-    expense_total: float = 0.0  # operating + admin + financial
+    expense_total: float = 0.0  # operating + admin + other operating + financial
     expense_payroll: float = 0.0
     expense_depreciation: float = 0.0
     expense_subcontract: float = 0.0
@@ -53,7 +54,7 @@ class ManualInputsSummary(BaseModel):
 
 
 class ExcludedAccount(BaseModel):
-    """A P&L account that is NOT part of the finance formula (e.g. 5110) — shown so nothing vanishes silently."""
+    """A P&L account that is NOT part of the finance formula (e.g. 5114) — shown so nothing vanishes silently."""
 
     code: str
     title: str

@@ -9,11 +9,11 @@
 --   operating cost               1117 (project WIP, during the year) + 5111 (the same cost after the year-end transfer; 1117 then nets to ZERO)
 --                                + 5112 (machinery unit cost, allocated to contracts only at year end) + 6113 + 6112
 --   gross operating profit       operating revenue - operating cost
---   operating profit             gross - admin (6213) + other operating revenue (4113)
+--   operating profit             gross - admin (6213) + other operating revenue (4113) - other operating expense (5110)
 --   profit before tax            operating profit - financial (6211) + non-operating revenue (4114)
--- Everything else posted to the P&L (5110 cost of goods sold, 5114, 62xx other expense ...) is OUTSIDE the formula on purpose and only reported
+-- Everything else posted to the P&L (5114, 62xx other expense ...) is OUTSIDE the formula on purpose and only reported
 -- in the excluded_* columns. Manual month inputs of the dashboards («ثبت‌نشده») live in Postgres and are NOT here.
--- ai.income_summary_year.profit_estimate is a different, wider ESTIMATE (it also subtracts 5110 and every other class) — do not mix them.
+-- ai.income_summary_year.profit_estimate is a different, wider ESTIMATE (it also subtracts every other class) — do not mix them.
 
 -- ai.finance_pnl_month: one row per fiscal year x fiscal month x contract (contract_dl_code NULL = lines without a contract cost-center).
 CREATE OR ALTER VIEW ai.finance_pnl_month AS
@@ -25,7 +25,7 @@ SELECT l.fiscal_year, l.fiscal_month_no, MIN(l.jalali_ym) AS jalali_ym, l.contra
        SUM(CASE WHEN LEFT(l.gl_code, 4) = '4113' THEN -l.net_debit ELSE 0 END) AS other_operating_revenue,
        SUM(CASE WHEN LEFT(l.gl_code, 4) = '6211' THEN l.net_debit ELSE 0 END) AS financial_expense,
        SUM(CASE WHEN LEFT(l.gl_code, 4) = '4114' THEN -l.net_debit ELSE 0 END) AS non_operating_revenue,
-       SUM(CASE WHEN LEFT(l.gl_code, 4) = '5110' THEN l.net_debit ELSE 0 END) AS excluded_cost_of_goods_sold,
+       SUM(CASE WHEN LEFT(l.gl_code, 4) = '5110' THEN l.net_debit ELSE 0 END) AS other_operating_expense,
        SUM(CASE WHEN LEFT(l.gl_code, 4) NOT IN ('4110','4113','4114','1117','5111','5112','6113','6112','6213','6211','5110') THEN l.net_debit ELSE 0 END) AS excluded_other_net_debit
 FROM ai.ledger_lines l
 WHERE l.is_valid_for_reports = 1 AND l.is_regular = 1 AND l.pnl_class IS NOT NULL
@@ -41,12 +41,13 @@ SELECT fiscal_year,
        SUM(operating_revenue) - SUM(operating_cost) AS gross_profit,
        SUM(admin_expense) AS admin_expense,
        SUM(other_operating_revenue) AS other_operating_revenue,
-       SUM(operating_revenue) - SUM(operating_cost) - SUM(admin_expense) + SUM(other_operating_revenue) AS operating_profit,
+       SUM(other_operating_expense) AS other_operating_expense,
+       SUM(operating_revenue) - SUM(operating_cost) - SUM(admin_expense) + SUM(other_operating_revenue)
+         - SUM(other_operating_expense) AS operating_profit,
        SUM(financial_expense) AS financial_expense,
        SUM(non_operating_revenue) AS non_operating_revenue,
        SUM(operating_revenue) - SUM(operating_cost) - SUM(admin_expense) + SUM(other_operating_revenue)
-         - SUM(financial_expense) + SUM(non_operating_revenue) AS profit_before_tax,
-       SUM(excluded_cost_of_goods_sold) AS excluded_cost_of_goods_sold,
+         - SUM(other_operating_expense) - SUM(financial_expense) + SUM(non_operating_revenue) AS profit_before_tax,
        SUM(excluded_other_net_debit) AS excluded_other_net_debit,
        COUNT(DISTINCT fiscal_month_no) AS months_with_data,
        MAX(fiscal_month_no) AS last_fiscal_month_with_data

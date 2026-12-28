@@ -135,12 +135,12 @@ GOLDEN = [
          views=["project_pnl_year", "contract_financials_year", "ledger_lines"],
          note="«امسال» = سال مالی جاری (اکنون 1405)، نه جمع همه‌ی سال‌ها (contract_financials 1403+1404+1405 غلط است). مرجع حسابدار (گزارش «مرور حساب‌ها» برای 1404) = 4110 منهای 1117 = ‎-595٬166٬366٬510؛ تعریف مالی فعلی هزینه‌ی 5111/5112/6112/6113 را هم دارد و مرجع اینجا پویاست (سال جاری)"),
 
-    # ---------------- سود و زیان طبق تعریف مالی (هم‌خوان با داشبوردها؛ 5110 خارج از فرمول) ----------------
+    # ---------------- سود و زیان طبق تعریف مالی (هم‌خوان با داشبوردها؛ 5110 = سایر هزینه‌ی عملیاتی) ----------------
     dict(id="g34", group="finance_pnl", kind="scalar", value_col="amount",
          question="سود قبل از مالیات شرکت در سال مالی ۱۴۰۴ چقدر است؟",
-         sql="SELECT SUM(CASE WHEN LEFT(gl_code,4) IN ('4110','4113','4114') THEN -net_debit WHEN LEFT(gl_code,4) IN ('1117','5111','5112','6113','6112','6213','6211') THEN -net_debit ELSE 0 END) AS amount "
+         sql="SELECT SUM(CASE WHEN LEFT(gl_code,4) IN ('4110','4113','4114') THEN -net_debit WHEN LEFT(gl_code,4) IN ('1117','5111','5112','6113','6112','6213','6211','5110') THEN -net_debit ELSE 0 END) AS amount "
              "FROM ai.ledger_lines WHERE is_valid_for_reports = 1 AND is_regular = 1 AND pnl_class IS NOT NULL AND fiscal_year = 1404",
-         views=["company_pnl_year"], note="تعریف مالی (5110 خارج است). نباید income_summary_year.profit_estimate گزارش شود (حدود ۵۱ میلیارد کمتر)"),
+         views=["company_pnl_year"], note="تعریف مالی (5110 کم می‌شود). نباید income_summary_year.profit_estimate گزارش شود (حدود ۵۱ میلیارد کمتر)"),
     dict(id="g35", group="finance_pnl", kind="scalar", value_col="amount",
          question="سود ناخالص (درآمد منهای هزینه عملیاتی) شرکت در سال ۱۴۰۳ چقدر بود؟",
          sql="SELECT SUM(CASE WHEN LEFT(gl_code,4) = '4110' THEN -net_debit WHEN LEFT(gl_code,4) IN ('1117','5111','5112','6113','6112') THEN -net_debit ELSE 0 END) AS amount "
