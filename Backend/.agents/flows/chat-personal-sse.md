@@ -10,7 +10,7 @@
 ## شروع turn (`begin_personal_turn`، قبل از برگشتن پاسخ HTTP)
 1. **گفتگو**: `get_or_create_personal_conversation` (اگر `conversation_id` معتبر و `personal` و مال همین کاربر نبود **بی‌صدا گفتگوی جدید ساخته می‌شود**؛ ← known-issues). عنوان = ۸۰ نویسه‌ی اول پیام (بدون `@bot`).
 2. `fail_stale_turns` برای همین گفتگو؛ سپس اگر turn فعال در این process هست **یا** ردیف `generating` با heartbeat تازه در DB هست → **409** (`ConflictError`). یعنی در هر گفتگو حداکثر یک turn هم‌زمان.
-3. عنوان خودکار (`_auto_title_on_first_message`)، ذخیره و commit پیام کاربر، **سپس در commit جدا** ردیف assistant با `content=""`, `status=generating`, `steps=[]`, `updated_at=now`. (دو commit عمدی: وگرنه هر دو یک `now()` می‌گیرند و ترتیب `(created_at,id)` ممکن است پاسخ را قبل از پرسش بگذارد.)
+3. پیوست‌ها (`_pending_attachments`: `attachment_ids` باید فایل ارسال‌نشده‌ی خود کاربر در همین گفتگو باشند)، عنوان خودکار (`_auto_title_on_first_message`؛ پیام بدون متن → نام اولین فایل)، ذخیره و commit پیام کاربر همراه `Document.message_id` (`_save_user_message`)، **سپس در commit جدا** ردیف assistant با `content=""`, `status=generating`, `steps=[]`, `updated_at=now`. (دو commit عمدی: وگرنه هر دو یک `now()` می‌گیرند و ترتیب `(created_at,id)` ممکن است پاسخ را قبل از پرسش بگذارد.)
 4. `ActiveTurn` در registry درون‌حافظه ثبت و event `start` (`{conversation_id,title,message_id}`) منتشر می‌شود؛ task با `turns.spawn` ساخته می‌شود (ارجاع قوی در `_tasks`؛ event loop فقط ارجاع ضعیف نگه می‌دارد).
 
 ## اجرای turn (`_run_personal_turn`، task مستقل با session خودش)

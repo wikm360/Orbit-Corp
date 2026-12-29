@@ -5,7 +5,9 @@ import { Document } from "@/features/documents/types";
 import { useBatchUpload, type BatchUploadHandler } from "@/features/documents/hooks/useBatchUpload";
 import { BatchUploadSummary } from "@/features/documents/components/BatchUploadSummary";
 import { DOCUMENT_ACCEPT } from "@/features/documents/lib/batchUpload";
-import { AgentActivity, ChatMessage } from "../types";
+import { AgentActivity, ChatMessage, GeneratedFileArtifact, MessageAttachment } from "../types";
+import { pendingDocuments } from "../lib/conversationDocuments";
+import { ComposerAttachments } from "./ComposerAttachments";
 import type { ReasoningEffort } from "../api/chatApi";
 import { MessageBubble } from "./MessageBubble";
 import { MentionDropdown, MentionItem } from "./MentionDropdown";
@@ -50,6 +52,11 @@ interface ChatWindowProps {
   isDocumentProcessing?: boolean;
   isDocumentStatusLoading?: boolean;
   conversationDocuments?: Document[];
+  /** Whose unsent uploads sit in the composer. */
+  userId?: string;
+  onRemoveDocument?: (document: Document) => void;
+  onOpenAttachment?: (attachment: MessageAttachment) => void;
+  onDownloadFile?: (artifact: GeneratedFileArtifact) => Promise<void>;
   onStop?: () => void;
   userName?: string;
   activeProjectName?: string;
@@ -196,6 +203,10 @@ export function ChatWindow({
   isDocumentProcessing = false,
   isDocumentStatusLoading = false,
   conversationDocuments = [],
+  userId,
+  onRemoveDocument,
+  onOpenAttachment,
+  onDownloadFile,
   onStop,
   activeProjectName,
   projectOptions = [],
@@ -203,7 +214,7 @@ export function ChatWindow({
   onProjectChange,
 }: ChatWindowProps) {
   const [draft, setDraft] = useState("");
-  const { report, isUploading: uploading, run: uploadFiles } = useBatchUpload(onUpload ?? (async () => { throw new Error("آپلود در دسترس نیست."); }));
+  const { report, isUploading: uploading, run: uploadFiles, clear: clearReport } = useBatchUpload(onUpload ?? (async () => { throw new Error("آپلود در دسترس نیست."); }));
   const [uploadMenuOpen, setUploadMenuOpen] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -216,7 +227,17 @@ export function ChatWindow({
   useCalmGrid(messages.length > 0 || isLoadingConversation);
   const composerBusy = isSending || (!group && isStreaming) || isLoadingConversation || uploading || isUploadingDocument;
   const sendBlocked = composerBusy || isDocumentProcessing || isDocumentStatusLoading;
-  const failedDocuments = conversationDocuments.filter((document) => document.status === "failed");
+  const attachments = pendingDocuments(conversationDocuments, userId);
+  const readyAttachments = attachments.filter((document) => document.status === "ready");
+  const failedDocuments = attachments.filter((document) => document.status === "failed");
+  const documentsById = new Map(conversationDocuments.map((document) => [document.id, document]));
+  // A sent file's status can still change (e.g. a retry elsewhere): show the live one.
+  const withLiveAttachments = (message: ChatMessage) => message.attachments?.length
+    ? { ...message, attachments: message.attachments.map((item) => documentsById.get(item.id) ?? item) }
+    : message;
+  const previewOf = (message: ChatMessage | undefined) => message && (message.content || message.attachments?.[0]?.filename)?.slice(0, 90);
+  // The batch report only earns its space while a multi-file upload runs, or when something was left out.
+  const showReport = report && ((uploading && report.total > 1) || report.skipped.length > 0 || report.items.some((item) => item.status === "rejected"));
 
   const recorder = useVoiceRecorder(
     useCallback(
@@ -341,9 +362,16 @@ export function ChatWindow({
   }, [messages, isStreaming, agentActivities]);
 
   function submit() {
-    if (!draft.trim() || sendBlocked) return;
+    if ((!draft.trim() && !readyAttachments.length) || sendBlocked) return;
     stickToBottomRef.current = true;
-    launchSendFlight(draft, textareaRef.current?.getBoundingClientRect());
+    const chips = textareaRef.current?.closest("form")?.querySelectorAll<HTMLElement>("[data-tray-attachment]");
+    launchSendFlight(
+      draft,
+      textareaRef.current?.getBoundingClientRect(),
+      new Map(Array.from(chips ?? [], (chip) => [chip.dataset.trayAttachment!, chip.getBoundingClientRect()])),
+      readyAttachments.map((document) => document.id),
+    );
+    clearReport();
     onSend(draft.trim());
     setDraft("");
     setMentionQuery(null);
@@ -405,11 +433,13 @@ export function ChatWindow({
               return (
                 <div key={message.id}>
                   <MessageBubble
-                    message={message}
+                    message={withLiveAttachments(message)}
+                    onOpenAttachment={onOpenAttachment}
+                    onDownloadFile={onDownloadFile}
                     isPending={message.id.startsWith("pending-")}
                     activeSteps={activity?.steps}
                     senderName={group && message.sender_id ? senderNames[message.sender_id] ?? "عضو پروژه" : undefined}
-                    replyPreview={group && message.reply_to_message_id ? messages.find((item) => item.id === message.reply_to_message_id)?.content.slice(0, 90) : undefined}
+                    replyPreview={group && message.reply_to_message_id ? previewOf(messages.find((item) => item.id === message.reply_to_message_id)) : undefined}
                     voice={voiceHelpers ? { getAudioUrl: voiceHelpers.getAudioUrl, onRetry: voiceHelpers.onRetry } : undefined}
                   />
                 </div>
@@ -450,30 +480,7 @@ export function ChatWindow({
           />
         )}
 
-        {conversationDocuments.length > 0 && (
-          <div className="mx-auto mb-2 flex max-h-32 max-w-3xl flex-wrap items-center gap-2 overflow-y-auto px-1">
-            <span className="text-xs text-gray-500">پیوست‌های این گفتگو:</span>
-            {[...conversationDocuments].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()).map((document) => (
-              <span
-                key={document.id}
-                title={`${document.filename}${document.error_message ? `: ${document.error_message}` : ""}`}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs ${document.status === "failed" ? "border-red-200 bg-red-50 text-red-700" : document.status === "ready" ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-amber-200 bg-amber-50 text-amber-800"}`}
-              >
-                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-3.5 w-3.5 text-brand-600">
-                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                  <path d="M14 2v6h6M8 13h8M8 17h6" />
-                </svg>
-                <bdi className="max-w-[240px] break-all">{document.filename}</bdi>
-                {document.status === "processing" && <span className="h-3 w-3 animate-spin rounded-full border-2 border-amber-300 border-t-amber-700" aria-label="در حال پردازش" />}
-                {document.status === "ready" && <span aria-label="آماده" className="text-emerald-600">✓</span>}
-                {document.status === "failed" && <span aria-label="ناموفق" className="text-red-600">!</span>}
-
-              </span>
-            ))}
-          </div>
-        )}
-
-        {report && <div className="mx-auto mb-2 max-h-48 max-w-3xl overflow-y-auto"><BatchUploadSummary report={report} documents={conversationDocuments} isUploading={uploading} /></div>}
+        {showReport && <div className="mx-auto mb-2 max-h-48 max-w-3xl overflow-y-auto"><BatchUploadSummary report={report} documents={conversationDocuments} isUploading={uploading} /></div>}
         {((!group && onProjectChange) || onReasoningEffortChange) && (
           <div className="chat-context">
             {!group && onProjectChange && <ProjectPicker
@@ -500,7 +507,9 @@ export function ChatWindow({
           {recorder.isBusy && onSendVoice ? (
             <VoiceRecorderBar recorder={recorder} />
           ) : (
-            <div className="ocean-composer hp-chat-composer flex w-full items-end gap-2">
+            <div className="ocean-composer hp-chat-composer flex w-full flex-col">
+          <ComposerAttachments documents={attachments} disabled={isSending} onRemove={onRemoveDocument} onOpen={onOpenAttachment} />
+          <div className="hp-chat-composer__row flex w-full items-end gap-2">
           <div ref={attachmentPickerRef} className="relative shrink-0">
           {uploadMenuOpen && !composerBusy && <div className="hp-chat-composer__menu absolute bottom-full right-0 z-20 mb-2 w-[250px] max-w-[80vw] p-1">
             <button type="button" className="hp-chat-composer__menu-item" onClick={() => { setUploadMenuOpen(false); fileRef.current?.click(); }}>انتخاب فایل‌ها</button>
@@ -551,7 +560,7 @@ export function ChatWindow({
             placeholder={
               group
                 ? `پیام پروژه؛ برای دستیار با ${AI_TRIGGER_TOKEN} شروع کنید یا با @ سندی منشن کنید...`
-                : conversationDocuments.length > 0
+                : attachments.length > 0
                 ? "درباره سند پیوست‌شده بپرسید..."
                 : "بنویسید..."
             }
@@ -580,7 +589,7 @@ export function ChatWindow({
           <button
             type={!group && isStreaming ? "button" : "submit"}
             onClick={!group && isStreaming ? onStop : undefined}
-            disabled={!group && isStreaming ? false : !draft.trim() || sendBlocked}
+            disabled={!group && isStreaming ? false : (!draft.trim() && !readyAttachments.length) || sendBlocked}
             aria-label={!group && isStreaming ? "توقف دریافت پاسخ" : isDocumentProcessing ? "در حال پردازش فایل‌ها" : isDocumentStatusLoading ? "در حال دریافت وضعیت فایل‌ها" : "ارسال پیام"}
             className={`ocean-send hp-chat-composer__send${!group && isStreaming ? " hp-chat-composer__send--stop" : ""}`}
           >
@@ -592,6 +601,7 @@ export function ChatWindow({
               </svg>
             )}
           </button>
+          </div>
             </div>
           )}
         </div>

@@ -6,7 +6,7 @@ import {
   parseErrorMessage,
 } from "@/shared/lib/apiClient";
 import { friendlyErrorMessage } from "@/shared/lib/errorMessages";
-import { BatchUploadResponse, Document } from "@/features/documents/types";
+import { BatchUploadResponse, Document, DocumentPreviewResponse } from "@/features/documents/types";
 import { batchFormData } from "@/features/documents/lib/batchUpload";
 
 import { hydrateAgentSteps, normalizeAgentStatus } from "../lib/agentStatus";
@@ -104,12 +104,13 @@ export async function streamChat(
   handlers: ChatStreamHandlers,
   signal?: AbortSignal,
   reasoningEffort?: ReasoningEffort,
+  attachmentIds: string[] = [],
 ): Promise<void> {
   await runStream(
     () => authorizedFetch("/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message, conversation_id: conversationId, reasoning_effort: reasoningEffort }),
+      body: JSON.stringify({ message, conversation_id: conversationId, reasoning_effort: reasoningEffort, ...(attachmentIds.length ? { attachment_ids: attachmentIds } : {}) }),
       signal,
     }),
     handlers,
@@ -167,9 +168,31 @@ export const chatApi = {
     return updated;
   },
   listMessages: (id: string, after?: string) => apiRequest<ChatMessage[]>(`/chat/conversations/${id}/messages${after ? `?after=${encodeURIComponent(after)}` : ""}`),
-  postGroupMessage: (id: string, content: string, reasoningEffort?: ReasoningEffort) => apiRequest<ChatMessage>(`/chat/conversations/${id}/messages`, {
-    method: "POST", body: { content, reasoning_effort: reasoningEffort },
+  postGroupMessage: (id: string, content: string, reasoningEffort?: ReasoningEffort, attachmentIds: string[] = []) => apiRequest<ChatMessage>(`/chat/conversations/${id}/messages`, {
+    method: "POST", body: { content, reasoning_effort: reasoningEffort, ...(attachmentIds.length ? { attachment_ids: attachmentIds } : {}) },
   }),
+  /** Takes a not-yet-sent upload back out of the composer. */
+  removeDocument: (id: string, documentId: string) => apiRequest<void>(`/chat/conversations/${id}/documents/${documentId}`, { method: "DELETE" }),
+  getDocumentBlob: async (id: string, documentId: string) => {
+    const response = await authorizedFetch(`/chat/conversations/${id}/documents/${documentId}/file?disposition=inline`);
+    if (!response.ok) throw new ApiError(response.status, await parseErrorMessage(response), response.headers);
+    const blob = await response.blob();
+    return { blob, contentType: response.headers.get("Content-Type") || blob.type };
+  },
+  downloadGeneratedFile: async (id: string, fileId: string, filename: string) => {
+    const response = await authorizedFetch(`/chat/conversations/${id}/generated-files/${fileId}`);
+    if (!response.ok) throw new ApiError(response.status, await parseErrorMessage(response), response.headers);
+    const url = URL.createObjectURL(await response.blob());
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  },
+  getDocumentPreview: (id: string, documentId: string) =>
+    apiRequest<DocumentPreviewResponse>(`/chat/conversations/${id}/documents/${documentId}/preview`),
   uploadDocument: (id: string, file: File) => {
     const formData = new FormData();
     formData.append("file", file);
@@ -178,12 +201,13 @@ export const chatApi = {
   listDocuments: (id: string) => apiRequest<Document[]>(`/chat/conversations/${id}/documents`),
   uploadBatch: (id: string, files: File[]) => apiRequest<BatchUploadResponse>(`/chat/conversations/${id}/documents/batch`, { method: "POST", formData: batchFormData(files) }),
   /** Uploads a 16 kHz mono WAV voice clip; the server transcribes it and starts the personal AI turn. */
-  uploadVoice: (id: string, wav: Blob, durationSeconds: number, peaks: number[], reasoningEffort?: ReasoningEffort) => {
+  uploadVoice: (id: string, wav: Blob, durationSeconds: number, peaks: number[], reasoningEffort?: ReasoningEffort, attachmentIds: string[] = []) => {
     const formData = new FormData();
     formData.append("file", wav, "voice.wav");
     formData.append("duration_seconds", String(durationSeconds));
     formData.append("peaks", JSON.stringify(peaks));
     if (reasoningEffort) formData.append("reasoning_effort", reasoningEffort);
+    if (attachmentIds.length) formData.append("attachment_ids", JSON.stringify(attachmentIds));
     return apiRequest<VoiceMessageResponse>(`/chat/conversations/${id}/voice`, { method: "POST", formData });
   },
   /** Fetches a voice message's clip as a Blob for playback (caller turns it into an object URL). */

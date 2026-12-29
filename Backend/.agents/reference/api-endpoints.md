@@ -87,7 +87,11 @@
 | `GET /chat/conversations/{id}/messages/{mid}/audio` | پخش کلیپ صوتی (audio/wav)؛ پیام باید متعلق به همان گفتگو و دارای `audio_path` باشد |
 | `POST /chat/conversations/{id}/messages/{mid}/transcribe` | retry ترنسکرایب؛ فقط sender؛ شخصی: در صورت نبود turn فعال، turn شروع می‌شود؛ گروهی: broadcast `message_updated` |
 | `WS /chat/conversations/{id}/ws?token=<access>` | رویدادهای زنده |
-`MessageRead{id,sender_type,sender_id,content,sources:[SourceCitation],artifacts:[dict],contains_financial,unverified_numbers?,reply_to_message_id,created_at,status,steps?,audio_path?,audio_duration_seconds?,audio_peaks?,transcription_status?}` (فیلدهای audio فقط پیام صوتی؛ content همان transcript است) — `status` ∈ `generating|completed|failed|stopped`؛ پیام `generating` متن جزئی را دارد. `ConversationRead{…,has_active_turn}`.
+`MessageRead{id,sender_type,sender_id,content,sources:[SourceCitation],artifacts:[dict],attachments:[{id,filename,content_type,status,error_message,created_at}],contains_financial,unverified_numbers?,reply_to_message_id,created_at,status,steps?,audio_path?,audio_duration_seconds?,audio_peaks?,transcription_status?}` (فیلدهای audio فقط پیام صوتی؛ content همان transcript است) — `status` ∈ `generating|completed|failed|stopped`؛ پیام `generating` متن جزئی را دارد. `ConversationRead{…,has_active_turn}`.
+
+`GET /chat/conversations/{cid}/generated-files/{fid}` — دانلود Excel ساخته‌شده توسط دستیار (دسترسی گفتگو؛ 403 اگر فایل داده‌ی مالی دارد و کاربر مجوز حسابداری ندارد؛ 404 اگر متعلق به این گفتگو نیست). artifact متناظر: `{type:"generated_file",version,file_id,filename,size_bytes,sheets:[{name,rows,columns}]}`.
+
+**پیوست‌های پیام:** آپلود چت (`POST …/documents[/batch]`) فایل را «ارسال‌نشده» می‌گذارد (`DocumentRead.message_id = null`). ارسال پیام با `attachment_ids` آن را به همان پیام کاربر وصل می‌کند: `POST /chat` `{conversation_id, message?, attachment_ids?}`، `POST …/messages` `{content?, attachment_ids?}`، `POST …/voice` فیلد فرم `attachment_ids` (آرایه‌ی JSON). متن **یا** پیوست الزامی است (422). فقط فایل ارسال‌نشده‌ی خود کاربر در همین گفتگو پذیرفته می‌شود (وگرنه 400 و هیچ چیز ذخیره نمی‌شود)؛ `POST /chat` با پیوست به `conversation_id` نیاز دارد. حذف فایل ارسال‌نشده: `DELETE /chat/conversations/{id}/documents/{document_id}` (فقط آپلودکننده؛ ارسال‌شده → 409). سقف هر پیام ۱۰۰۰ فایل. وصل‌شدن به پیام دسترسی را عوض نمی‌کند: فایل همچنان در کل گفتگو خواندنی است.
 `SourceCitation{document_id,document_filename,chunk_index,snippet,score,page?}`.
 
 ### رویدادهای SSE (`POST /chat` و `GET …/stream`)
@@ -226,6 +230,7 @@
 | `POST /incomes/bulk-workflow` `{income_ids, action: finalize\|unfinalize}` | تأیید نهایی/بازگشت گروهی (حداکثر ۲۰۰)؛ `{updated, missing}` |
 | `GET /statements/{id}/incomes` · `POST /statements/{id}/incomes` | لیست/ساخت نامه؛ مبلغ کسرها محاسبه/override می‌شوند؛ `cumulative_gross_before` اسنپ‌شات ساخت |
 | `PATCH/DELETE /incomes/{id}` | ویرایش (کسرهای overrideنشده با تغییر gross/نرخ بازمحاسبه) / حذف |
+| `PUT /incomes/{id}/attachment` (multipart `file`) · `GET /incomes/{id}/attachment` · `DELETE /incomes/{id}/attachment` | بارگذاری/جایگزینی، نمایش PDF/تصویر یا دانلود، و حذف پیوست اختیاری یکتای درآمد؛ سقف فایل `MAX_UPLOAD_SIZE_MB`؛ مشخصات پیوست در پاسخ‌های Income می‌آید |
 | `POST /incomes/{id}/finalize` · `POST /incomes/{id}/unfinalize` | تأیید نهایی ✓ / بازگرداندن به پیش‌نویس |
 | `GET /incomes/{id}/letter.pdf` | کاربرگ ثبت درآمد (Playwright/Chromium، RTL) با نام فایل `income-letter-{letter_no|id}.pdf` |
 | `GET /contracts/export?format=csv\|xlsx&…` · `GET /statements/export?…` · `GET /incomes/export?…` | خروجی با همان فیلترهای لیست؛ CSV با BOM و سرستون‌های فارسی هم‌قالب ایمپورت |

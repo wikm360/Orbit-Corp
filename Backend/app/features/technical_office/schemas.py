@@ -111,7 +111,7 @@ class ContractFacets(BaseModel):
 # --------------------------------------------------------------- statements
 class StatementCreate(BaseModel):
     type: StatementType
-    section: StatementSection = StatementSection.EXECUTION
+    section: StatementSection | None = StatementSection.EXECUTION
     statement_no: str
     amount: Decimal
     period_from: str | None = None
@@ -147,7 +147,7 @@ class StatementRead(BaseModel):
     id: uuid.UUID
     contract_id: uuid.UUID
     type: StatementType
-    section: StatementSection
+    section: StatementSection | None
     statement_no: str
     period_from: str | None = None
     period_to: str | None = None
@@ -262,6 +262,9 @@ class IncomeRead(BaseModel):
     net_receivable_amount: Decimal
     cumulative_gross_before: Decimal
     workflow_status: IncomeWorkflow
+    attachment_name: str | None = None
+    attachment_content_type: str | None = None
+    attachment_size: int | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
     # Parent info, filled only by the global list endpoint.

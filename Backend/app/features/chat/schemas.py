@@ -2,12 +2,28 @@ import uuid
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.features.agent.schemas import SourceCitation  # noqa: F401 - re-exported for existing importers
 from app.features.chat.models import ConversationType, SenderType
+from app.features.documents.models import DocumentStatus
 
 ReasoningEffort = Literal["none", "minimal", "low", "medium", "high", "xhigh", "max"]
+
+
+#: Upper bound of files sent with one message (a folder upload can be large).
+MAX_MESSAGE_ATTACHMENTS = 1000
+
+
+class MessageAttachment(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    filename: str
+    content_type: str
+    status: DocumentStatus
+    error_message: str | None = None
+    created_at: datetime
 
 
 class MessageRead(BaseModel):
@@ -19,6 +35,7 @@ class MessageRead(BaseModel):
     content: str
     sources: list[SourceCitation]
     artifacts: list[dict] = []
+    attachments: list[MessageAttachment] = []
     contains_financial: bool = False
     # Numbers >=4 digits the answer contains but no tool output does (soft number guard); None = clean.
     unverified_numbers: list[str] | None = None
@@ -93,13 +110,27 @@ class ConversationUpdate(BaseModel):
 
 class ChatRequest(BaseModel):
     conversation_id: uuid.UUID | None = None
-    message: str
+    message: str = ""
+    attachment_ids: list[uuid.UUID] = Field(default_factory=list, max_length=MAX_MESSAGE_ATTACHMENTS)
     reasoning_effort: ReasoningEffort | None = None
+
+    @model_validator(mode="after")
+    def _has_content(self) -> "ChatRequest":
+        if not self.message.strip() and not self.attachment_ids:
+            raise ValueError("A message needs text or at least one attachment")
+        return self
 
 
 class GroupMessageCreate(BaseModel):
-    content: str
+    content: str = ""
+    attachment_ids: list[uuid.UUID] = Field(default_factory=list, max_length=MAX_MESSAGE_ATTACHMENTS)
     reasoning_effort: ReasoningEffort | None = None
+
+    @model_validator(mode="after")
+    def _has_content(self) -> "GroupMessageCreate":
+        if not self.content.strip() and not self.attachment_ids:
+            raise ValueError("A message needs text or at least one attachment")
+        return self
 
 
 class VoiceMessageResponse(BaseModel):

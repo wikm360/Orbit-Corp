@@ -38,7 +38,7 @@ class AskAccountingDbTool(BaseTool):
         "employee counts, or account balances. The exact SQL and the full result table are shown to the user "
         "automatically with your reply, so do not repeat the table; summarise it and quote figures exactly as returned. "
         "You may run several queries for one question (e.g. explore, then refine); every result arrives with a "
-        "query_id - when a result IS the answer table the user asked for, mark it with present_accounting_result."
+        "query_id. The last non-empty result of the turn is shown as the answer table automatically."
     )
     parameters = {
         "type": "object",
@@ -84,10 +84,9 @@ class AskAccountingDbTool(BaseTool):
 class PresentAccountingResultTool(BaseTool):
     name = "present_accounting_result"
     description = (
-        "Mark which ask_accounting_db result is THE answer table for the user (its card opens highlighted; the "
-        "other queries of this turn collapse as sources). Call it AFTER the ask_accounting_db call whose query_id "
-        "you are marking, BEFORE your final prose - exactly once per question, for the result that directly answers "
-        "it (not for exploratory queries). result_id is that result's query_id."
+        "Only when this turn has several results and the answer table is NOT the last non-empty one (which is "
+        "highlighted automatically): mark the answer table, before your final prose. Never call it otherwise. "
+        "result_id is that result's query_id."
     )
     parameters = {
         "type": "object",

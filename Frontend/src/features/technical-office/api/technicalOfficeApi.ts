@@ -72,6 +72,18 @@ export const technicalOfficeApi = {
     apiRequest<Income>(`/technical-office/statements/${statementId}/incomes`, { method: "POST", body: input }),
   updateIncome: (id: string, input: Partial<IncomeInput>) =>
     apiRequest<Income>(`/technical-office/incomes/${id}`, { method: "PATCH", body: input }),
+  replaceIncomeAttachment: (id: string, file: File) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    return apiRequest<Income>(`/technical-office/incomes/${id}/attachment`, { method: "PUT", formData });
+  },
+  deleteIncomeAttachment: (id: string) =>
+    apiRequest<void>(`/technical-office/incomes/${id}/attachment`, { method: "DELETE" }),
+  getIncomeAttachment: async (id: string): Promise<Blob> => {
+    const response = await authorizedFetch(`/technical-office/incomes/${id}/attachment`);
+    if (!response.ok) throw new Error(`دریافت پیوست ناموفق بود (${response.status})`);
+    return response.blob();
+  },
   deleteIncome: (id: string) => apiRequest<void>(`/technical-office/incomes/${id}`, { method: "DELETE" }),
   finalizeIncome: (id: string) =>
     apiRequest<Income>(`/technical-office/incomes/${id}/finalize`, { method: "POST" }),

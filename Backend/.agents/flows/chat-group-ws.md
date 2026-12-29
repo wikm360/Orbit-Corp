@@ -10,7 +10,7 @@
 `POST /chat/conversations` با `{"type":"project_group","project_id":…}`: نیاز به عضویت پروژه یا leader تیم (یا admin). عنوان پیش‌فرض `New group conversation` (مستقل از نام پروژه، قابل ویرایش). چند گروه برای یک پروژه ممکن است (محدودیت یکتایی نیست).
 
 ## ارسال پیام
-`POST /chat/conversations/{id}/messages` با `{content}` (فقط گروه؛ برای personal → 400):
+`POST /chat/conversations/{id}/messages` با `{content}` (فقط گروه؛ برای personal → 400؛ `attachment_ids` اختیاری، `content` می‌تواند خالی باشد ← [api-endpoints](../reference/api-endpoints.md)):
 1. `_auto_title_on_first_message` (عنوان placeholder → ۸۰ نویسه‌ی اول بدون `@bot`).
 2. ذخیره‌ی `Message(user)` و commit.
 3. `ws_manager.broadcast(conversation_id, {"event":"message","message":MessageRead})`.
@@ -26,7 +26,7 @@
   - `artifact` → **جمع می‌شود و فقط با پیام نهایی** می‌آید (در گروه artifact زنده پخش نمی‌شود).
 - پایان: استثنا → `_failed_turn_result`. ذخیره‌ی `Message(assistant, reply_to_message_id=trigger, sources, artifacts)` و broadcast `{"event":"message","message":…}` (پیام نهایی کامل).
 - در گروه هر پیام کاربر برای مدل با نام فرستنده پیشوند می‌شود و scope RAG همیشه `conversation.project_id` است.
-- ⚠️ ابزار مالی در گروه نیز فعال است و نتیجه برای **همه‌ی اعضا** پخش می‌شود (← known-issues).
+- ابزار مالی در چت گروهی در دسترس نیست (`is_available_for` و خود ابزار آن را رد می‌کنند).
 - task پس‌زمینه ارجاع نگه‌داشته نشده (`create_task` بدون ذخیره)؛ در بازنشانی process از بین می‌رود و پیام assistant ذخیره نمی‌شود.
 - برخلاف چت شخصی ([chat-personal-sse.md](chat-personal-sse.md))، پاسخ گروه ردیف `generating`/چک‌پوینت/اتصال دوباره ندارد: متن جزئی فقط روی WebSocket می‌آید و کلاینتی که وسط تولید وصل شود یا قطع/وصل شود فقط پیام نهایی را می‌گیرد.
 
@@ -56,3 +56,5 @@
 
 ## تست
 `tests/features/chat/test_group_chat.py`, `test_catch_up.py`, `test_auto_title.py`, `test_conversation_title_update.py`, `test_conversation_documents.py`. تست WebSocket واقعی با Redis زنده **نوشته نشده** (فقط منطق سرویس/REST و `ws_manager` در فیکسچر).
+
+**مراحل agent:** `_generate_group_ai_reply` رویدادهای `agent_activity` را (با `turns.record_step`) جمع و در `messages.steps` پاسخ ذخیره می‌کند؛ کلاینت آن‌ها را با `hydrateAgentSteps` به نوار مراحل تبدیل می‌کند.

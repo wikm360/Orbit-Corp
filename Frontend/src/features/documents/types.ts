@@ -10,6 +10,8 @@ export interface Document {
   conversation_id: string | null;
   /** File-manager location inside the project (null = project root). Absent on conversation documents. */
   folder_id?: string | null;
+  /** Chat uploads only: the message the file was sent with (null = still waiting in the composer). */
+  message_id?: string | null;
   uploaded_by: string | null;
   created_at: string;
 }

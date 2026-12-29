@@ -11,8 +11,16 @@ import { documentsApi } from "../api/documentsApi";
 import type { Document, DocumentPreviewResponse } from "../types";
 import { StatusBadge } from "./StatusBadge";
 
+/** Where the viewer reads a file from. Defaults to the project's file endpoints; chat passes its own. */
+export interface DocumentSource {
+  getFileBlob: (documentId: string) => Promise<{ blob: Blob; contentType: string }>;
+  getPreview: (documentId: string) => Promise<DocumentPreviewResponse>;
+}
+
 interface DocumentViewerModalProps {
-  projectId: string;
+  projectId?: string;
+  /** Must be referentially stable (memoised) while the viewer is open. */
+  source?: DocumentSource;
   document: Document | null;
   isOpen: boolean;
   onClose: () => void;
@@ -46,13 +54,15 @@ function isText(filename: string, contentType?: string | null): boolean {
 }
 
 function DocumentViewerDialog({
-  projectId,
+  projectId = "",
+  source,
   document,
   isOpen,
   onClose,
   initialPage,
 }: {
-  projectId: string;
+  projectId?: string;
+  source?: DocumentSource;
   document: Document;
   isOpen: boolean;
   onClose: () => void;
@@ -86,8 +96,7 @@ function DocumentViewerDialog({
     let cancelled = false;
     let createdUrl: string | null = null;
 
-    documentsApi
-      .getFileBlob(projectId, document.id)
+    (source ? source.getFileBlob(document.id) : documentsApi.getFileBlob(projectId, document.id))
       .then(async ({ blob, contentType: type }) => {
         if (cancelled) return;
         setContentType(type);
@@ -105,8 +114,7 @@ function DocumentViewerDialog({
         if (!cancelled) setFileLoading(false);
       });
 
-    documentsApi
-      .getPreview(projectId, document.id)
+    (source ? source.getPreview(document.id) : documentsApi.getPreview(projectId, document.id))
       .then((data) => {
         if (cancelled) return;
         setPreviewData(data);
@@ -125,12 +133,24 @@ function DocumentViewerDialog({
       cancelled = true;
       if (createdUrl) window.URL.revokeObjectURL(createdUrl);
     };
-  }, [projectId, document.id, document.filename, initialDirectRender]);
+  }, [projectId, source, document.id, document.filename, initialDirectRender]);
 
   async function handleDownload() {
     setIsDownloading(true);
     try {
-      await documentsApi.downloadFile(projectId, document.id, document.filename);
+      if (!source) {
+        await documentsApi.downloadFile(projectId, document.id, document.filename);
+      } else {
+        const { blob } = await source.getFileBlob(document.id);
+        const url = URL.createObjectURL(blob);
+        const link = window.document.createElement("a");
+        link.href = url;
+        link.download = document.filename;
+        window.document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 2000);
+      }
     } catch (err) {
       alert(friendlyErrorMessage(err, "دانلود فایل ناموفق بود."));
     } finally {
@@ -406,11 +426,12 @@ function DocumentViewerDialog({
   );
 }
 
-export function DocumentViewerModal({ projectId, document, isOpen, onClose, initialPage }: DocumentViewerModalProps) {
+export function DocumentViewerModal({ projectId, source, document, isOpen, onClose, initialPage }: DocumentViewerModalProps) {
   if (!isOpen || !document) return null;
   return (
     <DocumentViewerDialog
       projectId={projectId}
+      source={source}
       document={document}
       isOpen={isOpen}
       onClose={onClose}

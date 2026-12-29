@@ -335,3 +335,23 @@ test('artifact events are delivered immediately and malformed ones are ignored',
   await streamChat('q', null, { onDelta() {}, onArtifact: (a) => seen.push(a) });
   assert.deepEqual(seen, [artifact]);
 });
+
+test('composer files: sent or removed ones stay out of the tray even when an older snapshot returns', () => {
+  const tracker = new ConversationDocumentTracker();
+  const doc = (id, at, extra = {}) => ({ id, filename: `${id}.txt`, status: 'ready', error_message: null, uploaded_by: 'u1', message_id: null, created_at: at, ...extra });
+  const snapshot = [doc('b', '2026-01-02'), doc('a', '2026-01-01'), doc('other', '2026-01-03', { uploaded_by: 'u2' })];
+  tracker.merge(snapshot);
+  assert.deepEqual(tracker.pending('u1').map((item) => item.id), ['a', 'b'], 'own unsent files, oldest first');
+
+  tracker.markSent(['a'], 'm1');
+  tracker.merge(snapshot);
+  assert.deepEqual(tracker.pending('u1').map((item) => item.id), ['b']);
+  tracker.unmarkSent(['a']);
+  assert.deepEqual(tracker.pending('u1').map((item) => item.id), ['a', 'b'], 'a failed send returns the file');
+
+  tracker.remove('b');
+  tracker.merge(snapshot);
+  assert.deepEqual(tracker.pending('u1').map((item) => item.id), ['a']);
+  tracker.restore(doc('b', '2026-01-02'));
+  assert.deepEqual(tracker.pending('u1').map((item) => item.id), ['a', 'b'], 'a failed delete returns the file');
+});

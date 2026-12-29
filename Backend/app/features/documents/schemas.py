@@ -18,6 +18,8 @@ class DocumentRead(BaseModel):
     project_id: uuid.UUID | None
     conversation_id: uuid.UUID | None
     folder_id: uuid.UUID | None = None
+    # Chat uploads: the message the file was sent with (None = not sent yet).
+    message_id: uuid.UUID | None = None
     uploaded_by: uuid.UUID | None
     created_at: datetime
 

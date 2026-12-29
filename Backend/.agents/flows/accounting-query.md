@@ -19,9 +19,9 @@ run_accounting_query(db, question, user_id, conversation_id)
   4) DbQueryLog       : ثبت پرسش/SQL/وضعیت/زمان
   5) format + artifact: متن برای مدل (Markdown) + artifact نسخهٔ ۲ برای UI (result_id، role=final|source)
    ▼
-مدل اگر جدولی «پاسخ نهایی» پرسش است، قبل از متن نهایی با present_accounting_result(result_id=query_id, title?, note?)
-آن را علامت می‌زند؛ engine نقش‌ها را در همهٔ artifactهای نوبت حل می‌کند
-(اگر مدل علامت نزد: آخرین نتیجهٔ غیرخالی = final - fallback).
+مسیر عادی: آخرین نتیجهٔ غیرخالی نوبت خودکار final می‌شود (`engine.finalize_sql_roles`؛ در turn متوقف/ناموفق هم اجرا می‌شود).
+فقط اگر جدول پاسخ آخرین نتیجه نیست، مدل با present_accounting_result(result_id=query_id, title?, note?)
+آن را علامت می‌زند (هر فراخوانی آن یک فراخوانی کامل مدل هزینه دارد). بدون آن، کارت عنوان را از `question` می‌گیرد و خط note ندارد.
 UI: کارت final باز و برجسته با عنوان/تعریف؛ بقیهٔ کوئری‌ها آکاردئون بستهٔ «کوئری‌های پشتیبان».
 artifactهای بدون role (پیام‌های قدیمی نسخهٔ ۱) مثل قبل باز رندر می‌شوند.
 ```
@@ -29,7 +29,7 @@ artifactهای بدون role (پیام‌های قدیمی نسخهٔ ۱) مثل
 ## ابزارهای agent
 `AskAccountingDbTool` (`agent/tools/accounting_tools.py`): پارامتر `question` (فارسی، خودبسنده).
 `InspectAccountingResultTool`: `result_id` (= query_id یک نتیجهٔ موفق همین کاربر) + `action` = profile (پروفایل همهٔ ستون‌ها روی کل ردیف‌های ذخیره‌شده: تهی/متمایز/min-max/جمع + سر و ته نمونه) یا rows (صفحه با offset/limit و فیلتر contains تک‌ستونی) یا values (شمارش مقادیر یک ستون). منطق در `db_connector/inspector.py`؛ همه‌چیز پایتونی و قطعی روی `db_query_results` است — دسترسی: صاحب log یا admin. `include_sql_in_text=False` ← متن مدل SQL ندارد و با `MODEL_NOTE` شروع می‌شود (راهنمای نقل اعداد/عدم ساختن عدد + راهنمای present_accounting_result و compute_accounting_result). خروجی: `ToolExecutionResult(text, artifacts=[artifact])`.
-`PresentAccountingResultTool`: پارامترهای `result_id` (همان query_id)، `title?` و `note?`. خروجی‌اش یک artifact کنترلی `sql_result_role` است که **هرگز به کلاینت نمی‌رسد**؛ `engine._apply_result_marker` نقش artifact هدف را `final` می‌کند (قبلی demote می‌شود)، title/note را می‌گذارد و artifact به‌روز را دوباره استریم می‌کند (`useChat` با query_id جایگزین می‌کند). `engine._finalize_sql_roles` در پایان نوبت fallback را اعمال می‌کند. صحت result_id در خود ابزار (فرمت UUID) چک می‌شود؛ عدم تطابق با artifactهای نوبت فقط بی‌اثر است نه خطا.
+`PresentAccountingResultTool`: پارامترهای `result_id` (همان query_id)، `title?` و `note?`. خروجی‌اش یک artifact کنترلی `sql_result_role` است که **هرگز به کلاینت نمی‌رسد**؛ `engine._apply_result_marker` نقش artifact هدف را `final` می‌کند (قبلی demote می‌شود)، title/note را می‌گذارد و artifact به‌روز را دوباره استریم می‌کند (`useChat` با query_id جایگزین می‌کند). `engine.finalize_sql_roles` در پایان نوبت نقش پیش‌فرض را اعمال می‌کند. صحت result_id در خود ابزار (فرمت UUID) چک می‌شود؛ عدم تطابق با artifactهای نوبت فقط بی‌اثر است نه خطا.
 `ComputeAccountingResultTool` (فاز ۴): محاسبهٔ قطعی روی نتیجهٔ ذخیره‌شده — پایین «نتیجه‌های ذخیره‌شده» توضیح داده شد.
 `BudgetPerformanceTool` (`budget_dashboard/chat_tool.py`): `fiscal_year?, from_month?, to_month?` — خروجی همان `build_dashboard` داشبورد بودجه (زنجیره‌ی سود، بودجه‌ی تعدیل‌شده، نسبت‌ها، مانده‌ها، ورودی‌های دستی، حساب‌های خارج از فرمول) به‌صورت متن؛ بدون SQL مدل. برای سؤال‌های «بودجه/تحقق/انحراف» (راهکاران بودجه ندارد).
 هر پنج ابزار فقط وقتی `RAHKARAN_DB_ENABLED=true` فعال می‌شوند و **دسترسی‌شان با `can_use_accounting` کنترل می‌شود** (super_admin همیشه؛ دیگران با واگذاری) و در چت گروهی (`PROJECT_GROUP`) در دسترس نیستند - [../03-access-control.md](../03-access-control.md). گردش `ask → inspect → compute → present → پاسخ` قدم بیشتری از ۸ می‌خورد؛ `MAX_STEPS` نوبت agent از فاز ۴ روی **۱۰** است.

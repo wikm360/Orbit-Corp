@@ -514,6 +514,6 @@ def result_text(spec: str, columns: list[str], rows: list[list], *, rows_to_mode
     return (
         header + "\n" + body
         + "\n\nاین نتیجه به‌عنوان کارت جدول جدید (با query_id بالا) به کاربر هم نمایش داده می‌شود و ستون‌های مبلغش جمع دقیق دارد؛ "
-        "می‌توانی آن را با present_accounting_result به‌عنوان پاسخ نهایی علامت بزنی و برای تعداد/جمع از {{rN.row_count}} / {{rN.sum.ستون}} استفاده کنی. "
+        "اگر آخرین نتیجهٔ این نوبت باشد خودکار پاسخ نهایی است (present_accounting_result لازم نیست) و برای تعداد/جمع از {{rN.row_count}} / {{rN.sum.ستون}} استفاده کنی. "
         "اعداد را عیناً از همین خروجی نقل کن."
     )

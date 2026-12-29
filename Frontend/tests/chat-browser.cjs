@@ -71,6 +71,11 @@ function frame(name, data) { return `event: ${name}\ndata: ${JSON.stringify(data
         }
         return json(conversationDocuments.get(conversationId) || []);
       }
+      if (method === 'DELETE' && /\/documents\/[^/]+$/.test(endpoint)) {
+        const [, , , conversationId, , documentId] = endpoint.split('/');
+        conversationDocuments.set(conversationId, (conversationDocuments.get(conversationId) || []).filter((item) => item.id !== documentId));
+        return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
+      }
       if (endpoint.includes('documents')) return json([]);
       if (endpoint === '/chat/conversations' && method === 'GET') return json(conversations);
       if (endpoint === '/chat/conversations' && method === 'POST') {
@@ -92,7 +97,10 @@ function frame(name, data) { return `event: ${name}\ndata: ${JSON.stringify(data
         const finalMessage = message('answer-1', 'پاسخ مستند بر اساس اسناد پروژه.');
         const source = { document_id: 'd1', document_filename: 'قرارداد.pdf', chunk_index: 0, snippet: 'تحویل پروژه در پایان مهر', score: 0.9 };
         finalMessage.sources = [source, { ...source }];
-        item.messages = [message('question-1', body.message, null, 'user'), finalMessage];
+        const question = message('question-1', body.message, null, 'user');
+        question.attachments = (conversationDocuments.get(item.id) || []).filter((document) => (body.attachment_ids || []).includes(document.id));
+        question.attachments.forEach((document) => { document.message_id = question.id; });
+        item.messages = [question, finalMessage];
         return route.fulfill({ contentType: 'text/event-stream', body: frame('start', { conversation_id: item.id }) + frame('status', { status: 'searching', tool: 'search_knowledge_base', args: { query: 'test' } }) + frame('status', { status: 'generating' }) + frame('delta', { content: finalMessage.content }) + frame('done', { message_id: finalMessage.id, sources: finalMessage.sources }) });
       }
       return json({ detail: `Unmocked: ${endpoint}` }, 404);
@@ -233,7 +241,7 @@ function frame(name, data) { return `event: ${name}\ndata: ${JSON.stringify(data
     console.log('PASS: explicit stop releases composer');
 
     await page.getByLabel('فایل پیوست گفتگو').setInputFiles({ name: 'sample.txt', mimeType: 'text/plain', buffer: Buffer.from('Example document') });
-    await page.getByText('پایان ارسال: 1 پذیرفته، 0 ردشده', { exact: true }).waitFor();
+    await page.locator('[data-tray-attachment]').waitFor();
     await page.getByRole('heading', { name: 'sample.txt', exact: true }).waitFor();
     assert.equal(await page.getByRole('textbox', { name: 'پیام', exact: true }).isEnabled(), true);
     await page.getByRole('textbox', { name: 'پیام', exact: true }).fill('پرسش درباره سند');
@@ -274,7 +282,7 @@ function frame(name, data) { return `event: ${name}\ndata: ${JSON.stringify(data
 
     nextUploadStatus = 'ready';
     await page.getByLabel('فایل پیوست گفتگو').setInputFiles({ name: 'sample.txt', mimeType: 'text/plain', buffer: Buffer.from('Cached document') });
-    await page.getByText('پایان ارسال: 1 پذیرفته، 0 ردشده', { exact: true }).waitFor();
+    await page.locator('[data-tray-attachment]').nth(2).waitFor();
     assert.equal(await page.getByRole('button', { name: 'ارسال پیام', exact: true }).isEnabled(), true);
     console.log('PASS: immediate ready upload keeps sending enabled');
 
@@ -291,7 +299,7 @@ function frame(name, data) { return `event: ${name}\ndata: ${JSON.stringify(data
     await syncAfterEvent;
     await heldUpload.release();
     await page.getByRole('textbox', { name: 'پیام', exact: true }).waitFor();
-    await page.getByText('پایان ارسال: 1 پذیرفته، 0 ردشده', { exact: true }).waitFor();
+    await page.locator('[data-tray-attachment]').nth(3).waitFor();
     assert.equal(await page.getByRole('button', { name: 'ارسال پیام', exact: true }).isEnabled(), true);
     console.log('PASS: ready event before upload response is preserved');
 
@@ -300,17 +308,44 @@ function frame(name, data) { return `event: ${name}\ndata: ${JSON.stringify(data
     await page.getByLabel('فایل پیوست گفتگو').setInputFiles({ name: 'sample.txt', mimeType: 'text/plain', buffer: Buffer.from('Late upload') });
     await waitForHeldUpload();
     await page.getByRole('button', { name: 'گفتگوی جدید', exact: true }).first().click();
-    await page.getByText('پیوست‌های این گفتگو:', { exact: true }).waitFor({ state: 'hidden' });
+    await page.locator('[data-tray-attachment]').first().waitFor({ state: 'detached' });
     await page.getByRole('heading', { name: /دانش سازمان/ }).waitFor();
     const lateUploadResponse = page.waitForResponse((response) => response.request().method() === 'POST' && response.url().endsWith(`/conversations/${uploadedConversationId}/documents`));
     await heldUpload.release();
     await lateUploadResponse;
     await page.getByRole('textbox', { name: 'پیام', exact: true }).fill('گفتگوی دیگری');
-    assert.equal(await page.getByText('پیوست‌های این گفتگو:', { exact: true }).count(), 0);
+    assert.equal(await page.locator('[data-tray-attachment]').count(), 0);
     assert.equal(await page.getByRole('button', { name: 'ارسال پیام', exact: true }).isEnabled(), true);
     await page.getByRole('textbox', { name: 'پیام', exact: true }).fill('');
     console.log('PASS: late upload response cannot leak into another conversation');
     console.log('PASS: uploading into a new conversation retains the attachment state');
+
+    await page.goto(process.env.APP_URL || 'http://127.0.0.1:3000/chat');
+    await page.getByRole('heading', { name: /دانش سازمان/ }).waitFor();
+    nextUploadStatus = 'ready';
+    await page.getByLabel('فایل پیوست گفتگو').setInputFiles({ name: 'sample.txt', mimeType: 'text/plain', buffer: Buffer.from('Keep') });
+    await page.locator('[data-tray-attachment]').waitFor();
+    nextUploadStatus = 'ready';
+    await page.getByLabel('فایل پیوست گفتگو').setInputFiles({ name: 'sample.txt', mimeType: 'text/plain', buffer: Buffer.from('Drop') });
+    await page.locator('[data-tray-attachment]').nth(1).waitFor();
+    await page.screenshot({ path: path.join(artifactDir, 'tray.png') });
+    await page.getByRole('button', { name: 'حذف فایل sample.txt' }).last().click();
+    await page.locator('[data-tray-attachment]').nth(1).waitFor({ state: 'detached' });
+    assert.equal(await page.locator('[data-tray-attachment]').count(), 1);
+    console.log('PASS: a waiting file can be removed from the composer');
+
+    await page.getByRole('button', { name: 'ارسال پیام', exact: true }).click();
+    await page.getByRole('list', { name: 'فایل‌های این پیام' }).waitFor();
+    await page.locator('[data-tray-attachment]').waitFor({ state: 'detached' });
+    assert.equal(requests.filter((item) => item.endpoint === '/chat').at(-1).body.attachment_ids.length, 1);
+    assert.equal(requests.filter((item) => item.endpoint === '/chat').at(-1).body.message, '');
+    console.log('PASS: a file-only message carries its attachment into the chat');
+
+    await page.getByRole('button', { name: /فایل‌های گفتگو/ }).click();
+    await page.getByRole('dialog').getByText('sample.txt').waitFor();
+    await page.screenshot({ path: path.join(artifactDir, 'files-dialog.png') });
+    await page.keyboard.press('Escape');
+    console.log('PASS: conversation files dialog');
 
     // A failed initial GET and failed socket catch-up must still be retried,
     // even though no processing attachment was available to start polling.
@@ -322,9 +357,9 @@ function frame(name, data) { return `event: ${name}\ndata: ${JSON.stringify(data
     assert.equal(await page.getByRole('button', { name: 'در حال دریافت وضعیت فایل‌ها', exact: true }).isDisabled(), true);
     await page.getByRole('button', { name: 'ارسال پیام', exact: true }).waitFor();
     assert.equal(await page.getByRole('button', { name: 'ارسال پیام', exact: true }).isEnabled(), true);
-    await page.getByText('پیوست‌های این گفتگو:', { exact: true }).waitFor();
+    await page.locator('[data-tray-attachment]').waitFor();
     await page.getByRole('button', { name: 'گفتگوی جدید', exact: true }).first().click();
-    await page.getByText('پیوست‌های این گفتگو:', { exact: true }).waitFor({ state: 'hidden' });
+    await page.locator('[data-tray-attachment]').first().waitFor({ state: 'detached' });
     console.log('PASS: failed initial attachment reads retry and recover before sending');
 
     await page.setViewportSize({ width: 390, height: 844 });

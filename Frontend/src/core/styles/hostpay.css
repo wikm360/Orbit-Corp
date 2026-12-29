@@ -287,7 +287,7 @@ html.hp-custom-cursor-enabled * { cursor: none !important; }
 @keyframes chat-recorder-in { from { opacity: 0; transform: translateY(6px) scale(.98); } to { opacity: 1; transform: none; } }
 
 /* Voice bubble (inside the existing user-bubble surface). */
-.chat-voice-bubble > [data-user-bubble] { animation: chat-voice-pop var(--dur-slow) var(--ease-spring) both; }
+.chat-voice-bubble [data-user-bubble] { animation: chat-voice-pop var(--dur-slow) var(--ease-spring) both; }
 @keyframes chat-voice-pop { from { opacity: 0; transform: translateY(8px) scale(.96); } to { opacity: 1; transform: none; } }
 .chat-voice { display: flex; flex-direction: column; gap: 8px; min-width: 220px; }
 .chat-voice__row { display: flex; align-items: center; gap: 8px; }
@@ -355,7 +355,7 @@ html.hp-custom-cursor-enabled * { cursor: none !important; }
   .hp-progress__value, .hp-chart-bars__bar, .hp-chat-composer__attach, .hp-chat-composer__send, .hp-chat-composer__menu-item { transition: none; }
   .hp-skeleton { animation: none; }
   .hp-chat-composer__spinner { animation: none; }
-  .hp-chat-composer__mic--active, .chat-recorder, .chat-recorder__dot, .chat-voice-bubble > [data-user-bubble], .chat-voice__text { animation: none; }
+  .hp-chat-composer__mic--active, .chat-recorder, .chat-recorder__dot, .chat-voice-bubble [data-user-bubble], .chat-voice__text { animation: none; }
   .chat-recorder__cancel, .chat-recorder__lock-hint, .chat-voice__bar { transition: none; }
   .hp-workspace-team-option { transition: none; }
 }
@@ -637,6 +637,107 @@ html.hp-custom-cursor-enabled * { cursor: none !important; }
 .orbit-global-search:focus-within,
 .orbit-global-search.is-open { border-color: var(--accent-border); box-shadow: 0 0 0 4px var(--accent-soft); }
 .orbit-global-search input { width: 100%; min-width: 0; border: 0 !important; outline: 0; background: transparent !important; color: var(--text-primary); font: inherit; }
+/* ---------------------------------------------------------------------------
+   Chat attachments — one file card (.hp-attachment) in three places: the composer tray, above a sent message and in
+   the conversation's files dialog. Sending flies the tray cards into the message (features/chat/hooks/useSendFlight).
+--------------------------------------------------------------------------- */
+.hp-attachment { position: relative; display: flex; min-width: 0; align-items: center; gap: var(--sp-2); overflow: hidden; padding: 6px; padding-inline-end: var(--sp-3); border: 1px solid var(--border-soft); border-radius: var(--r-md); color: var(--text-primary); background: var(--bg-panel-2); text-align: start; }
+.hp-attachment--button { cursor: pointer; transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease, transform var(--dur-fast) var(--ease-out); }
+.hp-attachment--button:hover { border-color: var(--accent-border); }
+.hp-attachment--button:active { transform: scale(.98); }
+.hp-attachment--button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.hp-attachment[data-status="failed"], .hp-attachment[data-status="unsupported"] { border-color: color-mix(in srgb, var(--danger) 45%, transparent); }
+.hp-attachment__glyph { display: grid; width: 34px; height: 34px; flex: 0 0 34px; place-items: center; border-radius: var(--r-sm); color: var(--accent); background: var(--accent-soft); }
+.hp-attachment__glyph svg { width: 18px; height: 18px; transition: transform var(--dur-base) var(--ease-spring); }
+.hp-attachment--button:hover .hp-attachment__glyph svg { transform: translateY(-1px) rotate(-4deg) scale(1.08); }
+.hp-attachment__glyph[data-kind="image"], .hp-attachment__glyph[data-kind="slides"] { color: var(--violet-text); background: var(--violet-soft); }
+.hp-attachment__glyph[data-kind="pdf"] { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); }
+.hp-attachment__glyph[data-kind="text"] { color: var(--text-secondary); background: var(--bg-row-hover); }
+.hp-attachment__text { display: grid; min-width: 0; line-height: 1.6; }
+.hp-attachment__name { max-width: 190px; overflow: hidden; font-size: .75rem; text-overflow: ellipsis; white-space: nowrap; }
+.hp-attachment__meta { display: flex; gap: var(--sp-1); color: var(--text-muted); font-size: .625rem; }
+.hp-attachment[data-status="failed"] .hp-attachment__meta, .hp-attachment[data-status="unsupported"] .hp-attachment__meta { color: var(--danger); }
+.hp-attachment__progress { position: absolute; inset-block-end: 0; inset-inline: 0; height: 2px; overflow: hidden; background: var(--accent-soft); }
+.hp-attachment__progress::after { content: ""; position: absolute; inset-block: 0; left: 0; width: 30%; background: var(--accent); animation: agent-sweep 1.3s var(--ease-in-out) infinite; }
+
+.hp-composer-tray { display: grid; width: 100%; grid-template-rows: 1fr; animation: hp-tray-open var(--dur-base) var(--ease-out) both; }
+.hp-composer-tray__list { display: flex; min-height: 0; max-height: 156px; flex-wrap: wrap; gap: var(--sp-2); margin: 0 0 6px; padding: 7px 4px 8px; overflow-y: auto; border-block-end: 1px solid var(--divider); list-style: none; }
+.hp-composer-tray__item { position: relative; display: flex; animation: hp-attachment-in var(--dur-slow) var(--ease-spring) both; animation-delay: calc(var(--i, 0) * 35ms); }
+.hp-composer-tray__item--leaving { animation: hp-attachment-out var(--dur-fast) var(--ease-in-out) forwards; pointer-events: none; }
+.hp-attachment--removable { padding-inline-end: var(--sp-6); }
+.hp-attachment__remove { position: absolute; z-index: 1; inset-block-start: 4px; inset-inline-end: 4px; display: grid; width: 18px; height: 18px; place-items: center; padding: 0; border: 0; border-radius: var(--r-pill); color: var(--text-muted); background: transparent; cursor: pointer; transition: color var(--dur-fast) ease, background-color var(--dur-fast) ease, transform var(--dur-fast) var(--ease-spring); }
+.hp-attachment__remove svg { width: 10px; height: 10px; }
+.hp-attachment__remove:hover:not(:disabled) { color: var(--danger); background: color-mix(in srgb, var(--danger) 14%, transparent); transform: rotate(90deg); }
+.hp-attachment__remove:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.hp-attachment__remove:disabled { cursor: default; opacity: .4; }
+.hp-attachment-more { align-self: stretch; min-height: 36px; padding: 0 var(--sp-3); border: 1px dashed var(--border-strong); border-radius: var(--r-md); color: var(--text-secondary); background: transparent; font-size: .7rem; transition: color var(--dur-fast) ease, border-color var(--dur-fast) ease; }
+.hp-attachment-more:hover { border-color: var(--accent-border); color: var(--text-primary); }
+
+.hp-message-attachments { display: flex; max-width: 100%; flex-wrap: wrap; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.hp-message-attachments li { display: flex; min-width: 0; max-width: 100%; }
+
+.hp-chat-files-button { position: absolute; z-index: 5; inset-block-start: var(--sp-3); inset-inline-end: var(--sp-3); display: inline-flex; height: 32px; align-items: center; gap: var(--sp-2); padding-inline: var(--sp-3); border: 1px solid var(--border-soft); border-radius: var(--r-pill); color: var(--text-secondary); background: var(--bg-panel-solid); font-size: .7rem; animation: hp-menu-in var(--dur-base) var(--ease-out) both; transition: color var(--dur-fast) ease, border-color var(--dur-fast) ease, transform var(--dur-fast) var(--ease-out); }
+.hp-chat-files-button:hover { border-color: var(--accent-border); color: var(--text-primary); }
+.hp-chat-files-button:active { transform: scale(.96); }
+.hp-chat-files-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.hp-chat-files-button svg { width: 14px; height: 14px; color: var(--accent); }
+.hp-chat-files-button__count { display: inline-grid; min-width: 18px; height: 18px; place-items: center; padding-inline: 4px; border-radius: var(--r-pill); color: var(--accent); background: var(--accent-soft); animation: hp-count-pop var(--dur-slow) var(--ease-spring); }
+.hp-chat-files { display: grid; max-height: 60vh; gap: var(--sp-2); margin: 0; padding: 2px; overflow-y: auto; list-style: none; }
+.hp-chat-files li { animation: hp-menu-in var(--dur-base) var(--ease-out) both; }
+.hp-attachment--row { width: 100%; }
+.hp-attachment--row .hp-attachment__text { flex: 1; }
+.hp-attachment--row .hp-attachment__name { max-width: 100%; }
+.hp-attachment__date { flex: 0 0 auto; color: var(--text-muted); font-size: .625rem; }
+
+@keyframes hp-tray-open { from { grid-template-rows: 0fr; opacity: 0; } to { grid-template-rows: 1fr; opacity: 1; } }
+@keyframes hp-attachment-in { from { opacity: 0; transform: translateY(10px) scale(.86); } to { opacity: 1; transform: none; } }
+@keyframes hp-attachment-out { to { opacity: 0; transform: translateY(6px) scale(.8); } }
+@keyframes hp-count-pop { from { transform: scale(1.5); } to { transform: none; } }
+
+@media (max-width: 767px) {
+  .hp-composer-tray__list { max-height: 132px; flex-wrap: nowrap; overflow-x: auto; }
+  .hp-composer-tray__item { flex: 0 0 auto; }
+  .hp-attachment__name { max-width: 140px; }
+  /* Room for the floating files button above the first message. */
+  .chat-surface:has(.hp-chat-files-button) [role="log"] { padding-top: 52px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hp-composer-tray, .hp-composer-tray__item, .hp-composer-tray__item--leaving, .hp-chat-files-button, .hp-chat-files-button__count, .hp-chat-files li { animation: none; }
+  .hp-attachment__progress::after { width: 100%; animation: none; opacity: .5; }
+  .hp-attachment--button, .hp-attachment__glyph svg, .hp-attachment__remove { transition: none; }
+}
+
+/* Excel file the assistant built (GeneratedFileCard): one press downloads it. */
+.hp-generated-file { position: relative; display: flex; width: min(100%, 420px); align-items: center; gap: var(--sp-3); overflow: hidden; padding: var(--sp-2); padding-inline-end: var(--sp-3); border: 1px solid var(--border-soft); border-radius: var(--r-md); color: var(--text-primary); background: var(--bg-panel-2); text-align: start; line-height: 1.7; cursor: pointer; animation: hp-attachment-in var(--dur-slow) var(--ease-spring) both; transition: border-color var(--dur-fast) ease, transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-base) ease; }
+.hp-generated-file:hover { border-color: var(--accent-border); box-shadow: 0 0 0 3px var(--accent-soft); }
+.hp-generated-file:active { transform: scale(.985); }
+.hp-generated-file:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.hp-generated-file[data-state="forbidden"], .hp-generated-file[data-state="failed"] { border-color: color-mix(in srgb, var(--danger) 45%, transparent); }
+.hp-generated-file__glyph { width: 40px; height: 40px; flex-basis: 40px; }
+.hp-generated-file__glyph svg { width: 21px; height: 21px; transition: transform var(--dur-base) var(--ease-spring); }
+.hp-generated-file:hover .hp-generated-file__glyph svg { transform: translateY(-1px) rotate(-4deg) scale(1.08); }
+.hp-generated-file__text { flex: 1; }
+.hp-generated-file__name { overflow: hidden; font-size: .8rem; text-overflow: ellipsis; white-space: nowrap; }
+/* Ruled, not dotted: a middle dot next to Persian digits reads as the digit zero. */
+.hp-generated-file .hp-attachment__meta { flex-wrap: wrap; column-gap: var(--sp-2); }
+.hp-generated-file .hp-attachment__meta > * + * { padding-inline-start: var(--sp-2); border-inline-start: 1px solid var(--border-strong); }
+.hp-generated-file__action { display: grid; width: 32px; height: 32px; flex: 0 0 32px; place-items: center; border-radius: var(--r-pill); color: var(--accent); background: var(--accent-soft); transition: color var(--dur-fast) ease, background-color var(--dur-fast) ease, transform var(--dur-base) var(--ease-spring); }
+.hp-generated-file__action svg { width: 16px; height: 16px; }
+.hp-generated-file:hover .hp-generated-file__action { color: var(--bg-base); background: var(--accent); transform: scale(1.06); }
+.hp-generated-file:hover .hp-generated-file__arrow { animation: hp-file-arrow 900ms var(--ease-in-out) infinite; }
+.hp-generated-file[data-state="busy"] { cursor: progress; }
+.hp-generated-file[data-state="busy"] .hp-generated-file__arrow { animation: hp-file-arrow 600ms var(--ease-in-out) infinite; }
+.hp-generated-file[data-state="busy"]::after { content: ""; position: absolute; inset-block-end: 0; left: 0; width: 30%; height: 2px; background: var(--accent); animation: agent-sweep 1.1s var(--ease-in-out) infinite; }
+.hp-generated-file__check { stroke-dasharray: 24; animation: hp-file-check var(--dur-slow) var(--ease-out) both; }
+.hp-generated-file__error { margin: 4px 0 0; color: var(--danger); font-size: .7rem; animation: hp-menu-in var(--dur-base) var(--ease-out) both; }
+@keyframes hp-file-arrow { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(2px); } }
+@keyframes hp-file-check { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .hp-generated-file, .hp-generated-file__arrow, .hp-generated-file__check, .hp-generated-file__error { animation: none !important; }
+  .hp-generated-file, .hp-generated-file__action, .hp-generated-file__glyph svg { transition: none; }
+  .hp-generated-file[data-state="busy"]::after { width: 100%; animation: none; opacity: .5; }
+}
+
 .orbit-global-search input::placeholder { color: var(--text-muted); }
 .orbit-global-search kbd { display: grid; width: 20px; height: 20px; flex: 0 0 auto; place-items: center; border: 1px solid var(--border-soft); border-radius: var(--r-sm); color: var(--text-muted); font: inherit; font-size: 11px; }
 .orbit-global-search__clear { display: grid; width: 28px; height: 28px; flex: 0 0 auto; place-items: center; border: 0; border-radius: 50%; color: var(--text-secondary); background: transparent; cursor: pointer; }

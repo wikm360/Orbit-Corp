@@ -14,18 +14,32 @@ import { Document } from "@/features/documents/types";
 import type { BatchUploadHandler } from "@/features/documents/hooks/useBatchUpload";
 import { summarizeBatch, uploadFileBatches, uploadFilename } from "@/features/documents/lib/batchUpload";
 import { documentsApi } from "@/features/documents/api/documentsApi";
+import { DocumentViewerModal } from "@/features/documents/components/DocumentViewerModal";
 import { chatApi, REASONING_EFFORTS, type ReasoningEffort } from "../api/chatApi";
 import { ChatWindow } from "../components/ChatWindow";
+import { ConversationFiles } from "../components/ConversationFiles";
 import { TokenQuotaBanner } from "../components/TokenQuotaBanner";
 import { useChat } from "../hooks/useChat";
-import type { ChatMessage } from "../types";
+import type { ChatMessage, MessageAttachment, GeneratedFileArtifact } from "../types";
 
 const REASONING_STORAGE_KEY = "orbit-chat-reasoning-effort";
 
 export function ChatScreen() {
-  const { conversation, conversationId, messages, conversationDocuments, hasProcessingDocuments, isDocumentStatusLoading, isStreaming, isSending, agentActivities, connectionState, isLoadingConversation, error, setError, sendMessage, sendVoice, retryTranscription, getAudioUrl, loadConversation, startNewConversation, linkProject, renameConversation, stopResponse, registerDocument } = useChat();
+  const { conversation, conversationId, messages, conversationDocuments, hasProcessingDocuments, isDocumentStatusLoading, isStreaming, isSending, agentActivities, connectionState, isLoadingConversation, error, setError, sendMessage, sendVoice, retryTranscription, getAudioUrl, loadConversation, startNewConversation, linkProject, renameConversation, stopResponse, registerDocument, removeDocument } = useChat();
   const voiceHelpers = useMemo(() => ({ getAudioUrl, onRetry: (message: ChatMessage) => void retryTranscription(message) }), [getAudioUrl, retryTranscription]);
   const user = useAuthStore((state) => state.user);
+  const [viewedDocument, setViewedDocument] = useState<Document | null>(null);
+  const viewerSource = useMemo(() => conversationId ? {
+    getFileBlob: (documentId: string) => chatApi.getDocumentBlob(conversationId, documentId),
+    getPreview: (documentId: string) => chatApi.getDocumentPreview(conversationId, documentId),
+  } : undefined, [conversationId]);
+  const openAttachment = useCallback((attachment: MessageAttachment) => {
+    const known = conversationDocuments.find((document) => document.id === attachment.id);
+    setViewedDocument(known ?? { ...attachment, project_id: null, conversation_id: conversationId, uploaded_by: null });
+  }, [conversationDocuments, conversationId]);
+  const downloadFile = useMemo(() => conversationId
+    ? (artifact: GeneratedFileArtifact) => chatApi.downloadGeneratedFile(conversationId, artifact.file_id, artifact.filename)
+    : undefined, [conversationId]);
   const router = useRouter();
   const searchParams = useSearchParams();
   const lastRouteAction = useRef<string | null>(null);
@@ -98,6 +112,7 @@ export function ChatScreen() {
       composerKeyTimer.current = window.setTimeout(() => setComposerKey(routeAction), 0);
       setGroupModalOpen(false);
       setTitleModalOpen(false);
+      setViewedDocument(null);
       setActionError(null);
       if (selectedConversationId) void loadConversation(selectedConversationId);
       else startNewConversation();
@@ -240,8 +255,10 @@ export function ChatScreen() {
     <h1 className="chat-accessibility-anchor">{conversation?.title || "دانش سازمان"}</h1>
     {group && <p className="chat-accessibility-anchor" role="status">{projectName || "گفتگوی پروژه"} · {connectionState === "connected" ? "متصل" : connectionState === "reconnecting" ? "در حال اتصال مجدد…" : "در حال اتصال…"}</p>}
     <TokenQuotaBanner />
+    <ConversationFiles key={conversationId ?? "new"} documents={conversationDocuments} userId={user?.id} onOpen={openAttachment} />
     {actionError && <p role="alert" className="mx-4 mt-3 rounded-xl bg-red-50 p-3 text-xs text-red-700">{actionError}</p>}
-    <div className="min-h-0 flex-1"><ChatWindow key={composerKey} messages={messages} isStreaming={isStreaming} isSending={isSending} isUploadingDocument={isUploadingDocument} isDocumentProcessing={hasProcessingDocuments} isDocumentStatusLoading={isDocumentStatusLoading} conversationDocuments={conversationDocuments} isLoadingConversation={isLoadingConversation || linkingProject} error={error} reasoningEffort={reasoningEffort} onReasoningEffortChange={effortSelectable ? updateReasoningEffort : undefined} onSend={(text) => void sendMessage(text, newLinkedProjectId || null, effortToSend)} onSendVoice={(voice) => void sendVoice(voice, newLinkedProjectId || null, effortToSend)} onVoiceError={setError} voiceHelpers={voiceHelpers} group={group} senderNames={senderNames} onUpload={handleUpload} availableDocuments={availableDocs} agentActivities={agentActivities} onStop={stopResponse} activeProjectName={projectName} projectOptions={[{ value: "", label: "بدون پروژه" }, ...projects.map((project) => ({ value: project.id, label: project.name })), ...readOnlyProjects.map((project) => ({ value: project.id, label: `${project.name} · فقط خواندنی` }))]} selectedProjectId={conversationId ? conversation?.linked_project_id ?? "" : newLinkedProjectId} onProjectChange={(projectId) => conversationId ? void changeLinkedProject(projectId || null) : setNewLinkedProjectId(projectId)} /></div>
+    <div className="min-h-0 flex-1"><ChatWindow key={composerKey} messages={messages} isStreaming={isStreaming} isSending={isSending} isUploadingDocument={isUploadingDocument} isDocumentProcessing={hasProcessingDocuments} isDocumentStatusLoading={isDocumentStatusLoading} conversationDocuments={conversationDocuments} isLoadingConversation={isLoadingConversation || linkingProject} error={error} reasoningEffort={reasoningEffort} onReasoningEffortChange={effortSelectable ? updateReasoningEffort : undefined} userId={user?.id} onRemoveDocument={(document) => void removeDocument(document)} onOpenAttachment={openAttachment} onDownloadFile={downloadFile} onSend={(text) => void sendMessage(text, newLinkedProjectId || null, effortToSend)} onSendVoice={(voice) => void sendVoice(voice, newLinkedProjectId || null, effortToSend)} onVoiceError={setError} voiceHelpers={voiceHelpers} group={group} senderNames={senderNames} onUpload={handleUpload} availableDocuments={availableDocs} agentActivities={agentActivities} onStop={stopResponse} activeProjectName={projectName} projectOptions={[{ value: "", label: "بدون پروژه" }, ...projects.map((project) => ({ value: project.id, label: project.name })), ...readOnlyProjects.map((project) => ({ value: project.id, label: `${project.name} · فقط خواندنی` }))]} selectedProjectId={conversationId ? conversation?.linked_project_id ?? "" : newLinkedProjectId} onProjectChange={(projectId) => conversationId ? void changeLinkedProject(projectId || null) : setNewLinkedProjectId(projectId)} /></div>
+    {viewerSource && <DocumentViewerModal source={viewerSource} document={viewedDocument} isOpen={viewedDocument !== null} onClose={() => setViewedDocument(null)} />}
     <Modal isOpen={groupModalOpen} onClose={closeGroupModal} title="گفتگوی گروهی">
       <form onSubmit={(event) => { event.preventDefault(); void createGroup(); }} className="space-y-4">
         <div><label htmlFor="group-project" className="mb-2 block text-sm font-medium text-slate-700">پروژه</label><Select id="group-project" required disabled={creatingGroup || projects.length === 0} value={groupProjectId} onValueChange={setGroupProjectId} options={projects.map((project) => ({ value: project.id, label: project.name, description: project.description }))} placeholder="پروژه‌ای در دسترس نیست" /></div>

@@ -99,9 +99,8 @@ class ToStatement(Base):
         PG_UUID(as_uuid=True), ForeignKey("to_contracts.id", ondelete="CASCADE"), index=True, nullable=False
     )
     type: Mapped[StatementType] = mapped_column(_enum(StatementType, "to_statement_type"), nullable=False)
-    section: Mapped[StatementSection] = mapped_column(
-        String(50), default=StatementSection.EXECUTION, server_default="اجرا", nullable=False,
-    )
+    # NULL = the imported file had no «بخش»; NULLs never collide in uq_to_statement.
+    section: Mapped[StatementSection | None] = mapped_column(String(50), nullable=True)
     # Statement numbers are free text ("1", "1-1", "قطعی", "3 (قطعی)", "2 بخش مهندسی").
     statement_no: Mapped[str] = mapped_column(String(100), nullable=False)
     period_from: Mapped[str | None] = mapped_column(String(20), nullable=True)
@@ -158,6 +157,10 @@ class ToIncomeRegistration(Base):
     workflow_status: Mapped[IncomeWorkflow] = mapped_column(
         _enum(IncomeWorkflow, "to_income_workflow"), default=IncomeWorkflow.DRAFT, server_default="draft", nullable=False
     )
+    attachment_path: Mapped[str | None] = mapped_column(Text, nullable=True)
+    attachment_name: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    attachment_content_type: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    attachment_size: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         PG_UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )

@@ -76,6 +76,7 @@
 - src/features/chat/components/MessageBubble.tsx
 - src/features/chat/components/SourceCitation.tsx
 - src/features/chat/components/SqlResultCard.tsx
+- src/features/chat/components/{AttachmentTile,ComposerAttachments,MessageAttachments,ConversationFiles}.tsx — کارت فایل مشترک، ردیف فایل‌های ارسال‌نشده داخل composer، فایل‌های روی پیام کاربر، دکمه و پنجرهٔ «فایل‌های گفتگو»
 - src/features/chat/components/TokenQuotaBanner.tsx
 - src/features/chat/hooks/useChat.ts
 - src/features/chat/hooks/useSendFlight.ts
@@ -138,7 +139,7 @@
 - src/features/technical-office/components/{StatementsTable,IncomesTable}.tsx — دفترهای کل (فیلتر ستونی، KPI کل-فیلتر، منوی ردیف، گزینش گروهی)؛ با `fixed`+`embedded` در تب‌های جزئیات قرارداد
 - src/features/technical-office/components/table/{ServerTable,ColumnFilters,ListToolbar}.tsx — جدول AntD سمت‌سرور، پنل‌های فیلتر سرستون (متنی/انتخابی/بازه)، نوار ابزار + چیپ فیلترهای فعال + ستون‌ها + ورود/خروجی
 - src/features/technical-office/components/form/{FormField,MoneyInput,JalaliDateInput,JalaliCalendar,RemoteSelect}.tsx
-- src/features/technical-office/components/dialogs/{ContractFormDialog,StatementFormDialog,IncomeFormDialog,ImportDialog,DeleteDialog,DialogFrame}.tsx — حذف ابتدا وابستگی‌ها را نشان می‌دهد؛ فرم درآمد رسید زنده کنار فرم دارد
+- src/features/technical-office/components/dialogs/{ContractFormDialog,StatementFormDialog,IncomeFormDialog,ImportDialog,DeleteDialog,DialogFrame}.tsx — حذف ابتدا وابستگی‌ها را نشان می‌دهد؛ فرم درآمد رسید زنده و مدیریت پیوست (بارگذاری، جایگزینی، نمایش و حذف) دارد
 - src/features/technical-office/components/{kit,PageTitle}.tsx — KpiStrip، ApprovalStages، تگ‌ها، RowMenu، TwoLine
 - src/features/technical-office/hooks/{useListQuery,useRemoteList,useColumnVisibility,useListExport,useToast,useTechnicalOfficeEnabled}.ts
 - src/features/technical-office/lib/{format,jalali,defer}.ts · types.ts · technical-office.css
@@ -227,3 +228,5 @@
 - `src/features/chat/hooks/useCalmGrid.ts` — در چتِ دارای پیام، گرید پس‌زمینه را کم‌رنگ و غیرتعاملی می‌کند (`html[data-grid-calm]`).
 
 - src/shared/lib/uiEffects.ts — کلیدهای روشن/خاموش جلوه‌های تصویری (نشانگر، گرید، درخشش) با ذخیره در localStorage و `useEffects()`؛ UI در ProfileScreen.
+
+- `src/features/chat/components/GeneratedFileCard.tsx` — کارت دانلود فایل Excel ساخته‌شده (artifact `generated_file`).

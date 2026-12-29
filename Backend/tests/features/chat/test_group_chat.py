@@ -146,3 +146,42 @@ async def test_plain_group_message_does_not_trigger_ai(client):
     detail = await client.get(f"/api/v1/chat/conversations/{conversation_id}", headers=admin_headers)
     sender_types = [m["sender_type"] for m in detail.json()["messages"]]
     assert sender_types == ["user"]
+
+
+async def test_group_message_carries_its_attachments(client):
+    admin_headers, member_headers, _, project_id = await _setup_project_with_two_members(client, "att")
+    created = await client.post(
+        "/api/v1/chat/conversations", json={"type": "project_group", "project_id": project_id}, headers=admin_headers
+    )
+    base = f"/api/v1/chat/conversations/{created.json()['id']}"
+    upload = await client.post(f"{base}/documents", files={"file": ("plan.txt", b"plan", "text/plain")}, headers=admin_headers)
+    document_id = upload.json()["document"]["id"]
+
+    # Another member cannot send (or remove) a file that is waiting in someone else's composer.
+    stolen = await client.post(f"{base}/messages", json={"attachment_ids": [document_id]}, headers=member_headers)
+    assert stolen.status_code == 400
+    assert (await client.delete(f"{base}/documents/{document_id}", headers=member_headers)).status_code == 403
+
+    sent = await client.post(f"{base}/messages", json={"attachment_ids": [document_id]}, headers=admin_headers)
+    assert [a["filename"] for a in sent.json()["attachments"]] == ["plan.txt"]
+    seen = await client.get(f"{base}/messages", headers=member_headers)
+    assert [a["id"] for a in seen.json()[0]["attachments"]] == [document_id]
+
+
+async def test_group_reply_stores_its_agent_steps(client):
+    admin_headers, _, _, project_id = await _setup_project_with_two_members(client, "steps")
+    created = await client.post(
+        "/api/v1/chat/conversations", json={"type": "project_group", "project_id": project_id}, headers=admin_headers
+    )
+    base = f"/api/v1/chat/conversations/{created.json()['id']}"
+    await client.post(f"{base}/messages", json={"content": "@bot سلام"}, headers=admin_headers)
+
+    for _ in range(100):
+        messages = (await client.get(f"{base}/messages", headers=admin_headers)).json()
+        if len(messages) == 2:
+            break
+        await asyncio.sleep(0.05)
+
+    steps = messages[1]["steps"]
+    assert [s["status"] for s in steps] == ["generating"]
+    assert steps[0]["state"] == "completed"

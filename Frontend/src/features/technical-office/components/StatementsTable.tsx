@@ -178,7 +178,7 @@ export function StatementsTable({ fixed, embedded = false, onChanged }: { fixed?
       cols.push({ title: "نوع", ...sortable(query, "type"), ...choiceFilter(query, "type", TYPES.map((value) => ({ value, label: value })), true), width: 90, render: (_, row) => row.type });
     }
     if (show("section")) {
-      cols.push({ title: "بخش", ...choiceFilter(query, "section", SECTIONS.map((value) => ({ value, label: value })), true), width: 100, render: (_, row) => row.section });
+      cols.push({ title: "بخش", ...choiceFilter(query, "section", [...SECTIONS, "بدون بخش"].map((value) => ({ value, label: value })), true), width: 100, render: (_, row) => row.section ?? "—" });
     }
     if (show("statement_no")) {
       cols.push({ title: "شماره", ...sortable(query, "statement_no"), ...textFilter(query, "statement_no", "شمارهٔ صورت‌وضعیت"), width: 70, render: (_, row) => <span dir="ltr">{row.statement_no}</span> });

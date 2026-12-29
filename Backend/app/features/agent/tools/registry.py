@@ -21,6 +21,7 @@ from app.features.agent.tools.document_tools import (
     SearchKnowledgeBaseTool,
     ViewDocumentPageTool,
 )
+from app.features.agent.tools.excel_tools import CreateExcelFileTool, ReadExcelFileTool
 from app.features.agent.tools.folder_tools import BrowseFolderTool
 from app.features.agent.tools.memory_tools import RecallProjectInsightsTool, RememberProjectInsightTool
 from app.features.agent.tools.project_tools import (
@@ -104,6 +105,8 @@ def build_default_registry() -> ToolRegistry:
         SearchKnowledgeBaseTool(),
         DescribeSpreadsheetTool(),
         QuerySpreadsheetTool(),
+        CreateExcelFileTool(),
+        ReadExcelFileTool(),
         *([ViewDocumentPageTool()] if get_settings().agent_page_vision_enabled else []),
         ListUserProjectsTool(),
         BrowseFolderTool(),

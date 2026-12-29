@@ -12,6 +12,7 @@ from app.core.config import get_settings
 from app.core.dependencies import UserContext
 from app.features.agent.schemas import AgentTurnResult, SourceCitation, ToolExecutionResult
 from app.features.agent.scope import resolve_retrieval_scope
+from app.features.agent.tool_trace import ToolLineFilter, files_line, tools_line
 from app.features.agent.tools.folder_tools import project_tree_summary
 from app.features.agent.tools.registry import ToolRegistry, build_default_registry
 from app.features.auth.models import User
@@ -28,7 +29,7 @@ settings = get_settings()
 # Hard cap on tool-call round-trips per turn: on the final step the model may not call tools (`tool_choice="none"`), so
 # it must answer with whatever it has learned so far rather than looping forever.
 # browse folders -> search -> (reworded search | read the exact pages) -> answer needs room; the last step caps the cost.
-# Accounting turns are the deepest: ask_accounting_db -> inspect_accounting_result -> present_accounting_result -> answer
+# Accounting turns are the deepest: ask_accounting_db -> inspect_accounting_result -> compute_accounting_result -> answer
 # already spends 3 steps, so an exploration query + refinement no longer fits in 8 (raised to 10, phase 4).
 MAX_STEPS = 10
 _QUOTA_TEXT = "سقف مصرف توکن شما به پایان رسید و پاسخ کامل نشد. برای ادامه با مدیر سیستم تماس بگیرید."
@@ -93,6 +94,13 @@ SYSTEM_PROMPT = (
     "<sources>file name|page; file name|page</sources> - only the documents and pages (as shown in the tool results) that your "
     "answer is really based on, at most 6, exactly as the tool results name them. For a spreadsheet give just the file name. "
     "Omit the block when the answer used no document. Do not repeat the sources in the answer text itself.\n\n"
+    "Earlier answers may end with a '[ابزارهای این پاسخ: ...]' note added by the system: the tool calls that answer used. "
+    "Their results are not kept. For a follow-up, run the same call again or refine it instead of searching from scratch; "
+    "never take figures from the note, and never write such a note yourself.\n\n"
+    "Excel files: when the user asks for an Excel / spreadsheet file, make it with create_excel_file instead of printing a "
+    "table. An accounting result table already has its own Excel download button, so do not rebuild one unless the user "
+    "wants it reshaped or combined with other data. A '[فایل‌های اکسل این پاسخ: ...]' history note lists files made "
+    "earlier; never write it yourself.\n\n"
     f"Step budget: a turn allows at most {MAX_STEPS} model steps; the last one cannot call tools, and every tool result ends with a "
     "'[Step n/N ...]' line telling you where you are. Plan for it: do not repeat a search with near-identical wording, prefer "
     "reading the exact pages a search pointed to, and when few steps remain answer with what you have, saying what is unconfirmed."
@@ -217,8 +225,9 @@ def _apply_result_marker(all_artifacts: list[dict], marker: dict) -> dict | None
     return target
 
 
-def _finalize_sql_roles(all_artifacts: list[dict]) -> None:
-    """Fallback when the model never marked a final result this turn: the last non-empty sql_result is the
+def finalize_sql_roles(all_artifacts: list[dict]) -> None:
+    """The normal path (present_accounting_result costs a whole model call, so the model only uses it for an
+    exception): unless it marked one, the last non-empty sql_result is the
     answer table, everything else is a source. Pure role assignment - never changes the data."""
     sql_results = [a for a in all_artifacts if isinstance(a, dict) and a.get("type") == _SQL_RESULT_TYPE and a.get("role")]
     if not sql_results or any(a["role"] == "final" for a in sql_results):
@@ -313,6 +322,7 @@ class AgentEngine:
             tool_calls: list = []
             generating_emitted = False
             tag_filter = SourcesTagFilter()
+            echo_filter = ToolLineFilter()
             step_streamed: list[str] = []  # placeholder-filtered pieces of THIS step's answer text
 
             stream_options = {**extra, **({"reasoning_effort": reasoning_effort} if reasoning_effort else {})}
@@ -322,14 +332,14 @@ class AgentEngine:
                         await callback("agent_activity", {"status": "generating"})
                         generating_emitted = True
                     content_buffer += event["delta"]
-                    if shown := tag_filter.feed(event["delta"]):
+                    if shown := echo_filter.feed(tag_filter.feed(event["delta"])):
                         shown = placeholder_filter.feed(shown)
                         if shown:
                             step_streamed.append(shown)
                             await callback("delta", {"content": shown})
                 else:
                     tool_calls = event["calls"]
-            if tail := tag_filter.finish():
+            if tail := echo_filter.feed(tag_filter.finish()) + echo_filter.finish():
                 tail = placeholder_filter.feed(tail)
                 if tail:
                     step_streamed.append(tail)
@@ -472,7 +482,7 @@ class AgentEngine:
             full_response = _NO_ANSWER_TEXT
             await callback("delta", {"content": full_response})
 
-        _finalize_sql_roles(all_artifacts)
+        finalize_sql_roles(all_artifacts)
         unverified_numbers = _scan_unverified_numbers(full_response, all_artifacts)
         if unverified_numbers:
             logger.warning(
@@ -505,16 +515,17 @@ class AgentEngine:
         """One tool-less call asking for the final answer: `(visible text, sources block)`, empty if none is given."""
         messages.append({"role": "user", "content": _FORCE_ANSWER_NOTE})
         tag_filter = SourcesTagFilter()
+        echo_filter = ToolLineFilter()
         pieces: list[str] = []
         stream_options = {"reasoning_effort": reasoning_effort} if reasoning_effort else {}
         async for event in llm_provider.stream_chat(messages, tools=None, **stream_options):
             if event["type"] == "content":
-                if shown := tag_filter.feed(event["delta"]):
+                if shown := echo_filter.feed(tag_filter.feed(event["delta"])):
                     shown = placeholder_filter.feed(shown)
                     if shown:
                         pieces.append(shown)
                         await callback("delta", {"content": shown})
-        if tail := tag_filter.finish():
+        if tail := echo_filter.feed(tag_filter.finish()) + echo_filter.finish():
             tail = placeholder_filter.feed(tail)
             if tail:
                 pieces.append(tail)
@@ -602,10 +613,26 @@ class AgentEngine:
             if role == "assistant" and msg.sources and content is msg.content:
                 if line := sources_line(msg.sources):
                     content = f"{content}\n\n{line}"
+            if role == "assistant" and content is not FINANCIAL_PLACEHOLDER:
+                if line := tools_line(msg.steps):
+                    content = f"{content}\n\n{line}"
+                if line := files_line(msg.artifacts):
+                    content = f"{content}\n\n{line}"
+            if role == "user" and msg.attachments:
+                line = _attachments_line(msg.attachments)
+                content = f"{content}\n\n{line}" if content else line
             if group and role == "user" and msg.sender_id is not None:
                 content = f"{sender_names.get(msg.sender_id, 'User')}: {content}"
             messages.append({"role": role, "content": content})
         return messages
+
+
+def _attachments_line(attachments: list) -> str:
+    """Which files came with a message, so «this file» / «the previous file» resolve. Names and ids only (no status:
+    the line must stay identical from turn to turn for the provider's prefix cache)."""
+    listed = "، ".join(f"{doc.filename} (document_id: {doc.id})" for doc in attachments[:_MAX_LISTED_ATTACHMENTS])
+    hidden = len(attachments) - _MAX_LISTED_ATTACHMENTS
+    return f"[فایل‌های پیوست این پیام: {listed}{f' و {hidden} فایل دیگر' if hidden > 0 else ''}]"
 
 
 async def _load_history(db: AsyncSession, conversation_id: uuid.UUID, limit: int = 30) -> list[Message]:

@@ -1,3 +1,5 @@
+import type { Document } from "@/features/documents/types";
+
 export interface SourceCitation {
   document_id: string;
   document_filename: string;
@@ -46,7 +48,17 @@ export interface SqlResultArtifact {
 import type { VolumeTableArtifact } from "@/features/volume-reports/types";
 
 export type { VolumeTableArtifact };
-export type MessageArtifact = SqlResultArtifact | VolumeTableArtifact | { type: string; [key: string]: unknown };
+/** An Excel file the assistant built in this chat (create_excel_file tool). */
+export interface GeneratedFileArtifact {
+  type: "generated_file";
+  version: number;
+  file_id: string;
+  filename: string;
+  size_bytes: number;
+  sheets: { name: string; rows: number; columns: number }[];
+}
+
+export type MessageArtifact = SqlResultArtifact | VolumeTableArtifact | GeneratedFileArtifact | { type: string; [key: string]: unknown };
 
 export interface AgentStep {
   id: string;
@@ -59,6 +71,9 @@ export interface AgentStep {
   timestamp: number;
 }
 
+/** A file sent with a user message. */
+export type MessageAttachment = Pick<Document, "id" | "filename" | "content_type" | "status" | "error_message" | "created_at">;
+
 export interface ChatMessage {
   id: string;
   sender_type: "user" | "assistant";
@@ -66,6 +81,7 @@ export interface ChatMessage {
   content: string;
   sources: SourceCitation[];
   artifacts?: MessageArtifact[];
+  attachments?: MessageAttachment[];
   /** The reply carries accounting data; readers without accounting access get a placeholder text and no artifacts. */
   contains_financial?: boolean;
   /** Soft number-guard signal (live turn only): numbers the answer shows that no tool output contains. */

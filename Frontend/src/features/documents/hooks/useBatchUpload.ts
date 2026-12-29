@@ -48,5 +48,9 @@ export function useBatchUpload(onUpload: BatchUploadHandler, filterOptions: Filt
       if (mounted.current) { setIsUploading(false); setProgress(null); }
     }
   }
-  return { report, isUploading, progress, run };
+  /** Forgets the last report (no effect on an upload in flight). */
+  function clear() {
+    if (!busy.current) setReport(null);
+  }
+  return { report, isUploading, progress, run, clear };
 }

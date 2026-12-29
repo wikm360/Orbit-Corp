@@ -3,7 +3,9 @@ import { toFaDigits } from "@/shared/lib/utils";
 import { Button } from "@/shared/components/ui/Button";
 
 import { VolumeTableCard } from "@/features/volume-reports/components/VolumeTableCard";
-import { AgentStep, ChatMessage, SqlResultArtifact, VolumeTableArtifact } from "../types";
+import { AgentStep, ChatMessage, GeneratedFileArtifact, MessageAttachment, SqlResultArtifact, VolumeTableArtifact } from "../types";
+import { MessageAttachments } from "./MessageAttachments";
+import { GeneratedFileCard } from "./GeneratedFileCard";
 import { AgentActivityBanner } from "./AgentActivityBanner";
 import { SourceCitationList } from "./SourceCitation";
 import { SqlResultCard } from "./SqlResultCard";
@@ -17,8 +19,12 @@ export function MessageBubble({
   senderName,
   replyPreview,
   voice,
+  onOpenAttachment,
+  onDownloadFile,
 }: {
   message: ChatMessage;
+  onOpenAttachment?: (attachment: MessageAttachment) => void;
+  onDownloadFile?: (artifact: GeneratedFileArtifact) => Promise<void>;
   isPending?: boolean;
   activeSteps?: AgentStep[];
   senderName?: string;
@@ -29,15 +35,22 @@ export function MessageBubble({
   const isVoice = isUser && Boolean(message.audio_path || message.localAudioUrl);
 
   if (isUser) {
+    const attachments = message.attachments ?? [];
     return (
       <div className={`flex justify-start py-1.5${isVoice ? " chat-voice-bubble" : ""}`}>
-        <div data-user-bubble data-message-id={message.id} className="max-w-[88%] rounded-[var(--r-md)] bg-[var(--bg-panel-2)] px-3.5 py-2 text-[14px] leading-7 text-[var(--text-primary)] sm:max-w-[75%]">
-          {senderName && <p className="mb-0.5 text-xs font-semibold text-[var(--text-muted)]">{senderName}</p>}
-          {isVoice && voice ? (
-            <VoiceMessage message={message} getAudioUrl={voice.getAudioUrl} onRetry={voice.onRetry} />
-          ) : (
-            <p className="whitespace-pre-wrap break-words">{message.content}</p>
+        <div data-user-message data-message-id={message.id} className="flex min-w-0 max-w-[88%] flex-col items-start gap-1.5 sm:max-w-[75%]">
+          {attachments.length > 0 && <MessageAttachments attachments={attachments} onOpen={onOpenAttachment} />}
+          {(isVoice || message.content) && (
+            <div data-user-bubble data-message-id={message.id} className="max-w-full rounded-[var(--r-md)] bg-[var(--bg-panel-2)] px-3.5 py-2 text-[14px] leading-7 text-[var(--text-primary)]">
+              {senderName && <p className="mb-0.5 text-xs font-semibold text-[var(--text-muted)]">{senderName}</p>}
+              {isVoice && voice ? (
+                <VoiceMessage message={message} getAudioUrl={voice.getAudioUrl} onRetry={voice.onRetry} />
+              ) : (
+                <p className="whitespace-pre-wrap break-words">{message.content}</p>
+              )}
+            </div>
           )}
+          {senderName && !isVoice && !message.content && <p className="text-xs font-semibold text-[var(--text-muted)]">{senderName}</p>}
         </div>
       </div>
     );
@@ -83,6 +96,9 @@ export function MessageBubble({
           ) : (
             <p className="py-1 text-sm text-[var(--text-muted)]">پاسخی دریافت نشد.</p>
           )}
+          {onDownloadFile && (message.artifacts ?? [])
+            .filter((artifact): artifact is GeneratedFileArtifact => artifact.type === "generated_file")
+            .map((artifact) => <GeneratedFileCard key={artifact.file_id} artifact={artifact} onDownload={onDownloadFile} />)}
           {!isPending && !withheldFinancial && message.content && (
             <div className="mt-3 border-t border-[var(--divider)] pt-2">
               <Button type="button" variant="ghost" size="sm" onClick={() => downloadAnswerDocx(message.content)} aria-label="دانلود پاسخ به صورت فایل ورد">

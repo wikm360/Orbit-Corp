@@ -36,6 +36,7 @@ const OPTIONAL = [
   { key: "net_paid", label: "خالص پرداختنی" },
   { key: "vat", label: "ارزش افزوده" },
   { key: "status", label: "وضعیت" },
+  { key: "attachment", label: "پیوست" },
 ];
 
 export function IncomesTable({ fixed, embedded = false, onChanged }: { fixed?: Record<string, string>; embedded?: boolean; onChanged?: () => void }) {
@@ -44,7 +45,7 @@ export function IncomesTable({ fixed, embedded = false, onChanged }: { fixed?: R
   const query = useListQuery({ defaultSort: { orderBy: "created_at", order: "desc" }, fixed, syncUrl: !embedded });
   const { data, loading, error, reload } = useRemoteList(() => technicalOfficeApi.listIncomes(query.params), JSON.stringify(query.params));
   const exportList = useListExport("incomes", query.params);
-  const columnsState = useColumnVisibility(embedded ? "incomes-embedded" : "incomes", ["date", "statement", "status"]);
+  const columnsState = useColumnVisibility(embedded ? "incomes-embedded" : "incomes", ["date", "statement", "status", "attachment"]);
   const [selected, setSelected] = useState<string[]>([]);
   const [formOpen, setFormOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<Income | null>(null);
@@ -139,6 +140,16 @@ export function IncomesTable({ fixed, embedded = false, onChanged }: { fixed?: R
         ...choiceFilter(query, "workflow_status", [{ value: "draft", label: "پیش‌نویس" }, { value: "final", label: "تأیید نهایی" }]),
         width: 100,
         render: (_, row) => <WorkflowTag status={row.workflow_status} />,
+      });
+    }
+    if (show("attachment")) {
+      cols.push({
+        title: "پیوست",
+        key: "attachment",
+        width: 120,
+        render: (_, row) => row.attachment_name
+          ? <button type="button" className="to-link" onClick={() => setEditTarget(row)}>مشاهده / تغییر</button>
+          : <span className="to-muted">ندارد</span>,
       });
     }
     cols.push({

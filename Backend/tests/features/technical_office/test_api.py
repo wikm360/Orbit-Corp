@@ -501,3 +501,36 @@ async def test_statement_default_order_is_type_section_then_number(client):
         page = (await client.get(f"/api/v1/technical-office/statements?contract_id={contract['id']}{query}", headers=root)).json()
         assert [(s["type"], s["section"], s["statement_no"]) for s in page["items"]] == expected
 
+
+
+@pytest.mark.asyncio
+async def test_statement_import_without_section(client):
+    """A file without «بخش» stores NULL; repeated numbers are told apart by amount."""
+    ((root, _), _) = await make_super_admin_and_user(client)
+    header = "نام پروژه,شماره قرارداد,نوع صورت‌وضعیت,شماره صورت‌وضعیت,دوره,مبلغ\n"
+    contract = await _contract(client, root, contract_no="NS-1")
+    await _statement(client, root, contract["id"], type="وضعیت", statement_no="1", amount="100")  # already stored as «اجرا»
+    data = (header + "".join(f"پروژه,NS-1,وضعیت,1,1403/01/31,{amount}\n" for amount in (100, 200, 300))).encode("utf-8-sig")
+
+    async def run():
+        response = await client.post(
+            "/api/v1/technical-office/import/statements?dry_run=false", headers=root,
+            files={"file": ("s.csv", data, "text/csv")},
+        )
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    first = await run()
+    assert (first["new_count"], first["duplicate_count"], first["error_count"]) == (2, 1, 0)
+    second = await run()
+    assert (second["new_count"], second["duplicate_count"]) == (0, 3)
+
+    url = f"/api/v1/technical-office/statements?contract_id={contract['id']}&section=بدون بخش"
+    blank = (await client.get(url, headers=root)).json()["items"]
+    assert sorted(float(item["amount"]) for item in blank) == [200, 300]
+    assert all(item["section"] is None and item["period_from"] is None for item in blank)
+
+    # Assigning a section afterwards works and leaves the other blank row alone.
+    patched = await client.patch(f"/api/v1/technical-office/statements/{blank[0]['id']}", headers=root, json={"section": "مهندسی"})
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["section"] == "مهندسی"

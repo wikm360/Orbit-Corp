@@ -30,7 +30,7 @@ export function StatementFormDialog({ contractId, statement, onClose, onSaved }:
   const [selectedContractId, setSelectedContractId] = useState<string | undefined>(contractId ?? statement?.contract_id);
   const [form, setForm] = useState<StatementInput>({
     type: statement?.type ?? "وضعیت",
-    section: statement?.section ?? "اجرا",
+    section: statement ? statement.section : "اجرا",
     statement_no: statement?.statement_no ?? "",
     amount: statement?.amount ?? "",
     period_from: statement?.period_from ?? "",
@@ -114,7 +114,7 @@ export function StatementFormDialog({ contractId, statement, onClose, onSaved }:
           <Segmented block value={form.type} options={TYPES} onChange={(value) => update({ type: value as StatementType })} />
         </Field>
         <Field label="بخش" htmlFor="statement-section" className="to-field--wide">
-          <Select id="statement-section" value={form.section} onChange={(value) => update({ section: value as StatementSection })} options={SECTIONS.map((value) => ({ value, label: value }))} />
+          <Select id="statement-section" value={form.section ?? ""} onChange={(value) => update({ section: (value || null) as StatementSection | null })} options={[{ value: "", label: "بدون بخش" }, ...SECTIONS.map((value) => ({ value, label: value }))]} />
         </Field>
         <Field label="شماره صورت‌وضعیت" htmlFor="statement-no" required error={errors.statement_no} hint="متن آزاد: ۱، ۱-۱، قطعی، ۳ (قطعی)">
           <Input id="statement-no" dir="ltr" value={form.statement_no ?? ""} onChange={(event) => update({ statement_no: event.target.value })} status={errors.statement_no ? "error" : undefined} autoFocus={!needsContractPicker} />

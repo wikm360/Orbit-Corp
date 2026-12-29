@@ -13,8 +13,8 @@ import {
   normalizeAgentStatus,
   recordAgentStep,
 } from "../lib/agentStatus";
-import { ConversationDocumentTracker } from "../lib/conversationDocuments";
-import { AgentActivity, AgentStatus, AgentStep, ChatMessage, Conversation, GroupEvent, MessageStatus } from "../types";
+import { ConversationDocumentTracker, pendingDocuments } from "../lib/conversationDocuments";
+import { AgentActivity, AgentStatus, AgentStep, ChatMessage, Conversation, GroupEvent, MessageAttachment, MessageStatus } from "../types";
 import type { RecordedVoice } from "./useVoiceRecorder";
 
 function addMessage(current: ChatMessage[], message: ChatMessage): ChatMessage[] {
@@ -27,6 +27,10 @@ function addMessage(current: ChatMessage[], message: ChatMessage): ChatMessage[]
 
 function pendingMessage(replyId: string): ChatMessage {
   return { id: `pending-${replyId}`, sender_type: "assistant", sender_id: null, content: "", sources: [], artifacts: [], reply_to_message_id: replyId, created_at: new Date().toISOString() };
+}
+
+function toAttachment({ id, filename, content_type, status, error_message, created_at }: Document): MessageAttachment {
+  return { id, filename, content_type, status, error_message, created_at };
 }
 
 function settlePending(messages: ChatMessage[]) {
@@ -62,6 +66,7 @@ export function useChat() {
   const activeConversationIdRef = useRef<string | null>(null);
   const audioUrlCacheRef = useRef(new Map<string, string>());
   const token = useAuthStore((state) => state.token);
+  const userId = useAuthStore((state) => state.user?.id);
   const conversationType = conversation?.type;
 
   useEffect(() => {
@@ -271,6 +276,18 @@ export function useChat() {
     }
   }, []);
 
+  /** Ready files waiting in the composer: they leave with the next message. */
+  const takeAttachments = useCallback(
+    () => documentsRef.current.pending(userId).filter((document) => document.status === "ready"),
+    [userId],
+  );
+  const markSent = useCallback((ids: string[], messageId: string) => {
+    if (ids.length) setConversationDocuments(documentsRef.current.markSent(ids, messageId));
+  }, []);
+  const unmarkSent = useCallback((ids: string[]) => {
+    if (ids.length) setConversationDocuments(documentsRef.current.unmarkSent(ids));
+  }, []);
+
   useEffect(() => {
     if (!conversationId || !conversationType || !token) return;
     const isGroupConversation = conversationType === "project_group";
@@ -281,6 +298,12 @@ export function useChat() {
     const active = () => mountedRef.current && !stopped && session === sessionRef.current;
     const receiveMessage = (message: ChatMessage) => {
       latestMessageIdRef.current = message.id;
+      if (message.attachments?.length) {
+        const known = new Set(documentsRef.current.snapshot.map((document) => document.id));
+        const ids = message.attachments.map((attachment) => attachment.id);
+        markSent(ids, message.id);
+        if (ids.some((id) => !known.has(id))) void syncDocuments(conversationId, session);
+      }
       if (message.sender_type === "assistant" && message.reply_to_message_id) {
         let finalSteps: AgentStep[] = [];
         setActivities((current) => {
@@ -290,7 +313,7 @@ export function useChat() {
           delete next[message.reply_to_message_id!];
           return next;
         });
-        setMessages((current) => addMessage(current, { ...message, steps: message.steps ?? finalSteps }));
+        setMessages((current) => addMessage(current, { ...message, steps: hydrateAgentSteps(message.steps) ?? finalSteps }));
         return;
       }
       setMessages((current) => addMessage(current, message));
@@ -389,12 +412,14 @@ export function useChat() {
       if (retryTimer) clearTimeout(retryTimer);
       socket?.close();
     };
-  }, [conversationId, conversationType, token, syncDocuments]);
+  }, [conversationId, conversationType, token, syncDocuments, markSent]);
 
-  const hasProcessingDocuments = conversationDocuments.some((document) => document.status === "processing");
+  const isAnyDocumentProcessing = conversationDocuments.some((document) => document.status === "processing");
+  // Only the files about to be sent hold the composer back.
+  const hasProcessingDocuments = pendingDocuments(conversationDocuments, userId).some((document) => document.status === "processing");
 
   useEffect(() => {
-    if (!conversationId || (!hasProcessingDocuments && !documentsSyncPending)) return;
+    if (!conversationId || (!isAnyDocumentProcessing && !documentsSyncPending)) return;
     const session = sessionRef.current;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -407,24 +432,43 @@ export function useChat() {
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, [conversationId, hasProcessingDocuments, documentsSyncPending, syncDocuments]);
+  }, [conversationId, isAnyDocumentProcessing, documentsSyncPending, syncDocuments]);
 
   const registerDocument = useCallback((document: Document) => {
     if (!mountedRef.current || document.conversation_id !== activeConversationIdRef.current) return;
     setConversationDocuments(documentsRef.current.merge([document]));
   }, []);
 
+  const removeDocument = useCallback(async (document: Document) => {
+    const id = activeConversationIdRef.current;
+    if (!id) return;
+    const session = sessionRef.current;
+    setConversationDocuments(documentsRef.current.remove(document.id));
+    try {
+      await chatApi.removeDocument(id, document.id);
+    } catch (err) {
+      if (!mountedRef.current || session !== sessionRef.current) return;
+      setConversationDocuments(documentsRef.current.restore(document));
+      setError(friendlyErrorMessage(err, "حذف فایل ناموفق بود."));
+    }
+  }, []);
+
   const sendMessage = useCallback(async (text: string, linkedProjectId: string | null = null, reasoningEffort?: ReasoningEffort) => {
-    if (sendingRef.current || !text.trim() || isLoadingConversation || documentsRef.current.hasProcessing || isDocumentStatusLoading) return;
+    if (sendingRef.current || isLoadingConversation || isDocumentStatusLoading) return;
+    if (documentsRef.current.pending(userId).some((document) => document.status === "processing")) return;
+    const attached = takeAttachments();
+    const attachmentIds = attached.map((document) => document.id);
+    if (!text.trim() && !attached.length) return;
     const session = sessionRef.current;
     sendingRef.current = true;
     setIsSending(true);
     setError(null);
     if (conversation?.type === "project_group" && conversationId) {
       try {
-        const message = await chatApi.postGroupMessage(conversationId, text, reasoningEffort);
+        const message = await chatApi.postGroupMessage(conversationId, text, reasoningEffort, attachmentIds);
         if (!mountedRef.current || session !== sessionRef.current) return;
         latestMessageIdRef.current = message.id;
+        markSent(attachmentIds, message.id);
         setMessages((current) => addMessage(current, message));
       } catch (err) {
         if (mountedRef.current && session === sessionRef.current) setError(friendlyErrorMessage(err, "ارسال پیام ناموفق بود."));
@@ -448,14 +492,23 @@ export function useChat() {
         window.dispatchEvent(new Event("orbit:conversations-changed"));
       }
       const replyId = generateUUID();
-      const userMessage: ChatMessage = { id: `local-${replyId}`, sender_type: "user", sender_id: null, content: text, sources: [], artifacts: [], reply_to_message_id: null, created_at: new Date().toISOString() };
+      const userMessage: ChatMessage = { id: `local-${replyId}`, sender_type: "user", sender_id: null, content: text, sources: [], artifacts: [], attachments: attached.map(toAttachment), reply_to_message_id: null, created_at: new Date().toISOString() };
+      markSent(attachmentIds, userMessage.id);
       const assistantMessage = { ...pendingMessage(replyId), reply_to_message_id: null };
       setMessages((current) => [...current, userMessage, assistantMessage]);
       const initialStatus: AgentStatus = { status: "preparing" };
       const initialSteps = recordAgentStep([], initialStatus);
       setActivities({ [replyId]: { status: initialStatus, steps: initialSteps } });
       const targetIdRef = { current: targetId };
-      await streamChat(text, targetId, buildStreamHandlers(replyId, assistantMessage.id, active, targetIdRef), controller.signal, reasoningEffort);
+      let accepted = false;
+      const base = buildStreamHandlers(replyId, assistantMessage.id, active, targetIdRef);
+      await streamChat(text, targetId, { ...base, onStart: (...args) => { accepted = true; base.onStart?.(...args); } }, controller.signal, reasoningEffort, attachmentIds);
+      if (!accepted && attachmentIds.length && targetId && mountedRef.current && session === sessionRef.current) {
+        // Not acknowledged: give the files back, then let the server say whether it did take them.
+        unmarkSent(attachmentIds);
+        setMessages((current) => current.flatMap((item) => item.id !== userMessage.id ? [item] : item.content ? [{ ...item, attachments: [] }] : []));
+        void syncDocuments(targetId, session);
+      }
     } catch (err) {
       if (active()) setError(friendlyErrorMessage(err, "ارسال پیام ناموفق بود."));
     } finally {
@@ -467,7 +520,7 @@ export function useChat() {
         setMessages(settlePending);
       }
     }
-  }, [buildStreamHandlers, conversation, conversationId, isLoadingConversation, isDocumentStatusLoading]);
+  }, [buildStreamHandlers, conversation, conversationId, isLoadingConversation, isDocumentStatusLoading, userId, takeAttachments, markSent, unmarkSent, syncDocuments]);
 
   /** Attaches this tab to a personal turn the server just started for a voice message (or its retry). */
   const followPersonalReply = useCallback(async (targetId: string, assistantMessageId: string, session: number) => {
@@ -485,7 +538,10 @@ export function useChat() {
   }, [buildStreamHandlers]);
 
   const sendVoice = useCallback(async (voice: RecordedVoice, linkedProjectId: string | null = null, reasoningEffort?: ReasoningEffort) => {
-    if (sendingRef.current || isLoadingConversation || documentsRef.current.hasProcessing || isDocumentStatusLoading) return;
+    if (sendingRef.current || isLoadingConversation || isDocumentStatusLoading) return;
+    if (documentsRef.current.pending(userId).some((document) => document.status === "processing")) return;
+    const attached = takeAttachments();
+    const attachmentIds = attached.map((document) => document.id);
     const session = sessionRef.current;
     const isGroup = conversation?.type === "project_group";
     sendingRef.current = true;
@@ -501,6 +557,7 @@ export function useChat() {
       content: "",
       sources: [],
       artifacts: [],
+      attachments: attached.map(toAttachment),
       reply_to_message_id: null,
       created_at: new Date().toISOString(),
       audio_duration_seconds: voice.durationSeconds,
@@ -510,6 +567,8 @@ export function useChat() {
       localAudioUrl: voice.localUrl,
     };
     setMessages((current) => [...current, optimistic]);
+    markSent(attachmentIds, optimisticId);
+    let uploaded = false;
     let controller: AbortController | null = null;
     try {
       let targetId = conversationId;
@@ -526,7 +585,8 @@ export function useChat() {
       }
       if (!targetId) throw new Error("no conversation");
 
-      const response = await chatApi.uploadVoice(targetId, voice.wav, voice.durationSeconds, voice.peaks, reasoningEffort);
+      const response = await chatApi.uploadVoice(targetId, voice.wav, voice.durationSeconds, voice.peaks, reasoningEffort, attachmentIds);
+      uploaded = true;
       if (!mountedRef.current || session !== sessionRef.current) return;
       audioUrlCacheRef.current.set(response.message.id, voice.localUrl);
       setMessages((current) => current.map((item) => item.id === optimisticId ? response.message : item));
@@ -549,6 +609,7 @@ export function useChat() {
         setError(friendlyErrorMessage(err, "ارسال پیام صوتی ناموفق بود."));
         setMessages((current) => current.filter((item) => item.id !== optimisticId));
         URL.revokeObjectURL(voice.localUrl);
+        if (!uploaded) unmarkSent(attachmentIds);
       }
     } finally {
       if (mountedRef.current && session === sessionRef.current) {
@@ -559,7 +620,7 @@ export function useChat() {
         setMessages(settlePending);
       }
     }
-  }, [conversation, conversationId, followPersonalReply, isLoadingConversation, isDocumentStatusLoading]);
+  }, [conversation, conversationId, followPersonalReply, isLoadingConversation, isDocumentStatusLoading, userId, takeAttachments, markSent, unmarkSent]);
 
   const retryTranscription = useCallback(async (message: ChatMessage) => {
     const id = activeConversationIdRef.current;
@@ -636,6 +697,6 @@ export function useChat() {
   return {
     conversation, conversationId, messages, conversationDocuments, hasProcessingDocuments, isDocumentStatusLoading, isStreaming: isSending || agentActivities.length > 0,
     isSending, agentActivities, connectionState, isLoadingConversation, error, setError,
-    sendMessage, sendVoice, retryTranscription, getAudioUrl, loadConversation, startNewConversation, linkProject, renameConversation, stopResponse, registerDocument,
+    sendMessage, sendVoice, retryTranscription, getAudioUrl, loadConversation, startNewConversation, linkProject, renameConversation, stopResponse, registerDocument, removeDocument,
   };
 }

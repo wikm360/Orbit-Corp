@@ -9,15 +9,19 @@
   project when confident (≥0.90) and never creates one.
 """
 
+import asyncio
 import uuid
+from collections import Counter
 from datetime import datetime, timezone
 from decimal import Decimal
 from difflib import SequenceMatcher
+from pathlib import Path
 
 from sqlalchemy import String, case, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import BadRequestError, ConflictError, NotFoundError
+from app.core.config import get_settings
 from app.features.projects.models import Project
 
 from . import export as export_module
@@ -38,6 +42,9 @@ _IMPORT_MATCH_CONFIDENT = 0.90
 _IMPORT_MATCH_SUSPICIOUS = 0.75
 # The statements CSV carries no contractor column; implicit contracts get this placeholder company.
 _UNKNOWN_COMPANY = "نامشخص"
+_ATTACHMENT_DIR = "technical-office/income-attachments"
+# Section filter value that selects statements without a «بخش».
+_NO_SECTION = "بدون بخش"
 
 
 def _parse_enum(cls, value: str, field_name: str):
@@ -126,6 +133,9 @@ def _income_row(income: ToIncomeRegistration, statement: ToStatement | None = No
         "net_receivable_amount": income.net_receivable_amount,
         "cumulative_gross_before": income.cumulative_gross_before,
         "workflow_status": income.workflow_status,
+        "attachment_name": income.attachment_name,
+        "attachment_content_type": income.attachment_content_type,
+        "attachment_size": income.attachment_size,
         "created_at": income.created_at,
         "updated_at": income.updated_at,
         "statement_type": None,
@@ -150,6 +160,69 @@ def _income_row(income: ToIncomeRegistration, statement: ToStatement | None = No
             project_name=contract.project_name,
         )
     return data
+
+
+def income_attachment_path(income: ToIncomeRegistration) -> Path:
+    """Resolve the stored relative path and reject tampered paths outside upload_dir."""
+    root = Path(get_settings().upload_dir).resolve()
+    path = (root / (income.attachment_path or "")).resolve()
+    if not income.attachment_path or not path.is_relative_to(root) or not path.is_file():
+        raise NotFoundError("Income attachment not found")
+    return path
+
+
+async def replace_income_attachment(db: AsyncSession, income_id: uuid.UUID, data: bytes, filename: str, content_type: str | None) -> dict:
+    settings = get_settings()
+    if len(data) > settings.max_upload_size_mb * 1024 * 1024:
+        raise BadRequestError(f"Attachment exceeds the {settings.max_upload_size_mb} MB limit")
+    if not data:
+        raise BadRequestError("Attachment must not be empty")
+    income = await db.get(ToIncomeRegistration, income_id)
+    if income is None:
+        raise NotFoundError("Income registration not found")
+
+    safe_name = Path(filename.replace("\\", "/")).name.strip()[:500] or "attachment"
+    relative_path = f"{_ATTACHMENT_DIR}/{income_id}/{uuid.uuid4().hex}"
+    root = Path(settings.upload_dir).resolve()
+    destination = (root / relative_path).resolve()
+    if not destination.is_relative_to(root):
+        raise BadRequestError("Invalid attachment path")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    old_relative_path = income.attachment_path
+    try:
+        await asyncio.to_thread(destination.write_bytes, data)
+        income.attachment_path = relative_path
+        income.attachment_name = safe_name
+        income.attachment_content_type = (content_type or "application/octet-stream")[:200]
+        income.attachment_size = len(data)
+        await db.commit()
+    except Exception:
+        destination.unlink(missing_ok=True)
+        await db.rollback()
+        raise
+    if old_relative_path:
+        old_path = (root / old_relative_path).resolve()
+        if old_path.is_relative_to(root) and old_path != destination:
+            await asyncio.to_thread(old_path.unlink, missing_ok=True)
+    await db.refresh(income)
+    return _income_row(income)
+
+
+async def remove_income_attachment(db: AsyncSession, income_id: uuid.UUID) -> None:
+    income = await db.get(ToIncomeRegistration, income_id)
+    if income is None:
+        raise NotFoundError("Income registration not found")
+    old_relative_path = income.attachment_path
+    income.attachment_path = None
+    income.attachment_name = None
+    income.attachment_content_type = None
+    income.attachment_size = None
+    await db.commit()
+    if old_relative_path:
+        root = Path(get_settings().upload_dir).resolve()
+        old_path = (root / old_relative_path).resolve()
+        if old_path.is_relative_to(root):
+            await asyncio.to_thread(old_path.unlink, missing_ok=True)
 
 
 async def _resolve_project_id(db: AsyncSession, project_id: uuid.UUID | None) -> uuid.UUID | None:
@@ -479,7 +552,12 @@ def _statement_conditions(
         conditions.append(ToStatement.type.in_([_parse_enum(StatementType, item, "type") for item in types]))
     sections = split_values(section)
     if sections:
-        conditions.append(ToStatement.section.in_([_parse_enum(StatementSection, item, "section") for item in sections]))
+        matches = ToStatement.section.in_(
+            [_parse_enum(StatementSection, item, "section") for item in sections if item != _NO_SECTION]
+        )
+        if _NO_SECTION in sections:
+            matches = matches | ToStatement.section.is_(None)
+        conditions.append(matches)
     if is_final is not None:
         conditions.append(ToStatement.is_final == is_final)
     if statement_no:
@@ -743,16 +821,30 @@ def _period_sort_key(value: str | None):
     return (0, f"{year.zfill(4)}/{month.zfill(2)}/{day.zfill(2)}")
 
 
+async def _series_statements(db: AsyncSession, contract_id: uuid.UUID, type_, section: StatementSection | None, *, ambiguous: bool = False) -> list[ToStatement]:
+    """Statements that are chained and summed together.
+
+    A statement without a section counts as «اجرا» while its number is unique in the contract and type.
+    With a repeated number its real section is unknown, so those form a separate (`ambiguous`) series.
+    """
+    rows = (
+        await db.execute(select(ToStatement).where(ToStatement.contract_id == contract_id, ToStatement.type == type_))
+    ).scalars().all()
+    if section not in (None, StatementSection.EXECUTION):
+        return [row for row in rows if row.section == section]
+    numbers = Counter(row.statement_no for row in rows)
+    if ambiguous:
+        return [row for row in rows if row.section is None and numbers[row.statement_no] > 1]
+    return [
+        row for row in rows
+        if row.section == StatementSection.EXECUTION or (row.section is None and numbers[row.statement_no] == 1)
+    ]
+
+
 async def _derive_period_from(db: AsyncSession, contract_id: uuid.UUID, type_, section: StatementSection, exclude_id: uuid.UUID | None = None) -> str | None:
     """از تاریخ of a new statement = تا تاریخ of the previous same-type statement (latest valid date)."""
-    rows = (
-        await db.execute(
-            select(ToStatement.period_to)
-            .where(ToStatement.contract_id == contract_id, ToStatement.type == type_, ToStatement.section == section,
-                ToStatement.id != (exclude_id or uuid.UUID(int=0)))
-        )
-    ).scalars().all()
-    dated = [value for value in rows if _valid_jalali(value)]
+    rows = await _series_statements(db, contract_id, type_, section)
+    dated = [row.period_to for row in rows if row.id != exclude_id and _valid_jalali(row.period_to)]
     if not dated:
         return None
     return max(dated, key=_period_sort_key)
@@ -789,6 +881,8 @@ async def create_statement(db: AsyncSession, contract_id: uuid.UUID, payload) ->
 
 
 async def _ensure_statement_unique(db: AsyncSession, contract_id: uuid.UUID, type_, section, statement_no: str, exclude: uuid.UUID | None = None) -> None:
+    if section is None:
+        return  # without a section, a repeated number may belong to different sections
     query = select(ToStatement.id).where(
         ToStatement.contract_id == contract_id, ToStatement.type == type_,
         ToStatement.section == section, ToStatement.statement_no == statement_no
@@ -1101,16 +1195,10 @@ def _income_amounts(gross: Decimal, rates: dict, explicit: dict) -> dict:
 
 async def _statement_cumulative_before(db: AsyncSession, statement: ToStatement) -> Decimal:
     """Sum earlier amounts in this contract, type, and section, regardless of finality."""
-    rows = (
-        await db.execute(
-            select(ToStatement).where(
-                ToStatement.contract_id == statement.contract_id,
-                ToStatement.type == statement.type,
-                ToStatement.section == statement.section,
-                ToStatement.id != statement.id,
-            )
-        )
-    ).scalars().all()
+    series = await _series_statements(db, statement.contract_id, statement.type, statement.section)
+    if all(row.id != statement.id for row in series):
+        series = await _series_statements(db, statement.contract_id, statement.type, statement.section, ambiguous=True)
+    rows = [row for row in series if row.id != statement.id]
     current_from = _period_sort_key(statement.period_from)
     current_to = _period_sort_key(statement.period_to)
     prior_amounts = []
@@ -1131,15 +1219,9 @@ async def _statement_cumulative_before(db: AsyncSession, statement: ToStatement)
 
 async def _refresh_cumulative_snapshots(db: AsyncSession, contract_id: uuid.UUID, statement_type: StatementType, section: StatementSection) -> None:
     """Refresh letter snapshots from earlier statements in one contract/type/section group."""
-    statements = (
-        await db.execute(
-            select(ToStatement).where(
-                ToStatement.contract_id == contract_id,
-                ToStatement.type == statement_type,
-                ToStatement.section == section,
-            )
-        )
-    ).scalars().all()
+    statements = await _series_statements(db, contract_id, statement_type, section)
+    if section in (None, StatementSection.EXECUTION):
+        statements += await _series_statements(db, contract_id, statement_type, section, ambiguous=True)
     if not statements:
         return
     snapshots = {statement.id: await _statement_cumulative_before(db, statement) for statement in statements}
@@ -1221,10 +1303,16 @@ async def delete_income(db: AsyncSession, income_id: uuid.UUID) -> None:
     if income is None:
         raise NotFoundError("Income registration not found")
     statement = await db.get(ToStatement, income.statement_id)
+    attachment_path = income.attachment_path
     await db.delete(income)
     await db.flush()
     await _refresh_cumulative_snapshots(db, statement.contract_id, statement.type, statement.section)
     await db.commit()
+    if attachment_path:
+        root = Path(get_settings().upload_dir).resolve()
+        path = (root / attachment_path).resolve()
+        if path.is_relative_to(root):
+            await asyncio.to_thread(path.unlink, missing_ok=True)
 
 
 async def set_workflow_status(db: AsyncSession, income_id: uuid.UUID, status: IncomeWorkflow) -> dict:
@@ -1341,7 +1429,7 @@ async def statements_export_rows(db: AsyncSession, **filters) -> list[list]:
             item["project_name"] or "",
             item["contract_no"] or "",
             item["type"].value if hasattr(item["type"], "value") else item["type"],
-            item["section"].value if hasattr(item["section"], "value") else item["section"],
+            item["section"].value if hasattr(item["section"], "value") else (item["section"] or ""),
             item["statement_no"],
             period,
             export_module.fmt_amount(item["amount"]),
@@ -1364,7 +1452,7 @@ async def incomes_export_rows(db: AsyncSession, **filters) -> list[list]:
             item["contract_no"] or "",
             item["contractor_company"] or "",
             item["statement_type"].value if item["statement_type"] and hasattr(item["statement_type"], "value") else (item["statement_type"] or ""),
-            item["statement_section"].value if item["statement_section"] and hasattr(item["statement_section"], "value") else (item["statement_section"] or "اجرا"),
+            item["statement_section"].value if item["statement_section"] and hasattr(item["statement_section"], "value") else (item["statement_section"] or ""),
             item["statement_no"] or "",
             item["statement_period_from"] or "",
             item["statement_period_to"] or "",
@@ -1501,18 +1589,31 @@ async def import_statements(db: AsyncSession, data: bytes, filename: str | None,
     parsed = parse_statements_csv(data, filename)
     errors = list(parsed.errors)
     all_contracts = (await db.execute(select(ToContract))).scalars().all()
-    contracts_by_id = {contract.id: contract for contract in all_contracts}
     contracts_by_no: dict[str, list[ToContract]] = {}
     for contract in all_contracts:
         contracts_by_no.setdefault(contract.contract_no, []).append(contract)
     company_candidates = [(c.project_name or c.name or "", c.contractor_company) for c in all_contracts if c.project_name or c.name]
-    existing_statement_keys = {
-        (cid, t.value if hasattr(t, "value") else str(t), section.value if hasattr(section, "value") else str(section), no)
-        for cid, t, section, no in (await db.execute(select(ToStatement.contract_id, ToStatement.type, ToStatement.section, ToStatement.statement_no))).all()
-    }
+    # A file row without «بخش» can't be told apart by number alone, so the amount joins its identity.
+    existing_statement_keys: set[tuple] = set()  # (contract, type, section, no)
+    existing_amount_keys: set[tuple] = set()  # (contract, type, no, amount), any section
+    existing_blank_keys: set[tuple] = set()  # same, only statements stored without a section
+    existing_period_keys: set[tuple] = set()  # (contract, type, amount, period_to): survives a renumbering in the app
+    for cid, t, section, no, amount, period_to in (
+        await db.execute(select(
+            ToStatement.contract_id, ToStatement.type, ToStatement.section, ToStatement.statement_no,
+            ToStatement.amount, ToStatement.period_to,
+        ))
+    ).all():
+        type_value = t.value if hasattr(t, "value") else str(t)
+        existing_statement_keys.add((cid, type_value, section, no))
+        existing_amount_keys.add((cid, type_value, no, amount))
+        if period_to:
+            existing_period_keys.add((cid, type_value, amount, period_to))
+        if section is None:
+            existing_blank_keys.add((cid, type_value, no, amount))
 
     project_matches, new_rows = [], []
-    seen_in_file: set[tuple[str, str, str, str]] = set()
+    seen_in_file: set[tuple] = set()
     duplicates = 0
     for row in parsed.rows:
         if not row.contract_no:
@@ -1538,20 +1639,35 @@ async def import_statements(db: AsyncSession, data: bytes, filename: str | None,
             match = await _match_project_text(db, row.project_name)
             if match is not None:
                 project_matches.append({"row": row.row, "project_name": row.project_name, **match})
-        statement_key = (row.contract_no, row.type, row.section, row.statement_no or "")
+        number = row.statement_no or ""
+        statement_key = (row.contract_no, row.type, row.section, number, row.amount if row.section is None else None)
         if statement_key in seen_in_file:
             duplicates += 1
             continue
-        if contract is not None and (contract.id, str(row.type), row.section, row.statement_no) in existing_statement_keys:
-            duplicates += 1
-            continue
+        if contract is not None:
+            amount_key = (contract.id, str(row.type), number, row.amount)
+            if row.section is None:
+                exists = amount_key in existing_amount_keys or (contract.id, str(row.type), row.amount, row.period_to) in existing_period_keys
+            else:
+                exists = (contract.id, str(row.type), row.section, number) in existing_statement_keys or amount_key in existing_blank_keys
+            if exists:
+                duplicates += 1
+                continue
         seen_in_file.add(statement_key)
         new_rows.append((row, contract, created))
+    # A number repeated with different amounts and no section means several unnamed series are mixed:
+    # their «از تاریخ» can't be derived, so it stays empty.
+    blank_amounts: dict[tuple, set] = {}
+    for row in parsed.rows:
+        if row.section is None:
+            blank_amounts.setdefault((row.contract_no, row.type, row.statement_no), set()).add(row.amount)
+    mixed_series = {(contract_no, type_) for (contract_no, type_, _no), amounts in blank_amounts.items() if len(amounts) > 1}
     if not dry_run:
         created_cache: dict[tuple[str, str], ToContract] = {}
         # «از تاریخ» chain per (contract, type): a row's from = the تا-تاریخ of the latest
         # same-type statement before it (DB rows and rows staged earlier in this file alike).
-        chain: dict[tuple[uuid.UUID, str, str], tuple[tuple[int, str], str]] = {}
+        chain: dict[tuple[uuid.UUID, str, str | None], tuple[tuple[int, str], str]] = {}
+        touched: set[tuple] = set()
         for row, contract, created in new_rows:
             if contract is None:
                 cache_key = (created["contract_no"], created["contractor_company"])
@@ -1569,13 +1685,14 @@ async def import_statements(db: AsyncSession, data: bytes, filename: str | None,
                     await db.flush()
                     created_cache[cache_key] = contract
             period_from = row.period_from
-            if not period_from and _valid_jalali(row.period_to):
+            section = StatementSection(row.section) if row.section else None
+            mixed = section is None and (row.contract_no, row.type) in mixed_series
+            if not period_from and not mixed and _valid_jalali(row.period_to):
                 identity = (contract.id, str(row.type), row.section)
                 if identity not in chain:
-                    latest = await _derive_period_from(db, contract.id, StatementType(row.type), StatementSection(row.section))
+                    latest = await _derive_period_from(db, contract.id, StatementType(row.type), section)
                     if not latest:
                         # First statement of this type: the chain starts at the contract date.
-                        contract = contracts_by_id[contract.id]
                         latest = contract.contract_date if _valid_jalali(contract.contract_date) else None
                     chain[identity] = (_period_sort_key(latest), latest) if latest else (None, None)
                 previous_key, previous_to = chain[identity]
@@ -1583,11 +1700,12 @@ async def import_statements(db: AsyncSession, data: bytes, filename: str | None,
                 row_key = _period_sort_key(row.period_to)
                 if previous_key is None or row_key > previous_key:
                     chain[identity] = (row_key, row.period_to)
+            touched.add((contract.id, StatementType(row.type), section))
             db.add(
                 ToStatement(
                     contract_id=contract.id,
                     type=StatementType(row.type),
-                    section=StatementSection(row.section),
+                    section=section,
                     statement_no=row.statement_no or "",
                     period_from=period_from,
                     period_to=row.period_to,
@@ -1602,9 +1720,7 @@ async def import_statements(db: AsyncSession, data: bytes, filename: str | None,
                 )
             )
         await db.flush()
-        for contract_id, statement_type, section in {
-            (contract.id, StatementType(row.type), StatementSection(row.section)) for row, contract, _created in new_rows
-        }:
+        for contract_id, statement_type, section in touched:
             await _refresh_cumulative_snapshots(db, contract_id, statement_type, section)
         await db.commit()
     return {
@@ -1663,6 +1779,9 @@ async def import_incomes(db: AsyncSession, data: bytes, filename: str | None, *,
             candidates = [s for s in candidates if s.section == row.section]
         if not row.section and len({s.section for s in candidates}) > 1:
             errors.append({"row": row.row, "error": "section is required because this statement number exists in multiple sections"})
+            continue
+        if not row.section and len(candidates) > len({s.contract_id for s in candidates}):
+            errors.append({"row": row.row, "error": "several statements without a section share this number; assign their sections first"})
             continue
         best_statement, best_ratio = None, 0.0
         for statement in candidates:

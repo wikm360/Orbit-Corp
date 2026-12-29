@@ -102,3 +102,17 @@ async def test_other_users_project_document_is_not_reachable(db_session, tmp_pat
 async def test_tools_are_registered(db_session):
     names = [t.name for t in build_default_registry()._tools.values()]
     assert "describe_spreadsheet" in names and "query_spreadsheet" in names
+
+
+@pytest.mark.asyncio
+async def test_query_accepts_tsql_national_string_prefix(db_session, tmp_path):
+    doc, context, conv = await _setup(db_session, tmp_path)
+    result = await QuerySpreadsheetTool().execute(
+        db=db_session,
+        context=context,
+        conversation=conv,
+        document_id=str(doc.id),
+        sql="SELECT مبلغ, 'N''x' AS t FROM Sheet1 WHERE نام LIKE N'%پاریاب%' OR نام IN (N'ناموجود')",
+    )
+    assert "15979160" in result.text and "16721096" not in result.text
+    assert "N'x" in result.text  # text inside a literal is untouched

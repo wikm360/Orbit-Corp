@@ -19,6 +19,8 @@ const TOOL_LABELS: Record<string, string> = {
   view_document_page: "بررسی بصری تصویر/نقشهٔ صفحه سند",
   describe_spreadsheet: "بررسی ساختار و ستون‌های شیت اکسل",
   query_spreadsheet: "کوئری و تحلیل داده‌های اکسل",
+  create_excel_file: "ساخت فایل اکسل",
+  read_excel_file: "مرور فایل اکسل ساخته‌شده",
   browse_folder: "پیمایش پوشه‌ها و فایل‌های پروژه",
   list_user_projects: "بررسی پروژه‌های شما",
   get_current_chat_attachments: "بررسی پیوست‌های گفتگو",
@@ -120,6 +122,9 @@ export function agentStatusDetail(activity: AgentStatus): string | undefined {
       }
       return undefined;
     }
+    case "create_excel_file": {
+      return typeof args.filename === "string" && args.filename.trim() ? `فایل: «${args.filename.trim()}»` : undefined;
+    }
     case "recall_project_insights": {
       if (typeof args.query === "string" && args.query.trim()) {
         return `موضوع: «${args.query.trim()}»`;
@@ -145,6 +150,7 @@ export function agentStatusDetail(activity: AgentStatus): string | undefined {
 
 export function agentToolIcon(tool?: string, status?: string): ToolIconName {
   if (tool === "browse_folder") return "folder";
+  if (tool === "create_excel_file" || tool === "read_excel_file") return "document";
   if (tool === "search_knowledge_base" || status === "searching") return "search";
   if (
     tool === "read_document_pages" ||

@@ -132,7 +132,32 @@ class Message(Base):
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     conversation: Mapped["Conversation"] = relationship(back_populates="messages")
+    #: Files uploaded into the chat and sent with this message (written by setting `Document.message_id`).
+    attachments: Mapped[list["Document"]] = relationship(
+        "Document", viewonly=True, lazy="selectin", order_by="Document.created_at, Document.filename"
+    )
 
     __table_args__ = (
         Index("ix_messages_generating", "conversation_id", postgresql_where=text("status = 'generating'")),
     )
+
+
+class GeneratedFile(Base):
+    """A file the assistant built in a chat (Excel). The bytes live under `<upload_dir>/generated/<id>.xlsx`."""
+
+    __tablename__ = "generated_files"
+
+    id: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    conversation_id: Mapped[uuid.UUID] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("conversations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    # What the model asked for (sheets with their source query or rows), so a follow-up can rebuild it with changes.
+    spec: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    # Set when the chat already held accounting figures when the file was made (see generated_files.needs_accounting).
+    requires_accounting: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+    size_bytes: Mapped[int] = mapped_column(nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

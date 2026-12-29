@@ -137,7 +137,7 @@ class StatementRow:
     project_name: str | None = None
     contract_no: str | None = None
     type: str | None = None  # canonical «وضعیت/تعدیل/مابه‌التفاوت»
-    section: str = "اجرا"
+    section: str | None = None  # blank stays blank; never guessed
     statement_no: str | None = None
     period_from: str | None = None
     period_to: str | None = None
@@ -332,8 +332,8 @@ def parse_statements_csv(data: bytes | str, filename: str | None = None) -> Pars
             type_name = _STATEMENT_TYPE_ALIASES.get(normalize_header(raw_type))
             if type_name is None:
                 raise ValueError(f"unknown statement type: {raw_type or '—'}")
-            section = normalize_text(_cell(row, "بخش")) or "اجرا"
-            if section not in STATEMENT_SECTIONS:
+            section = normalize_text(_cell(row, "بخش")) or None
+            if section and section not in STATEMENT_SECTIONS:
                 raise ValueError(f"unknown statement section: {section}")
             amount = parse_amount(_cell(row, "مبلغ"))
             if amount is None:

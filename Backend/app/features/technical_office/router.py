@@ -5,10 +5,12 @@ all when `TECHNICAL_OFFICE_ENABLED=true` (see `app/main.py`).
 """
 
 import asyncio
+import mimetypes
 import uuid
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, Query, Response, UploadFile
+from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.dependencies import UserContext, get_current_user_context, require_technical_office_access
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -265,6 +267,49 @@ async def create_income(
 @router.patch("/incomes/{income_id}", response_model=IncomeRead)
 async def update_income(income_id: uuid.UUID, payload: IncomeUpdate, db: AsyncSession = Depends(get_db)):
     return await service.update_income(db, income_id, payload)
+
+
+@router.put("/incomes/{income_id}/attachment")
+async def replace_income_attachment(
+    income_id: uuid.UUID,
+    file: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db),
+):
+    settings = get_settings()
+    data = await file.read(settings.max_upload_size_mb * 1024 * 1024 + 1)
+    income = await service.replace_income_attachment(db, income_id, data, file.filename or "attachment", file.content_type)
+    return income
+
+
+@router.get("/incomes/{income_id}/attachment")
+async def get_income_attachment(income_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
+    from app.core.exceptions import NotFoundError
+    from app.features.technical_office.models import ToIncomeRegistration
+
+    income = await db.get(ToIncomeRegistration, income_id)
+    if income is None:
+        raise NotFoundError("Income registration not found")
+    path = service.income_attachment_path(income)
+    payload = await asyncio.to_thread(path.read_bytes)
+    guessed_type = mimetypes.guess_type(income.attachment_name or "")[0]
+    media_type = guessed_type if guessed_type in {"application/pdf", "image/jpeg", "image/png", "image/gif", "image/webp"} else "application/octet-stream"
+    inline_types = {"application/pdf", "image/jpeg", "image/png", "image/gif", "image/webp"}
+    disposition = "inline" if media_type.lower() in inline_types else "attachment"
+    return Response(
+        content=payload,
+        media_type=media_type,
+        headers={
+            "Content-Disposition": f"{disposition}; filename*=UTF-8''{quote(income.attachment_name or 'attachment')}",
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "private, no-store",
+        },
+    )
+
+
+@router.delete("/incomes/{income_id}/attachment", status_code=204)
+async def delete_income_attachment(income_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
+    await service.remove_income_attachment(db, income_id)
+    return Response(status_code=204)
 
 
 @router.delete("/incomes/{income_id}", status_code=204)

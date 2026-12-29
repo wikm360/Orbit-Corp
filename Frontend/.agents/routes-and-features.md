@@ -21,7 +21,7 @@
 | /technical-office/contracts | → technical-office/ContractsScreen | فهرست سمت‌سرور با فیلتر روی هر ستون، sort، جمع کل-فیلتر، import/export هم‌فیلتر. |
 | /technical-office/contracts/[id] | useParams → ContractDetailScreen | سه تب: صورت‌وضعیت‌ها (با نامه‌های هر کدام)، نامه‌های درآمد، مشخصات؛ KPI و پیشرفت مالی. |
 | /technical-office/statements | → StatementsScreen | دفتر کل صورت‌وضعیت‌ها (StatementsTable)، گردش تأیید، import/export. |
-| /technical-office/incomes | → IncomesScreen | دفتر کل نامه‌ها (IncomesTable)، PDF، تأیید نهایی تکی/گروهی. |
+| /technical-office/incomes | → IncomesScreen | دفتر کل نامه‌ها (IncomesTable)، PDF، پیوست درآمد (ثبت/جایگزینی/نمایش/حذف)، تأیید نهایی تکی/گروهی. |
 | /volume-reports | → VolumeReportsScreen | فهرست، بازبینی و تنظیمات (?tab=..., ?project=...). در خاموشی ماژول به چت برمی‌گردد. |
 | /volume-reports/new | → NewReportScreen | ویزارد ساخت/ادامهٔ گزارش؛ ورودی project, docs, report در query. |
 | /volume-reports/[id] | useParams → ReportDetailScreen | نتایج، EVM، تحلیل، برنامه، روایت، بازبینی، منابع و فعالیت. |
@@ -38,7 +38,7 @@
 |---|---|
 | auth | api/authApi.ts, hooks/useAuthStore.ts, screens/LoginScreen.tsx, types.ts؛ نشست، ورود/ثبت‌نام، نقش/توکن. |
 | branding | BrandingProvider.tsx, BrandLogo.tsx؛ branding پویا در کل اپ و لوگو. داده و CSS در shared/lib/branding.ts. |
-| chat | api/chatApi.ts, api/accountingApi.ts, hooks/useChat.ts, screens/ChatScreen.tsx؛ ChatWindow, MessageBubble, SourceCitation, SqlResultCard, MentionDropdown، وضعیت agent و export docx. |
+| chat | api/chatApi.ts, api/accountingApi.ts, hooks/useChat.ts, screens/ChatScreen.tsx؛ ChatWindow, MessageBubble, SourceCitation, SqlResultCard, MentionDropdown، وضعیت agent و export docx. پیوست‌ها: آپلود در composer منتظر می‌ماند (`message_id = null` و مال همین کاربر)، با پیام بعدی (`attachment_ids`) روی همان پیام می‌رود و در «فایل‌های گفتگو» هم هست (lib/conversationDocuments.ts). |
 | documents | api/documentsApi.ts, hooks/useFileManager.ts, hooks/useBatchUpload.ts, lib/fileManager.ts, lib/batchUpload.ts, screens/DocumentsScreen.tsx؛ فایل‌منیجر، پوشه‌ها، batch upload، preview/viewer و archive. جست‌وجو: سوییچ «نام | محتوا» (`scope` در `useFileManager`، ذخیره در localStorage `orbit.fileSearchScope`)؛ نتایج با همان `FileTable` رندر می‌شوند (مسیر پوشه زیر نام؛ در حالت محتوا snippetهای `SearchSnippets` با highlight و صفحه که viewer را روی همان صفحه باز می‌کنند). |
 | memory | api/memoryApi.ts, hooks/useProjectMemories.ts, MemoryScreen.tsx, فرم/کارت؛ حافظهٔ پروژه. |
 | workspace | WorkspaceScreen.tsx و shared/lib/workspaceApi.ts؛ مدیریت تیم‌ها، پروژه‌ها و membership. انتخاب تیم در فهرست کناری؛ جزئیات در دو تب اعضا و پروژه‌ها؛ عملیات ساخت/افزودن در همان زمینه نمایش داده می‌شود. حذف تیم/پروژه از confirmation dialog با انتخاب حفظ اسناد در کتابخانه (پیش‌فرض) یا حذف کامل انجام می‌شود. |
@@ -58,6 +58,8 @@
 - documents: selection بین folder/document، آپلود batch، وضعیت پردازش/خطا، عملیات retry/move/copy/delete، preview و permission project به یک ظاهر صرفاً جدولی محدود نیست.
 - volume-reports: wizard و query string برای شروع از File Manager، اجرای در حال پردازش، polling، منطق review، تنظیمات و modalهای فایل تعامل نزدیک دارند. انواع و helperهای lib قبل از بازنویسی screen بخوان.
 - management-presentation: canvas اسلاید با نسبت 16:9 ثابت و scale responsive، چاپ/PDF، export مستقل HTML و CSS چاپ در globals.css دارد.
-- technical-office: مرتب‌سازی چندستونه (کلیک ← صعودی ← نزولی ← خاموش؛ ستون‌ها به ترتیب کلیک اولویت می‌گیرند و به‌صورت چیپ دیده/حذف می‌شوند)؛ همهٔ sort/فیلتر/جمع‌ها سمت سرور است و export همان پارامترهای جدول را می‌گیرد (`useListQuery().params`)؛ فهرست‌های صفحه‌بندی‌شده و sortable، import پیش‌نمایش، export، داده‌های قرارداد/صورت وضعیت/درآمد و حالت finalized را در API و dialogs حفظ کن.
+- technical-office: مرتب‌سازی چندستونه (کلیک ← صعودی ← نزولی ← خاموش؛ ستون‌ها به ترتیب کلیک اولویت می‌گیرند و به‌صورت چیپ دیده/حذف می‌شوند)؛ همهٔ sort/فیلتر/جمع‌ها سمت سرور است و export همان پارامترهای جدول را می‌گیرد (`useListQuery().params`)؛ فهرست‌های صفحه‌بندی‌شده و sortable، import پیش‌نمایش، export، داده‌های قرارداد/صورت وضعیت/درآمد و حالت finalized را در API و dialogs حفظ کن. پیوست درآمد در فرم ثبت/ویرایش مدیریت می‌شود؛ هنگام ساخت، درآمد ابتدا ذخیره و سپس فایل بارگذاری می‌شود، پس اگر آپلود خطا داد همان فرم باید قابل تلاش دوباره بماند.
 - daily-payments: حالات batch، preview، flags، job progress، unresolved matches و ویرایش ردیف‌ها بخش اصلی UX هستند. چیدمان: نوار فشردهٔ فایل‌ها ← یک «میز کار» (عنوان/اقدام‌ها/شاخص‌ها/مراحل job) ← یک پنل نتایج با تب «ردیف‌های فایل | اقلام سند» (جدول ۵ ستونی؛ در موبایل کارت). پرچم‌های نیازمند اقدام (`ATTENTION_FLAGS` در lib/format.ts) پررنگ‌اند و ردیف را علامت می‌زنند. پروژهٔ مبهم/پیشنهادی: `project_candidates` در RowEditDialog با دکمهٔ «انتخاب» نگاشت را با `POST /settings/project-codes` ثبت می‌کند (اعمال با اجرای دوباره). دیالوگ‌ها فقط با توکن‌ها استایل می‌شوند (نه slate/amber سخت‌کد).
 - admin و workspace: کنترل‌های UI بر role و permission بنا شده‌اند؛ در ریفکتور، نمایش/مخفی‌کردن کنترل‌های مجاز و در حال تغییر را با حذف قابلیت اشتباه نگیر.
+
+- **خروجی Excel در چت:** اگر کاربر فایل اکسل بخواهد دستیار آن را می‌سازد و زیر پاسخ کارت دانلود (`GeneratedFileCard`) می‌آید؛ در چت گروهی هم.

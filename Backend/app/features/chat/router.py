@@ -12,13 +12,14 @@ from app.core import policy
 from app.core.config import get_settings
 from app.core.database import async_session_factory, get_db
 from app.core.dependencies import UserContext, build_user_context, get_current_user_context
-from app.core.exceptions import BadRequestError, ForbiddenError, NotFoundError
+from app.core.exceptions import BadRequestError, ConflictError, ForbiddenError, NotFoundError
 from app.core.security import decode_access_token
 from app.features.auth.models import User
 from app.features.chat import service, turns
 from app.features.chat.dependencies import require_conversation_access
+from app.features.chat import generated_files
 from app.features.chat.financial import messages_for_reader
-from app.features.chat.models import Conversation, ConversationType, Message
+from app.features.chat.models import Conversation, ConversationType, GeneratedFile, Message
 from app.features.chat.schemas import (
     ChatRequest,
     ConversationCreate,
@@ -26,6 +27,7 @@ from app.features.chat.schemas import (
     ConversationRead,
     ConversationUpdate,
     GroupMessageCreate,
+    MAX_MESSAGE_ATTACHMENTS,
     MessageRead,
     VoiceMessageResponse,
 )
@@ -64,7 +66,9 @@ async def chat(
     The turn runs detached from this request and is saved even if the client disconnects; the SSE response just follows
     it. 409 if the assistant is still answering in this conversation (re-attach with `GET …/stream` instead)."""
     await enforce_quota(context.user)  # 429 before anything is saved or streamed
-    turn = await service.begin_personal_turn(context, payload.conversation_id, payload.message, payload.reasoning_effort)
+    turn = await service.begin_personal_turn(
+        context, payload.conversation_id, payload.message, payload.reasoning_effort, payload.attachment_ids
+    )
     return StreamingResponse(turns.follow(turn), media_type="text/event-stream", headers=_SSE_HEADERS)
 
 
@@ -158,7 +162,10 @@ async def post_group_message(
 ):
     if conversation.type != ConversationType.PROJECT_GROUP:
         raise BadRequestError("Only project group chats accept plain posted messages")
-    return await service.post_group_message(db, context, conversation, payload.content, reasoning_effort=payload.reasoning_effort)
+    return await service.post_group_message(
+        db, context, conversation, payload.content,
+        reasoning_effort=payload.reasoning_effort, attachment_ids=payload.attachment_ids,
+    )
 
 
 @router.post("/conversations/{conversation_id}/documents", response_model=DocumentUploadResponse)
@@ -222,6 +229,47 @@ async def list_conversation_documents(
     return await documents_service.list_conversation_documents(db, conversation.id)
 
 
+@router.delete("/conversations/{conversation_id}/documents/{document_id}", status_code=204)
+async def delete_conversation_document(
+    document_id: uuid.UUID,
+    context: UserContext = Depends(get_current_user_context),
+    conversation: Conversation = Depends(require_conversation_access),
+    db: AsyncSession = Depends(get_db),
+):
+    """Takes a file back out of the composer: only its uploader, and only before it was sent with a message."""
+    document = await documents_service.get_document(db, document_id)
+    if document.conversation_id != conversation.id:
+        raise BadRequestError("This document does not belong to the given conversation")
+    if document.uploaded_by != context.id:
+        raise ForbiddenError("Only the uploader can remove this file")
+    if document.message_id is not None:
+        raise ConflictError("This file was already sent with a message")
+    await documents_service.delete_document(db, document.id)
+
+
+@router.get("/conversations/{conversation_id}/generated-files/{file_id}")
+async def download_generated_file(
+    file_id: uuid.UUID,
+    context: UserContext = Depends(get_current_user_context),
+    conversation: Conversation = Depends(require_conversation_access),
+    db: AsyncSession = Depends(get_db),
+):
+    """An Excel file the assistant made in this chat."""
+    record = await db.get(GeneratedFile, file_id)
+    if record is None or record.conversation_id != conversation.id:
+        raise NotFoundError("File not found")
+    if not context.can_use_accounting and await generated_files.needs_accounting(db, record):
+        raise ForbiddenError("This file holds accounting data")
+    path = generated_files.file_path(record.id)
+    if not path.is_file():
+        raise NotFoundError("File not found")
+    return FileResponse(
+        path,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        filename=record.filename,
+    )
+
+
 @router.get("/conversations/{conversation_id}/documents/{document_id}/file")
 async def get_conversation_document_file(
     document_id: uuid.UUID,
@@ -265,6 +313,7 @@ async def send_voice_message(
     duration_seconds: float = Form(...),
     peaks: str = Form("[]"),
     reasoning_effort: str | None = Form(None),
+    attachment_ids: str = Form("[]"),
     context: UserContext = Depends(get_current_user_context),
     conversation: Conversation = Depends(require_conversation_access),
     db: AsyncSession = Depends(get_db),
@@ -288,11 +337,20 @@ async def send_voice_message(
     if len(peak_values) > _MAX_PEAK_VALUES or any(value < 0 or value > 1 for value in peak_values):
         raise BadRequestError("peaks must contain at most 128 normalised values in [0, 1]")
 
+    try:
+        attached = [uuid.UUID(value) for value in json.loads(attachment_ids)]
+    except (ValueError, TypeError, AttributeError):
+        raise BadRequestError("attachment_ids must be a JSON array of document ids")
+    if len(attached) > MAX_MESSAGE_ATTACHMENTS:
+        raise BadRequestError("Too many attachments")
+
     allowed_efforts = {"none", "minimal", "low", "medium", "high", "xhigh", "max"}
     if reasoning_effort and reasoning_effort not in allowed_efforts:
         raise BadRequestError("Unsupported reasoning_effort")
     effort = reasoning_effort or None
-    outcome = await service.send_voice_message(db, context, conversation, wav_bytes, duration_seconds, peak_values, effort)
+    outcome = await service.send_voice_message(
+        db, context, conversation, wav_bytes, duration_seconds, peak_values, effort, attached
+    )
     return VoiceMessageResponse(
         message=messages_for_reader([outcome.message], context.can_use_accounting)[0],
         turn_started=outcome.turn_started,

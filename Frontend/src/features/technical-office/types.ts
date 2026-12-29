@@ -37,7 +37,7 @@ export interface Statement {
   id: string;
   contract_id: string;
   type: StatementType;
-  section: StatementSection;
+  section: StatementSection | null;
   statement_no: string;
   period_from?: string | null;
   period_to?: string | null;
@@ -109,6 +109,9 @@ export interface Income {
   net_receivable_amount: string;
   cumulative_gross_before: string;
   workflow_status: IncomeWorkflow;
+  attachment_name?: string | null;
+  attachment_content_type?: string | null;
+  attachment_size?: number | null;
   created_at?: string | null;
   updated_at?: string | null;
   statement_type?: StatementType | null;
@@ -226,7 +229,7 @@ export interface ContractInput {
 
 export interface StatementInput {
   type: StatementType;
-  section: StatementSection;
+  section: StatementSection | null;
   statement_no: string;
   amount: string;
   period_from?: string | null;

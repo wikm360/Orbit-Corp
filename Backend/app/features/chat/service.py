@@ -14,12 +14,13 @@ from app.core.config import get_settings
 from app.core.database import async_session_factory
 from app.core.dependencies import UserContext
 from app.core.exceptions import BadRequestError, ConflictError, ForbiddenError
-from app.features.agent.engine import AgentEngine, AgentTurnResult
+from app.features.agent.engine import AgentEngine, AgentTurnResult, finalize_sql_roles
 from app.features.chat.financial import has_financial_artifacts, messages_for_reader
 from app.features.chat import turns
 from app.features.chat.models import Conversation, ConversationType, Message, MessageStatus, SenderType
 from app.features.chat.schemas import ConversationCreate, MessageRead
 from app.features.chat.ws import manager as ws_manager
+from app.features.documents.models import Document
 from app.features.projects.service import get_project
 from app.features.usage.service import is_blocked
 from app.providers.stt_provider import get_stt_provider
@@ -42,6 +43,11 @@ def _title_from_message(text: str) -> str:
     return cleaned[:_MAX_TITLE_LENGTH]
 
 
+def _title_source(text: str, attachments: list[Document]) -> str:
+    """What names a chat: the message text, or the first file's name for a message that is only files."""
+    return text if text.strip() or not attachments else attachments[0].filename
+
+
 async def _auto_title_on_first_message(
     db: AsyncSession, conversation: Conversation, first_message: str
 ) -> bool:
@@ -62,6 +68,41 @@ async def _auto_title_on_first_message(
     return True
 
 _agent_engine = AgentEngine()
+
+
+async def _pending_attachments(
+    db: AsyncSession, context: UserContext, conversation_id: uuid.UUID, attachment_ids: list[uuid.UUID]
+) -> list[Document]:
+    """The caller's own not-yet-sent uploads of this chat, in upload order. 400 if any id is something else."""
+    wanted = set(attachment_ids)
+    if not wanted:
+        return []
+    result = await db.execute(
+        select(Document)
+        .where(
+            Document.id.in_(wanted),
+            Document.conversation_id == conversation_id,
+            Document.uploaded_by == context.id,
+            Document.message_id.is_(None),
+        )
+        .order_by(Document.created_at, Document.filename)
+        .with_for_update()
+    )
+    documents = list(result.scalars().all())
+    if len(documents) != len(wanted):
+        raise BadRequestError("Some attachments are not available to send with this message")
+    return documents
+
+
+async def _save_user_message(db: AsyncSession, message: Message, attachments: list[Document]) -> None:
+    """Commits a user message together with the files sent with it."""
+    db.add(message)
+    if attachments:
+        await db.flush()
+        for document in attachments:
+            document.message_id = message.id
+    await db.commit()
+    await db.refresh(message)
 
 
 # ---------------------------------------------------------------------------
@@ -222,7 +263,11 @@ def effective_reasoning_effort(requested: str | None) -> str | None:
 
 
 async def begin_personal_turn(
-    context: UserContext, conversation_id: uuid.UUID | None, user_message: str, reasoning_effort: str | None = None
+    context: UserContext,
+    conversation_id: uuid.UUID | None,
+    user_message: str,
+    reasoning_effort: str | None = None,
+    attachment_ids: list[uuid.UUID] | None = None,
 ) -> turns.ActiveTurn:
     """Saves the user message and an empty `generating` assistant reply, then runs the turn as a detached task.
 
@@ -232,22 +277,21 @@ async def begin_personal_turn(
     starts, and the turn outlives the request anyway.
     """
     async with async_session_factory() as db:
+        if attachment_ids and conversation_id is None:
+            raise BadRequestError("Attachments belong to an existing conversation")
         conversation = await get_or_create_personal_conversation(db, context, conversation_id, user_message)
         await turns.fail_stale_turns(db, conversation.id)
         if turns.get_active_turn(conversation.id) is not None or await turns.has_fresh_generating_reply(db, conversation.id):
             raise ConflictError("The assistant is still answering in this conversation")
 
-        await _auto_title_on_first_message(db, conversation, user_message)
-        db.add(
-            Message(
-                conversation_id=conversation.id,
-                sender_type=SenderType.USER,
-                sender_id=context.id,
-                content=user_message,
-            )
-        )
+        attachments = await _pending_attachments(db, context, conversation.id, attachment_ids or [])
+        await _auto_title_on_first_message(db, conversation, _title_source(user_message, attachments))
         # Two commits on purpose: both rows would otherwise share one `now()` and the reply could sort before the question.
-        await db.commit()
+        await _save_user_message(
+            db,
+            Message(conversation_id=conversation.id, sender_type=SenderType.USER, sender_id=context.id, content=user_message),
+            attachments,
+        )
         reply = Message(
             conversation_id=conversation.id,
             sender_type=SenderType.ASSISTANT,
@@ -310,6 +354,7 @@ async def _run_personal_turn(turn: turns.ActiveTurn, context: UserContext, reaso
             turn.engine_running = False
 
         checkpoint.cancel()
+        finalize_sql_roles(result.artifacts)  # a stopped/failed turn never reached the engine's own call
         turn.close_steps("failed" if status == MessageStatus.FAILED else "completed")
         try:
             async with async_session_factory() as db:
@@ -465,12 +510,14 @@ async def _follow_reply_row(conversation_id: uuid.UUID, message_id: uuid.UUID | 
 async def post_group_message(
     db: AsyncSession, context: UserContext, conversation: Conversation, content: str, audio: "VoiceAudio | None" = None,
     reasoning_effort: str | None = None,
+    attachment_ids: list[uuid.UUID] | None = None,
 ) -> Message:
     """Persists then broadcasts a human message. If it starts with the AI
     trigger token, schedules the assistant's reply as a background task that
     streams and broadcasts on its own (not part of this response).
     `audio` attaches the recording of a voice message (content is its transcript)."""
-    retitled = await _auto_title_on_first_message(db, conversation, content)
+    attachments = await _pending_attachments(db, context, conversation.id, attachment_ids or [])
+    retitled = await _auto_title_on_first_message(db, conversation, _title_source(content, attachments))
     audio_kwargs = audio.message_fields() if audio else {}
     message = Message(
         conversation_id=conversation.id,
@@ -479,9 +526,7 @@ async def post_group_message(
         content=content,
         **audio_kwargs,
     )
-    db.add(message)
-    await db.commit()
-    await db.refresh(message)
+    await _save_user_message(db, message, attachments)
 
     await ws_manager.broadcast(
         conversation.id, {"event": "message", "message": _serialize_message(message)}
@@ -546,6 +591,7 @@ async def _generate_group_ai_reply(
 
         partial_text: list[str] = []
         seen_artifacts: list[dict] = []
+        steps: list[dict] = []
 
         async def on_agent_event(event: str, data: dict) -> None:
             # Wire-compatible with the client's existing broadcast event names.
@@ -553,6 +599,7 @@ async def _generate_group_ai_reply(
                 seen_artifacts.append(data["artifact"])  # delivered with the final message
                 return
             if event == "agent_activity":
+                turns.record_step(steps, data)
                 await ws_manager.broadcast(
                     conversation_id,
                     {
@@ -574,8 +621,10 @@ async def _generate_group_ai_reply(
 
         try:
             result = await _agent_engine.run_agent_loop(db, conversation, context, on_agent_event, reasoning_effort)
+            turns.close_steps(steps)
         except Exception:
             logger.exception("Group agent turn failed in conversation %s", conversation_id)
+            turns.close_steps(steps, "failed")
             result = _failed_turn_result("".join(partial_text), seen_artifacts)
 
         assistant_message = Message(
@@ -586,6 +635,7 @@ async def _generate_group_ai_reply(
             artifacts=result.artifacts,
             contains_financial=has_financial_artifacts(result.artifacts),
             unverified_numbers=result.unverified_numbers or None,  # persisted so the guard warning survives reloads
+            steps=steps,
             reply_to_message_id=trigger_message_id,
         )
         db.add(assistant_message)
@@ -642,6 +692,7 @@ async def send_voice_message(
     duration_seconds: float,
     peaks: list[float],
     reasoning_effort: str | None = None,
+    attachment_ids: list[uuid.UUID] | None = None,
 ) -> VoiceSendOutcome:
     """Transcribes a voice clip, saves it as a regular message and starts the AI turn.
 
@@ -666,7 +717,8 @@ async def send_voice_message(
     audio = VoiceAudio(path=audio_path, duration_seconds=duration_seconds, peaks=peaks, transcription_status=transcription_status)
 
     if conversation.type == ConversationType.PERSONAL:
-        retitled = await _auto_title_on_first_message(db, conversation, transcript)
+        attachments = await _pending_attachments(db, context, conversation.id, attachment_ids or [])
+        await _auto_title_on_first_message(db, conversation, _title_source(transcript, attachments))
         message = Message(
             conversation_id=conversation.id,
             sender_type=SenderType.USER,
@@ -674,9 +726,7 @@ async def send_voice_message(
             content=transcript,
             **audio.message_fields(),
         )
-        db.add(message)
-        await db.commit()
-        await db.refresh(message)
+        await _save_user_message(db, message, attachments)
         if transcription_status != "completed":
             return VoiceSendOutcome(message=message, turn_started=False, assistant_message_id=None)
         try:
@@ -686,7 +736,9 @@ async def send_voice_message(
             return VoiceSendOutcome(message=message, turn_started=False, assistant_message_id=None)
         return VoiceSendOutcome(message=message, turn_started=True, assistant_message_id=turn.message_id)
 
-    message = await post_group_message(db, context, conversation, transcript, audio=audio, reasoning_effort=reasoning_effort)
+    message = await post_group_message(
+        db, context, conversation, transcript, audio=audio, reasoning_effort=reasoning_effort, attachment_ids=attachment_ids
+    )
     return VoiceSendOutcome(message=message, turn_started=False, assistant_message_id=None)
 
 

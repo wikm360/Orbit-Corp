@@ -51,6 +51,21 @@ def sse_frame(event: str, data: dict) -> str:
     return f"event: {event}\ndata: {json.dumps(data)}\n\n"
 
 
+def record_step(steps: list[dict], data: dict) -> None:
+    """Appends an `agent_activity` event to a turn's step list (the shape stored in `messages.steps`)."""
+    step = {k: data[k] for k in ("status", "tool", "args") if data.get(k) is not None}
+    if steps and all(steps[-1].get(k) == step.get(k) for k in ("status", "tool", "args")):
+        return
+    close_steps(steps)
+    steps.append({"id": str(len(steps)), **step, "state": "running", "timestamp": int(time.time() * 1000)})
+
+
+def close_steps(steps: list[dict], state: str = "completed") -> None:
+    for step in steps:
+        if step["state"] == "running":
+            step["state"] = state
+
+
 @dataclass(eq=False)
 class ActiveTurn:
     conversation_id: uuid.UUID
@@ -100,7 +115,7 @@ class ActiveTurn:
     def record(self, event: str, data: dict) -> None:
         """Folds an agent event into the partial state that is checkpointed and sent as a snapshot."""
         if event == "agent_activity":
-            self._record_step(data)
+            record_step(self.steps, data)
         elif event == "delta":
             self.partial.append(data["content"])
         elif event == "artifact":
@@ -113,20 +128,8 @@ class ActiveTurn:
                 self.artifacts[index] = artifact
         self.dirty = True
 
-    def _record_step(self, data: dict) -> None:
-        last = self.steps[-1] if self.steps else None
-        step = {k: data[k] for k in ("status", "tool", "args") if data.get(k) is not None}
-        if last and all(last.get(k) == step.get(k) for k in ("status", "tool", "args")):
-            return
-        for existing in self.steps:
-            if existing["state"] == "running":
-                existing["state"] = "completed"
-        self.steps.append({"id": str(len(self.steps)), **step, "state": "running", "timestamp": int(time.time() * 1000)})
-
     def close_steps(self, state: str = "completed") -> None:
-        for step in self.steps:
-            if step["state"] == "running":
-                step["state"] = state
+        close_steps(self.steps, state)
 
     def text(self) -> str:
         return "".join(self.partial)

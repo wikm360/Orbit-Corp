@@ -2,11 +2,11 @@
 
 /** Create/edit an income letter: editable deduction rates with a receipt-style live calculation next to the form. */
 
-import { Input } from "antd";
-import { useMemo, useState } from "react";
+import { Input, Modal } from "antd";
+import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 
-import { technicalOfficeApi } from "../../api/technicalOfficeApi";
+import { downloadTechnicalOfficeFile, technicalOfficeApi } from "../../api/technicalOfficeApi";
 import { useToast } from "../../hooks/useToast";
 import { formatNumber, formatRial, isValidJalaliDate, previewIncome } from "../../lib/format";
 import type { Income, IncomeInput } from "../../types";
@@ -38,8 +38,9 @@ async function searchStatements(text: string, contractId?: string): Promise<(Rem
 /** `statementAmount` pre-fills the gross of a new letter when the statement is already known (opened from a statement row). */
 export function IncomeFormDialog({ statementId, statementAmount, contractId, income, onClose, onSaved }: { statementId?: string; statementAmount?: string; /** Limits the statement picker to one contract. */ contractId?: string; income?: Income | null; onClose: () => void; onSaved: () => void }) {
   const toast = useToast();
-  const needsStatementPicker = !statementId && !income;
+  const [savedIncome, setSavedIncome] = useState(income ?? null);
   const [selectedStatementId, setSelectedStatementId] = useState<string | undefined>(statementId ?? income?.statement_id);
+  const needsStatementPicker = !statementId && !savedIncome;
   const [form, setForm] = useState({
     gross_amount: income?.gross_amount ?? (statementAmount ? String(statementAmount).replace(/\.00$/, "") : ""),
     letter_no: income?.letter_no ?? "",
@@ -56,6 +57,14 @@ export function IncomeFormDialog({ statementId, statementAmount, contractId, inc
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [apiError, setApiError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
+  const [removeAttachment, setRemoveAttachment] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewBusy, setPreviewBusy] = useState(false);
+
+  useEffect(() => () => {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+  }, [previewUrl]);
 
   const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => setForm((current) => ({ ...current, [key]: value }));
 
@@ -97,15 +106,50 @@ export function IncomeFormDialog({ statementId, statementAmount, contractId, inc
       vat_amount: overrides.vat_amount || null,
     };
     try {
-      if (income) await technicalOfficeApi.updateIncome(income.id, payload);
-      else await technicalOfficeApi.createIncome(selectedStatementId!, payload);
-      toast.success(income ? "نامهٔ درآمد ذخیره شد" : "نامهٔ درآمد ثبت شد");
+      const saved = savedIncome
+        ? await technicalOfficeApi.updateIncome(savedIncome.id, payload)
+        : await technicalOfficeApi.createIncome(selectedStatementId!, payload);
+      setSavedIncome(saved);
+      let updated = saved;
+      if (removeAttachment && saved.attachment_name) {
+        await technicalOfficeApi.deleteIncomeAttachment(saved.id);
+        updated = { ...saved, attachment_name: null, attachment_content_type: null, attachment_size: null };
+      } else if (attachmentFile) {
+        updated = await technicalOfficeApi.replaceIncomeAttachment(saved.id, attachmentFile);
+      }
+      setSavedIncome(updated);
+      toast.success(savedIncome ? "نامهٔ درآمد ذخیره شد" : "نامهٔ درآمد ثبت شد");
       onSaved();
       onClose();
     } catch (caught) {
       setApiError(caught instanceof Error ? caught.message : "ذخیره ناموفق بود");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function previewAttachment() {
+    if (!savedIncome?.attachment_name || !/\.(pdf|jpe?g|png|gif|webp)$/i.test(savedIncome.attachment_name)) return;
+    setPreviewBusy(true);
+    try {
+      const blob = await technicalOfficeApi.getIncomeAttachment(savedIncome.id);
+      setPreviewUrl(URL.createObjectURL(blob));
+    } catch (caught) {
+      toast.error(caught, "نمایش پیوست ناموفق بود");
+    } finally {
+      setPreviewBusy(false);
+    }
+  }
+
+  async function downloadAttachment() {
+    if (!savedIncome?.attachment_name) return;
+    try {
+      await downloadTechnicalOfficeFile(
+        `/technical-office/incomes/${savedIncome.id}/attachment`,
+        savedIncome.attachment_name,
+      );
+    } catch (caught) {
+      toast.error(caught, "دانلود پیوست ناموفق بود");
     }
   }
 
@@ -122,13 +166,14 @@ export function IncomeFormDialog({ statementId, statementAmount, contractId, inc
         <div data-sign="plus"><dt>ارزش افزوده</dt><dd>{formatNumber(preview.vat)}</dd></div>
         <div className="to-receipt__total"><dt>خالص بستانکاری</dt><dd>{formatRial(preview.netReceivable)}</dd></div>
       </dl>
-      {income && <p className="to-receipt__note">تجمعی پیش از این نامه: {formatRial(income.cumulative_gross_before)}</p>}
+      {savedIncome && <p className="to-receipt__note">تجمعی پیش از این نامه: {formatRial(savedIncome.cumulative_gross_before)}</p>}
       <p className="to-receipt__note">مقدار نهایی پس از ذخیره از سرور می‌آید.</p>
     </div>
   );
 
   return (
-    <FormDialog title={income ? "ویرایش نامهٔ درآمد" : "ثبت درآمد جدید"} onClose={onClose} onSubmit={submit} saving={saving} error={apiError} side={receipt} width="max-w-4xl">
+    <>
+    <FormDialog title={savedIncome ? "ویرایش نامهٔ درآمد" : "ثبت درآمد جدید"} onClose={onClose} onSubmit={submit} saving={saving} error={apiError} side={receipt} width="max-w-4xl">
       <FormSection title="صورت‌وضعیت و نامه">
         {needsStatementPicker && (
           <Field label="صورت‌وضعیت" htmlFor="income-statement" required error={errors.statement} className="to-field--wide">
@@ -194,6 +239,46 @@ export function IncomeFormDialog({ statementId, statementAmount, contractId, inc
           })}
         </div>
       </FormSection>
+
+      <FormSection title="پیوست درآمد" description="یک فایل برای این درآمد بارگذاری کنید. انتخاب فایل تازه، پیوست فعلی را جایگزین می‌کند.">
+        {savedIncome?.attachment_name && !removeAttachment && (
+          <div className="to-attachment">
+            <span className="to-attachment__name" title={savedIncome.attachment_name}>{savedIncome.attachment_name}</span>
+            {/\.(pdf|jpe?g|png|gif|webp)$/i.test(savedIncome.attachment_name) && (
+              <button type="button" className="to-link" disabled={previewBusy} onClick={() => void previewAttachment()}>
+                {previewBusy ? "در حال دریافت…" : "نمایش"}
+              </button>
+            )}
+            <button type="button" className="to-link" onClick={() => void downloadAttachment()}>دانلود</button>
+            <button type="button" className="to-link" onClick={() => { setRemoveAttachment(true); setAttachmentFile(null); }}>
+              حذف پیوست
+            </button>
+          </div>
+        )}
+        {removeAttachment && <p className="to-field__hint">پیوست فعلی پس از ذخیره حذف می‌شود.</p>}
+        <Field label={savedIncome?.attachment_name && !removeAttachment ? "جایگزینی پیوست" : "انتخاب فایل"} htmlFor="income-attachment" hint="حداکثر اندازهٔ مجاز در سرور اعمال می‌شود.">
+          <input
+            id="income-attachment"
+            type="file"
+            onChange={(event) => {
+              setAttachmentFile(event.target.files?.[0] ?? null);
+              if (event.target.files?.length) setRemoveAttachment(false);
+            }}
+          />
+        </Field>
+        {attachmentFile && <p className="to-field__hint">فایل انتخاب‌شده: {attachmentFile.name}</p>}
+      </FormSection>
     </FormDialog>
+    <Modal
+      title={savedIncome?.attachment_name ?? "پیوست درآمد"}
+      open={Boolean(previewUrl)}
+      onCancel={() => setPreviewUrl(null)}
+      footer={null}
+      width="min(92vw, 1100px)"
+      destroyOnHidden
+    >
+      {previewUrl && <iframe title="پیوست درآمد" src={previewUrl} className="to-attachment__preview" />}
+    </Modal>
+    </>
   );
 }

@@ -525,6 +525,10 @@ def _prepare_sql(sql: str) -> tuple[str, list[str], list[str]]:
     if not isinstance(tree, (exp.Select, exp.Union, exp.Subquery)):
         raise BadRequestError("Only SELECT statements are allowed")
 
+    # T-SQL habit of the model (the accounting tools speak T-SQL): N'...' is a syntax error in SQLite.
+    for national in list(tree.find_all(exp.National)):
+        national.replace(exp.Literal.string(national.name))
+
     literals: list[str] = []
     for literal in tree.find_all(exp.Literal):
         if literal.is_string:
