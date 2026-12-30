@@ -32,6 +32,7 @@
 | همگام‌سازی بکاپ FULL/DIFF راهکاران از SMB و وضعیت restore | [flows/rahkaran-backup-sync.md](flows/rahkaran-backup-sync.md) |
 | دفتر فنی، قرارداد، صورت‌وضعیت و درآمد | [flows/technical-office.md](flows/technical-office.md) |
 | انتقال دیتای گزارش‌های حجم از سیستم لوکال به سرور | [ops/vr-data-promotion.md](ops/vr-data-promotion.md) |
+| ماژول مکاتبات: طرح ورود داده‌ی اتوماسیون فرزین (هنوز پیاده نشده) | [correspondence-plan.md](correspondence-plan.md) |
 | برنامه و وضعیت تحلیل عملکرد/هزینه‌ی گزارش‌های حجم | [volume-analytics-plan.md](volume-analytics-plan.md) |
 | آزمایشگاه آنالیز داده (ماژول مستقل `data_lab`؛ فاز ۰ و ۱ پیاده شده) | [flows/data-lab.md](flows/data-lab.md) + طرح و وضعیت: [`../../Analytics-Suite/`](../../Analytics-Suite/progress/STATUS.md) |
 | یافته‌های ممیزی دیتابیس، فایل‌های منبع و پارسر تحلیل گزارش حجم | [volume-analytics-audit.md](volume-analytics-audit.md) |

@@ -69,6 +69,98 @@ def test_parser_accepts_xlsx_and_zwnj_free_headers():
     assert result.rows[0].is_final is True
 
 
+def test_legacy_project_per_sheet_xlsx_extracts_delta_amounts_and_formulas():
+    workbook = openpyxl.Workbook()
+    sheet = workbook.active
+    sheet.title = "پروژه آزمایشی"
+    sheet["A1"] = "شرح پروژه"
+    sheet["A2"], sheet["D2"], sheet["G2"] = "وضعیت", "تعدیل", "مابه التفاوت"
+    sheet["A3"], sheet["B3"], sheet["C3"] = "پیمانکار", "مشاور", "کارفرما"
+
+    # Status cumulative totals: 100, then 250 with no period, then a formula to 300.
+    sheet["C4"], sheet["A5"], sheet["A6"] = 1, "منتهی به 1404/01/31", 100
+    sheet["B7"], sheet["A9"] = 2, 250
+    sheet["C10"], sheet["A11"], sheet["A12"] = 3, "1404/03/31", "=A9+50"
+    # Adjustment cumulative total decreases, representing a correction.
+    sheet["F4"], sheet["D5"], sheet["D6"] = 1, "1404/01/31", 200
+    sheet["D7"], sheet["E7"], sheet["D8"], sheet["D9"] = "قطعی", 2, "1404/02/31", 150
+
+    payload = io.BytesIO()
+    workbook.save(payload)
+    result = parse_statements_csv(payload.getvalue(), "legacy.xlsx")
+    assert result.errors == [] and len(result.rows) == 5
+    status = [row for row in result.rows if row.type == "وضعیت"]
+    assert [str(row.amount) for row in status] == ["100", "150", "50"]
+    assert status[1].period_to is None  # missing period is retained as NULL
+    adjustment = [row for row in result.rows if row.type == "تعدیل"]
+    assert str(adjustment[1].amount) == "-50" and adjustment[1].is_final
+
+
+@pytest.mark.asyncio
+async def test_legacy_workbook_import_matches_existing_contract_by_sheet_name(client, db_session):
+    ((root, _), _) = await make_super_admin_and_user(client)
+    wrong_contract = await client.post(
+        "/api/v1/technical-office/contracts",
+        json={
+            "contract_no": "393/3120",
+            "contractor_company": "پیمانکار قطعه اول",
+            "project_name": "احداث باند دوم محور خرامه نیریز",
+        },
+        headers=root,
+    )
+    correct_contract = await client.post(
+        "/api/v1/technical-office/contracts",
+        json={
+            "contract_no": "7911",
+            "contractor_company": "پیمانکار قطعه دوم",
+            "project_name": "طراحی و بهسازی قطعه 2 محور خرامه-نیریز در استان فارس",
+            "contract_date": "1403/12/01",
+        },
+        headers=root,
+    )
+    assert wrong_contract.status_code == 201 and correct_contract.status_code == 201
+
+    workbook = openpyxl.Workbook()
+    sheet = workbook.active
+    sheet.title = "خرامه نیریز - قطعه دو"
+    sheet["A1"] = "خرامه نی‌ریز"
+    sheet["A2"] = "وضعیت"
+    sheet["A3"], sheet["B3"], sheet["C3"] = "پیمانکار", "مشاور", "کارفرما"
+    sheet["C4"] = 1
+    sheet["A5"] = "منتهی به 1404/01/31"
+    sheet["A6"] = 100
+    sheet["C7"] = 2
+    sheet["A8"] = "منتهی به 1404/02/31"
+    sheet["A9"] = 250
+    payload = io.BytesIO()
+    workbook.save(payload)
+
+    dry_run = await client.post(
+        "/api/v1/technical-office/import/statements",
+        files={"file": ("legacy.xlsx", payload.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+        headers=root,
+    )
+    assert dry_run.status_code == 200
+    assert dry_run.json()["new_count"] == 2 and dry_run.json()["error_count"] == 0, dry_run.json()
+
+    applied = await client.post(
+        "/api/v1/technical-office/import/statements?dry_run=false",
+        files={"file": ("legacy.xlsx", payload.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+        headers=root,
+    )
+    assert applied.status_code == 200 and applied.json()["new_count"] == 2
+    from sqlalchemy import select
+
+    from app.features.technical_office.models import ToStatement
+
+    statements = (await db_session.scalars(select(ToStatement).order_by(ToStatement.statement_no))).all()
+    assert [(s.statement_no, str(s.amount), s.period_from, s.period_to) for s in statements] == [
+        ("1", "100.00", "1403/12/01", "1404/01/31"),
+        ("2", "150.00", "1404/01/31", "1404/02/31"),
+    ]
+    assert all(str(s.contract_id) == correct_contract.json()["id"] for s in statements)
+
+
 @pytest.mark.asyncio
 async def test_contracts_import_dry_run_then_apply_with_duplicates_and_matching(client, db_session):
     ((root, _), (plain, _)) = await make_super_admin_and_user(client)

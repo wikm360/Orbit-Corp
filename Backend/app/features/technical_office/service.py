@@ -10,6 +10,7 @@
 """
 
 import asyncio
+import re
 import uuid
 from collections import Counter
 from datetime import datetime, timezone
@@ -1504,6 +1505,63 @@ def _similarity(a: str | None, b: str | None) -> float:
     return SequenceMatcher(None, " ".join(a.split()), " ".join(b.split())).ratio()
 
 
+_PROJECT_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+_PROJECT_STOPWORDS = {
+    "احداث", "اجرا", "اجرای", "عملیات", "عملیاتِ", "تکمیل", "بهسازی", "ساخت", "ساختِ",
+    "پروژه", "قرارداد", "راه", "راههای", "راههایروستایی", "روستایی", "محور", "مسیر",
+    "سازی", "شهرستان", "استان", "واقع", "در", "و", "به", "از", "حدفاصل",
+    "محدوده", "خط", "آب", "معدن", "مجتمع", "صنعتی", "فقره", "طرفین", "تونل",
+}
+
+
+def _project_tokens(value: str | None) -> set[str]:
+    text = (value or "").translate(_PROJECT_DIGITS).lower()
+    text = text.translate(str.maketrans({"ي": "ی", "ى": "ی", "ك": "ک", "ۀ": "ه", "ة": "ه"}))
+    text = text.replace("\u200c", " ").replace("ـ", " ")
+    text = re.sub(r"سر\s*بیشه", "سربیشه", text)
+    text = re.sub(r"گیلان\s*غرب", "گیلانغرب", text)
+    text = re.sub(r"کنار\s*تخته", "کنارتخته", text)
+    text = re.sub(r"نی\s*ریز", "نیریز", text)
+    words = re.findall(r"[0-9a-zآ-ی]+", text)
+    number_words = {"یک": "1", "اول": "1", "دو": "2", "دوم": "2", "سه": "3", "سوم": "3", "چهار": "4", "چهارم": "4"}
+    return {number_words.get(word, word) for word in words if word not in _PROJECT_STOPWORDS}
+
+
+def _legacy_project_similarity(aliases: list[str], contract: ToContract) -> float:
+    """Match both legacy sheet labels and A1 descriptions against technical-office contracts."""
+    candidate_names = [name for name in (contract.project_name, contract.name) if name]
+    if not candidate_names:
+        return 0.0
+    # Prefer the alias carrying more project-specific words. Otherwise a generic A1
+    # like «خرامه نیریز» can override the more precise sheet name «خرامه نیریز - قطعه دو».
+    token_counts = {alias: len(_project_tokens(alias)) for alias in aliases}
+    max_token_count = max(token_counts.values(), default=0)
+    specific_aliases = [alias for alias in aliases if token_counts[alias] == max_token_count]
+    score = 0.0
+    alias_numbers = {
+        number for alias in specific_aliases
+        for number in re.findall(r"(?<!\d)\d{4,}(?!\d)", alias.translate(_PROJECT_DIGITS))
+    }
+    contract_digits = re.sub(r"\D", "", (contract.contract_no or "").translate(_PROJECT_DIGITS))
+    if any(number in contract_digits for number in alias_numbers):
+        score = 1.0
+    for alias in specific_aliases:
+        normalized_alias = "".join(sorted(_project_tokens(alias)))
+        alias_tokens = _project_tokens(alias)
+        for name in candidate_names:
+            normalized_name = "".join(sorted(_project_tokens(name)))
+            name_tokens = _project_tokens(name)
+            if normalized_alias and normalized_name and (
+                normalized_alias in normalized_name or normalized_name in normalized_alias
+            ):
+                score = max(score, 0.98)
+            if alias_tokens:
+                coverage = len(alias_tokens & name_tokens) / len(alias_tokens)
+                score = max(score, coverage * 0.96)
+                score = max(score, SequenceMatcher(None, normalized_alias, normalized_name).ratio())
+    return score
+
+
 async def _match_project_text(db: AsyncSession, project_name: str | None) -> dict | None:
     """Best fuzzy text match of «نام پروژه» against Orbit projects and existing contract names.
 
@@ -1612,14 +1670,62 @@ async def import_statements(db: AsyncSession, data: bytes, filename: str | None,
         if section is None:
             existing_blank_keys.add((cid, type_value, no, amount))
 
+    statement_counts = dict((await db.execute(
+        select(ToStatement.contract_id, func.count(ToStatement.id)).group_by(ToStatement.contract_id)
+    )).all())
+
     project_matches, new_rows = [], []
     seen_in_file: set[tuple] = set()
     duplicates = 0
     for row in parsed.rows:
-        if not row.contract_no:
-            errors.append({"row": row.row, "error": "missing contract number"})
-            continue
-        candidates = contracts_by_no.get(row.contract_no, [])
+        if row.contract_no:
+            candidates = contracts_by_no.get(row.contract_no, [])
+        else:
+            # Legacy project-per-sheet workbooks do not carry a contract number. Resolve
+            # against existing technical-office contracts by project name, never by creating
+            # an implicit contract with a fabricated number.
+            aliases = row.project_aliases or ([row.project_name] if row.project_name else [])
+            explicit_numbers = [
+                number.translate(_PROJECT_DIGITS)
+                for alias in aliases
+                for number in re.findall(r"قرارداد\s*([0-9۰-۹]{4,})", alias)
+            ]
+            exact_number_matches = [
+                c for c in all_contracts
+                if any(number in re.sub(r"\D", "", (c.contract_no or "").translate(_PROJECT_DIGITS))
+                       for number in explicit_numbers)
+            ]
+            if exact_number_matches:
+                candidates = exact_number_matches
+                best_ratio = 1.0
+                close = exact_number_matches
+            else:
+                ranked = sorted(
+                    ((_legacy_project_similarity(aliases, c), c) for c in all_contracts),
+                    key=lambda item: item[0], reverse=True,
+                )
+                best_ratio = ranked[0][0] if ranked else 0.0
+                close = [contract for ratio, contract in ranked if best_ratio - ratio < 0.015]
+                candidates = []
+                if best_ratio >= _IMPORT_MATCH_CONFIDENT and len(close) > 1:
+                    populated = [c for c in close if statement_counts.get(c.id, 0) > 0]
+                    if len(populated) == 1:
+                        close = populated
+            if best_ratio >= _IMPORT_MATCH_CONFIDENT and len(close) == 1:
+                candidates = [close[0]]
+            else:
+                errors.append({
+                    "row": row.row,
+                    "project_name": row.project_name,
+                    "project_aliases": aliases,
+                    "error": "project name did not identify one existing contract confidently",
+                    "best_similarity": round(best_ratio, 3),
+                    "candidate_contracts": [
+                        {"contract_no": c.contract_no, "project_name": c.project_name or c.name}
+                        for c in close[:5]
+                    ],
+                })
+                continue
         if len(candidates) > 1:
             # Same number at several companies: pick the contract whose project name matches best.
             candidates = sorted(candidates, key=lambda c: _similarity(row.project_name, c.project_name or c.name), reverse=True)
@@ -1640,7 +1746,8 @@ async def import_statements(db: AsyncSession, data: bytes, filename: str | None,
             if match is not None:
                 project_matches.append({"row": row.row, "project_name": row.project_name, **match})
         number = row.statement_no or ""
-        statement_key = (row.contract_no, row.type, row.section, number, row.amount if row.section is None else None)
+        statement_key = (contract.id if contract is not None else row.contract_no or row.project_name,
+                         row.type, row.section, number, row.amount if row.section is None else None)
         if statement_key in seen_in_file:
             duplicates += 1
             continue

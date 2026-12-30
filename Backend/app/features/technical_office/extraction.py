@@ -5,6 +5,7 @@ export column names so output ↔ input stay interchangeable) or XLSX. Header ce
 normalized (ZWNJ / extra spaces) before matching; **values are stored verbatim**.
 """
 
+import ast
 import csv
 import io
 import re
@@ -72,9 +73,15 @@ def split_period(value: object) -> tuple[str | None, str | None]:
     text = normalize_text(value).translate(_DIGITS)
     if not text:
         return None, None
-    match = re.match(r"^(\d{4}/\d{1,2}/\d{1,2})\s*(?:تا|-|الی)\s*(\d{4}/\d{1,2}/\d{1,2})$", text)
-    if match:
-        return match.group(1), match.group(2)
+    # Legacy sheets prepend phrases such as «منتهی به» and contain occasional
+    # punctuation typos like 1403/06./31. Extract the date tokens while preserving
+    # their written order; two tokens mean an explicit range, one means period_to.
+    dates = re.findall(r"\d{4}\s*/\s*\d{1,2}\s*\.?\s*/\s*\d{1,2}", text)
+    normalized = [re.sub(r"\s+", "", item).replace(".", "") for item in dates]
+    if len(normalized) >= 2:
+        return normalized[0], normalized[1]
+    if normalized:
+        return None, normalized[0]
     return None, text
 
 
@@ -135,6 +142,7 @@ class ContractRow:
 class StatementRow:
     row: int
     project_name: str | None = None
+    project_aliases: list[str] = field(default_factory=list)
     contract_no: str | None = None
     type: str | None = None  # canonical «وضعیت/تعدیل/مابه‌التفاوت»
     section: str | None = None  # blank stays blank; never guessed
@@ -325,6 +333,10 @@ def parse_contracts_csv(data: bytes | str, filename: str | None = None) -> Parse
 
 def parse_statements_csv(data: bytes | str, filename: str | None = None) -> ParseResult:
     """Statements workbook → StatementRows + per-row errors (unknown type / invalid amount)."""
+    if isinstance(data, (bytes, bytearray)) and (filename or "").lower().endswith(".xlsx"):
+        legacy = parse_legacy_statements_xlsx(bytes(data))
+        if legacy is not None:
+            return legacy
     result = ParseResult()
     for index, row in enumerate(_read_rows(data, filename), start=2):
         try:
@@ -362,6 +374,133 @@ def parse_statements_csv(data: bytes | str, filename: str | None = None) -> Pars
         except (ValueError, TypeError) as exc:
             result.errors.append({"row": index, "error": str(exc)})
     return result
+
+
+def _legacy_formula_value(sheet, coordinate: str, cache: dict[str, Decimal], active: set[str]) -> Decimal:
+    """Evaluate the arithmetic and cell-reference formulas used by the legacy workbook."""
+    if coordinate in cache:
+        return cache[coordinate]
+    if coordinate in active:
+        raise ValueError(f"circular formula at {coordinate}")
+    active.add(coordinate)
+    value = sheet[coordinate].value
+    if isinstance(value, (int, float, Decimal)):
+        result = Decimal(str(value))
+    elif isinstance(value, str) and value.startswith("="):
+        expression = value[1:]
+        refs = set(re.findall(r"\$?[A-Z]{1,3}\$?\d+", expression))
+        for ref in sorted(refs, key=len, reverse=True):
+            normalized = ref.replace("$", "")
+            replacement = str(_legacy_formula_value(sheet, normalized, cache, active))
+            expression = re.sub(rf"(?<![A-Z0-9_]){re.escape(ref)}(?![A-Z0-9_])", replacement, expression)
+        try:
+            tree = ast.parse(expression, mode="eval")
+        except SyntaxError as exc:
+            raise ValueError(f"unsupported formula at {coordinate}") from exc
+
+        def evaluate(node):
+            if isinstance(node, ast.Expression):
+                return evaluate(node.body)
+            if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+                return Decimal(str(node.value))
+            if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Sub, ast.Mult, ast.Div)):
+                left, right = evaluate(node.left), evaluate(node.right)
+                return {ast.Add: lambda: left + right, ast.Sub: lambda: left - right,
+                        ast.Mult: lambda: left * right, ast.Div: lambda: left / right}[type(node.op)]()
+            if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
+                value = evaluate(node.operand)
+                return value if isinstance(node.op, ast.UAdd) else -value
+            raise ValueError(f"unsupported formula at {coordinate}")
+
+        result = evaluate(tree)
+    else:
+        parsed = parse_amount(value)
+        if parsed is None:
+            raise ValueError(f"empty formula reference {coordinate}")
+        result = parsed
+    active.remove(coordinate)
+    cache[coordinate] = result
+    return result
+
+
+def parse_legacy_statements_xlsx(data: bytes) -> ParseResult | None:
+    """Parse the old project-per-sheet workbook with three horizontal type blocks.
+
+    Returns None when the workbook does not have the legacy layout, allowing the regular
+    header-based XLSX parser to handle it.
+    """
+    workbook = load_workbook(io.BytesIO(data), data_only=False, read_only=False)
+    result = ParseResult()
+    recognized = False
+    try:
+        for sheet in workbook.worksheets:
+            type_by_block: dict[int, str] = {}
+            for block, col in enumerate((1, 4, 7)):
+                raw_type = normalize_header(sheet.cell(2, col).value).replace(" ", "")
+                if raw_type == "وضعیت":
+                    type_by_block[block] = "وضعیت"
+                elif raw_type == "تعدیل":
+                    type_by_block[block] = "تعدیل"
+                elif raw_type in ("مابهالتفاوت", "مابه‌التفاوت"):
+                    type_by_block[block] = "مابه‌التفاوت"
+            if not type_by_block:
+                continue
+            recognized = True
+            # The workbook convention identifies a project by its tab name; A1 is a
+            # descriptive title and can differ (or be abbreviated) from the project key.
+            project_name = sheet.title.strip() or normalize_text(sheet["A1"].value)
+            project_aliases = list(dict.fromkeys(
+                name for name in (project_name, normalize_text(sheet["A1"].value)) if name
+            ))
+            for block, base_col in enumerate((1, 4, 7)):
+                type_name = type_by_block.get(block)
+                if not type_name:
+                    continue
+                cumulative_before: Decimal | None = None
+                # Each record occupies a fixed three-row group: number, period, amount.
+                for number_row in range(4, sheet.max_row - 1, 3):
+                    role_values = [sheet.cell(number_row, c).value for c in range(base_col, base_col + 3)]
+                    numbers = []
+                    final_marker = False
+                    for value in role_values:
+                        text = normalize_text(value).translate(_DIGITS)
+                        if "قطعی" in text:
+                            final_marker = True
+                        if isinstance(value, (int, float, Decimal)) and float(value).is_integer() and abs(float(value)) < 10000:
+                            numbers.append(str(int(value)))
+                        elif text.isdigit() and len(text) <= 4:
+                            numbers.append(text)
+                    # The number is recorded in exactly one of the three reviewer columns.
+                    if len(numbers) != 1:
+                        continue
+                    period_raw = sheet.cell(number_row + 1, base_col).value
+                    amount_cell = sheet.cell(number_row + 2, base_col)
+                    if period_raw in (None, "") and amount_cell.value in (None, ""):
+                        continue
+                    try:
+                        cumulative = _legacy_formula_value(sheet, amount_cell.coordinate, {}, set())
+                        amount = cumulative if cumulative_before is None else cumulative - cumulative_before
+                        # Even when the date is missing, this cumulative value is still the
+                        # baseline for the next statement's delta.
+                        cumulative_before = cumulative
+                        period_from, period_to = split_period(period_raw)
+                        result.rows.append(StatementRow(
+                            row=number_row,
+                            project_name=project_name,
+                            project_aliases=project_aliases,
+                            type=type_name,
+                            statement_no=numbers[0],
+                            period_from=period_from,
+                            period_to=period_to,
+                            amount=amount,
+                            is_final=final_marker,
+                        ))
+                    except (ValueError, TypeError, ArithmeticError) as exc:
+                        result.errors.append({"row": number_row, "sheet": sheet.title,
+                                              "cell": amount_cell.coordinate, "error": str(exc)})
+        return result if recognized else None
+    finally:
+        workbook.close()
 
 
 # Accepted header spellings per logical field — the company's own weekly export uses
