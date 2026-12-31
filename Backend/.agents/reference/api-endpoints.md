@@ -213,6 +213,9 @@
 | `PATCH /files/{id}` · `POST /files/{id}/reprocess` (202) · `DELETE /files/{id}` | اصلاح شرکت/دوره؛ خواندن دوباره؛ حذف با داده‌ها |
 | `GET /sheets/{id}/source` · `GET /sheets/{id}/records` | «دیدن منبع»: گرید + بلوک‌ها؛ fact‌های استخراج‌شده |
 
+## commerce (فقط با `COMMERCE_ENABLED=true`) ← [flows/commerce.md](../flows/commerce.md)
+زیر `/commerce`: `products`, `parties`, `products/{id}/ledger`, `purchases`, `sales`, `stock`, `lots`, `doc-number`, `export/{kind}`. خواندن `commerce.read`، تغییر `commerce.write`.
+
 ## technical-office (فقط با `TECHNICAL_OFFICE_ENABLED=true`)
 پیشوند `/api/v1/technical-office`؛ دسترسی هر مسیر با capability خواندن/نوشتن همان بخش کنترل می‌شود؛ `write` خواندن را هم می‌دهد. دسترسی legacy `technical_office` همچنان full access می‌دهد. با فلگ خاموش کل router ثبت نمی‌شود (404). لیست‌ها `limit/offset` با پاسخ `{items,total}`؛ اعداد رشته‌ی دسیمال. جزئیات: [../flows/technical-office.md](../flows/technical-office.md).
 

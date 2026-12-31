@@ -1,4 +1,5 @@
 import { apiRequest, authorizedFetch } from "@/shared/lib/apiClient";
+import { toQueryString as query, type ListParams } from "@/shared/records/lib/params";
 
 import type {
   BulkWorkflowResult,
@@ -18,17 +19,7 @@ import type {
   StatementPage,
 } from "../types";
 
-/** Query parameters of the three lists — one object feeds the table, its totals and the file exports. */
-export type ListParams = Record<string, string | number | boolean | undefined | null>;
-
-function query(params: ListParams): string {
-  const search = new URLSearchParams();
-  Object.entries(params).forEach(([key, value]) => {
-    if (value !== undefined && value !== null && value !== "") search.set(key, String(value));
-  });
-  const encoded = search.toString();
-  return encoded ? `?${encoded}` : "";
-}
+export type { ListParams };
 
 /** A GET contract page plus its statements/incomes in one call (drill-down detail screen). */
 export const technicalOfficeApi = {

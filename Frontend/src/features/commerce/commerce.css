@@ -1,0 +1,29 @@
+/* Commerce-only pieces; layout, tables and forms come from shared/records/records.css. Tokens only. */
+
+.com-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.com-nowrap { white-space: nowrap; }
+.com-period { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 0.8rem; }
+.com-period .ant-input-affix-wrapper { width: 150px; }
+.com-pending { color: var(--violet-text); font-size: 0.75rem; white-space: nowrap; }
+.com-profit { color: var(--status-invoice-text); }
+.com-loss { color: var(--danger); }
+.com-bulk__input { width: 160px; }
+
+.com-lots { min-width: 0; margin: 16px 0; padding: 0; border: 0; }
+.com-lots legend { margin-bottom: 8px; color: var(--text-primary); font-size: 0.82rem; font-weight: 650; }
+.com-lots__note { margin: 0; padding: 16px; border: 1px dashed var(--border-strong); border-radius: var(--r-md); color: var(--text-muted); font-size: 0.8rem; text-align: center; }
+.com-lots__produce { margin-top: 8px; }
+.com-lots__scroll { overflow-x: auto; }
+.com-lots table, .com-ledger { width: 100%; border-collapse: collapse; font-size: 0.8rem; white-space: nowrap; }
+.com-lots th, .com-lots td, .com-ledger th, .com-ledger td { padding: 8px 10px; border-bottom: 1px solid var(--divider); text-align: start; vertical-align: middle; }
+.com-lots th, .com-ledger th { color: var(--text-muted); font-size: 0.72rem; font-weight: 500; }
+.com-lots tr[data-on] > td { background: var(--accent-soft); }
+.com-lots__qty { min-width: 190px; }
+.com-lots__qty > div { display: flex; align-items: center; gap: 6px; }
+
+.com-summary { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 14px 0 0; padding: 12px 14px; border: 1px solid var(--border-subtle); border-radius: var(--r-card); background: var(--bg-panel-2); }
+.com-summary dt { color: var(--text-muted); font-size: 0.72rem; }
+.com-summary dd { margin: 0; color: var(--text-primary); font-size: 0.9rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.com-summary__main dd { font-size: 1.05rem; }
+.com-summary [data-tone="good"] dd { color: var(--status-invoice-text); }
+.com-summary [data-tone="bad"] dd { color: var(--danger); }

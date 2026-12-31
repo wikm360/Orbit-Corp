@@ -2,7 +2,7 @@
 
 import { downloadListExport } from "../api/technicalOfficeApi";
 import type { ListParams } from "../api/technicalOfficeApi";
-import { useToast } from "./useToast";
+import { useToast } from "@/shared/records/hooks/useToast";
 
 /** Export of the table as currently filtered/sorted; reports failures instead of failing silently. */
 export function useListExport(kind: "contracts" | "statements" | "incomes", params: ListParams) {

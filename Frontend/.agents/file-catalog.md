@@ -133,16 +133,17 @@
 - src/features/memory/types.ts
 - src/features/profile/screens/ProfileScreen.tsx
 - src/features/user-management/screens/UserManagementScreen.tsx
-- src/app/(main)/technical-office/{layout,page}.tsx و contracts|contracts/[id]|statements|incomes/page.tsx — layout: Suspense + `technical-office.css` + قاب مشترک
+- src/app/(main)/technical-office/{layout,page}.tsx و contracts|contracts/[id]|statements|incomes/page.tsx — layout: Suspense + `shared/records/records.css` + قاب مشترک
 - src/features/technical-office/api/technicalOfficeApi.ts — API + `downloadListExport` (export با همان فیلترهای جدول)
 - src/features/technical-office/screens/{Contracts,Statements,Incomes,ContractDetail}Screen.tsx
 - src/features/technical-office/components/{StatementsTable,IncomesTable}.tsx — دفترهای کل (فیلتر ستونی، KPI کل-فیلتر، منوی ردیف، گزینش گروهی)؛ با `fixed`+`embedded` در تب‌های جزئیات قرارداد
-- src/features/technical-office/components/table/{ServerTable,ColumnFilters,ListToolbar}.tsx — جدول AntD سمت‌سرور، پنل‌های فیلتر سرستون (متنی/انتخابی/بازه)، نوار ابزار + چیپ فیلترهای فعال + ستون‌ها + ورود/خروجی
-- src/features/technical-office/components/form/{FormField,MoneyInput,JalaliDateInput,JalaliCalendar,RemoteSelect}.tsx
 - src/features/technical-office/components/dialogs/{ContractFormDialog,StatementFormDialog,IncomeFormDialog,ImportDialog,DeleteDialog,DialogFrame}.tsx — حذف ابتدا وابستگی‌ها را نشان می‌دهد؛ فرم درآمد رسید زنده و مدیریت پیوست (بارگذاری، جایگزینی، نمایش و حذف) دارد
-- src/features/technical-office/components/{kit,PageTitle}.tsx — KpiStrip، ApprovalStages، تگ‌ها، RowMenu، TwoLine
-- src/features/technical-office/hooks/{useListQuery,useRemoteList,useColumnVisibility,useListExport,useToast,useTechnicalOfficeEnabled}.ts
-- src/features/technical-office/lib/{format,jalali,defer}.ts · types.ts · technical-office.css
+- src/features/technical-office/components/{kit,PageTitle}.tsx — ApprovalStages و تگ‌ها (KpiStrip/RowMenu/TwoLine از shared/records)
+- src/features/technical-office/hooks/{useListExport,useTechnicalOfficeEnabled}.ts
+- src/features/technical-office/lib/format.ts · types.ts
+- src/shared/records/ — مشترک بین دفتر فنی و بازرگانی: table/{ServerTable,ColumnFilters,ListToolbar} (جدول سمت‌سرور، فیلتر سرستون، نوار ابزار)، form/{FormField,MoneyInput,JalaliDateInput,JalaliCalendar,RemoteSelect}، hooks/{useListQuery,useRemoteList,useColumnVisibility,useToast}، lib/{format,jalali,defer,params}، kit.tsx (KpiStrip، RowMenu، TwoLine)، records.css (کلاس‌های `to-*`)
+- src/app/(main)/commerce/{layout,page}.tsx و purchases|production|sales|basics/page.tsx
+- src/features/commerce/ — api/commerceApi.ts، types.ts، screens/{Stock,Purchases,Sales,Basics}Screen.tsx، components/{PurchaseDialog,SaleDialog,LedgerDrawer,CreatableSelect,QuantityInput,dialogs}.tsx، hooks/{useCommerce,useCommerceEnabled}.ts، lib/math.ts، commerce.css
 - src/features/volume-reports/api/volumeReportApi.ts
 - src/features/volume-reports/components/ActivityPanel.tsx
 - src/features/volume-reports/components/AddReportFilesModal.tsx

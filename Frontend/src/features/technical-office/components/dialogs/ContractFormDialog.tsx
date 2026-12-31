@@ -5,12 +5,12 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 
 import { technicalOfficeApi } from "../../api/technicalOfficeApi";
-import { useToast } from "../../hooks/useToast";
+import { useToast } from "@/shared/records/hooks/useToast";
 import { isValidJalaliDate } from "../../lib/format";
 import type { Contract, ContractFacets, ContractInput, ContractStatus } from "../../types";
-import { Field, FormSection } from "../form/FormField";
-import { JalaliDateInput } from "../form/JalaliDateInput";
-import { MoneyInput } from "../form/MoneyInput";
+import { Field, FormSection } from "@/shared/records/form/FormField";
+import { JalaliDateInput } from "@/shared/records/form/JalaliDateInput";
+import { MoneyInput } from "@/shared/records/form/MoneyInput";
 import { FormDialog } from "./DialogFrame";
 
 const STATUSES: { value: ContractStatus; label: string }[] = [

@@ -7,13 +7,13 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 
 import { technicalOfficeApi } from "../../api/technicalOfficeApi";
-import { useToast } from "../../hooks/useToast";
+import { useToast } from "@/shared/records/hooks/useToast";
 import { isValidJalaliDate } from "../../lib/format";
 import type { Statement, StatementInput, StatementSection, StatementType } from "../../types";
-import { Field, FormSection } from "../form/FormField";
-import { JalaliDateInput } from "../form/JalaliDateInput";
-import { MoneyInput } from "../form/MoneyInput";
-import { RemoteSelect, type RemoteOption } from "../form/RemoteSelect";
+import { Field, FormSection } from "@/shared/records/form/FormField";
+import { JalaliDateInput } from "@/shared/records/form/JalaliDateInput";
+import { MoneyInput } from "@/shared/records/form/MoneyInput";
+import { RemoteSelect, type RemoteOption } from "@/shared/records/form/RemoteSelect";
 import { FormDialog } from "./DialogFrame";
 
 const TYPES: StatementType[] = ["وضعیت", "تعدیل", "مابه‌التفاوت"];

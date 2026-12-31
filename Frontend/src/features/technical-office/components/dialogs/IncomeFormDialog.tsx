@@ -7,13 +7,13 @@ import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 
 import { downloadTechnicalOfficeFile, technicalOfficeApi } from "../../api/technicalOfficeApi";
-import { useToast } from "../../hooks/useToast";
+import { useToast } from "@/shared/records/hooks/useToast";
 import { formatNumber, formatRial, isValidJalaliDate, previewIncome } from "../../lib/format";
 import type { Income, IncomeInput } from "../../types";
-import { Field, FormSection } from "../form/FormField";
-import { JalaliDateInput } from "../form/JalaliDateInput";
-import { MoneyInput } from "../form/MoneyInput";
-import { RemoteSelect, type RemoteOption } from "../form/RemoteSelect";
+import { Field, FormSection } from "@/shared/records/form/FormField";
+import { JalaliDateInput } from "@/shared/records/form/JalaliDateInput";
+import { MoneyInput } from "@/shared/records/form/MoneyInput";
+import { RemoteSelect, type RemoteOption } from "@/shared/records/form/RemoteSelect";
 import { FormDialog } from "./DialogFrame";
 
 type OverrideKey = "insurance_amount" | "goodwork_amount" | "commitment_amount" | "vat_amount";

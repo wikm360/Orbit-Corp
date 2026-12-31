@@ -3,7 +3,7 @@
 import { Input } from "antd";
 import { useId } from "react";
 
-import { formatRialSummary, fromFa } from "../../lib/format";
+import { formatRialSummary, fromFa } from "@/shared/records/lib/format";
 
 /** Normalise typed text to a plain numeric string: digits (Persian accepted) and at most one decimal point. */
 export function cleanMoney(raw: string): string {

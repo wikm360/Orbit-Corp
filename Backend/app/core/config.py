@@ -17,6 +17,8 @@ class Settings(BaseSettings):
     debug: bool = True
     api_prefix: str = "/api/v1"
     technical_office_enabled: bool = False
+    # Commerce module (app/features/commerce): purchases, sales and warehouse stock. Off = no router registered.
+    commerce_enabled: bool = False
 
     # Daily payments module (app/features/daily_payments): payment sheet → Rahkaran voucher draft.
     # Off = no router at all is registered (same switch pattern as technical_office/volume_report).

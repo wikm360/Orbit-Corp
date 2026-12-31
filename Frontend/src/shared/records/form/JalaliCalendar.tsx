@@ -3,8 +3,8 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
 
-import { JALALI_MONTHS, JALALI_WEEKDAYS, formatJalali, monthLength, parseJalali, todayJalali, weekdayIndex } from "../../lib/jalali";
-import { toFa } from "../../lib/format";
+import { JALALI_MONTHS, JALALI_WEEKDAYS, formatJalali, monthLength, parseJalali, todayJalali, weekdayIndex } from "@/shared/records/lib/jalali";
+import { toFa } from "@/shared/records/lib/format";
 
 /** Month grid for the shamsi date input (weeks start on Saturday; Friday is highlighted). */
 export function JalaliCalendar({ value, onPick, onClear }: { value: string; onPick: (value: string) => void; onClear: () => void }) {

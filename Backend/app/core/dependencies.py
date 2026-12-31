@@ -9,6 +9,8 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.capabilities import (
+    COMMERCE_READ,
+    COMMERCE_WRITE,
     PROJECTS_READ,
     PROJECTS_READ_ALL,
     TO_CONTRACTS_READ,
@@ -245,6 +247,18 @@ require_to_statements_read = _require_technical_office_capability(TO_STATEMENTS_
 require_to_statements_write = _require_technical_office_capability(TO_STATEMENTS_READ, TO_STATEMENTS_WRITE, write=True)
 require_to_incomes_read = _require_technical_office_capability(TO_INCOMES_READ, TO_INCOMES_WRITE, write=False)
 require_to_incomes_write = _require_technical_office_capability(TO_INCOMES_READ, TO_INCOMES_WRITE, write=True)
+
+
+async def require_commerce_read(user: User = Depends(get_current_user)) -> User:
+    if not (user.has_capability(COMMERCE_READ) or user.has_capability(COMMERCE_WRITE)):
+        raise ForbiddenError("Commerce read permission is required")
+    return user
+
+
+async def require_commerce_write(user: User = Depends(get_current_user)) -> User:
+    if not user.has_capability(COMMERCE_WRITE):
+        raise ForbiddenError("Commerce write permission is required")
+    return user
 
 
 async def require_daily_payments_access(user: User = Depends(get_current_user)) -> User:

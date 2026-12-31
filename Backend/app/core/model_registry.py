@@ -10,6 +10,7 @@ from app.features.auth import models as _auth_models  # noqa: F401
 from app.features.branding import models as _branding_models  # noqa: F401
 from app.features.budget_dashboard import models as _budget_dashboard_models  # noqa: F401
 from app.features.chat import models as _chat_models  # noqa: F401
+from app.features.commerce import models as _commerce_models  # noqa: F401
 from app.features.daily_payments import models as _daily_payments_models  # noqa: F401
 from app.features.daily_expenses import models as _daily_expenses_models  # noqa: F401
 from app.features.data_lab import models as _data_lab_models  # noqa: F401

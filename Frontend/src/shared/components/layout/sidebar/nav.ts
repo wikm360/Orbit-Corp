@@ -9,7 +9,7 @@ import type { IconName } from "./icons";
  * A section only gets a sub-sidebar when it has something to list (see `hasSubSidebar`).
  */
 
-export type SidebarSection = "chat" | "technical" | "finance" | "reports" | "lab" | "documents" | "workspace" | "admin" | "settings";
+export type SidebarSection = "chat" | "commerce" | "technical" | "finance" | "reports" | "lab" | "documents" | "workspace" | "admin" | "settings";
 
 /** `null` while a module probe is still running, then true/false. */
 type Flag = boolean | null | undefined;
@@ -22,6 +22,7 @@ export interface SidebarContext {
   dailyExpensesEnabled: Flag;
   /** True only when the lab is on and this user holds one of its capabilities. */
   dataLabEnabled: Flag;
+  commerceEnabled: Flag;
 }
 
 export interface RailItem {
@@ -44,6 +45,7 @@ export interface SubNavItem {
 const isAdmin = (user: User | null) => user?.role === "admin" || user?.role === "super_admin";
 
 export function sectionForPath(pathname: string): SidebarSection {
+  if (pathname.startsWith("/commerce")) return "commerce";
   if (pathname.startsWith("/technical-office")) return "technical";
   if (pathname.startsWith("/daily-payments") || pathname.startsWith("/daily-expenses") || pathname.startsWith("/budget-dashboard") || pathname.startsWith("/project-dashboard")) return "finance";
   if (pathname.startsWith("/volume-reports")) return "reports";
@@ -57,6 +59,7 @@ export function sectionForPath(pathname: string): SidebarSection {
 
 export const SECTION_TITLES: Record<SidebarSection, string> = {
   chat: "گفتگوها",
+  commerce: "بازرگانی",
   technical: "دفتر فنی",
   finance: "مالی",
   reports: "گزارشات",
@@ -70,8 +73,17 @@ export const SECTION_TITLES: Record<SidebarSection, string> = {
 const technicalOfficeVisible = (ctx: SidebarContext) =>
   ctx.user?.technical_office_access === true && ctx.technicalOfficeEnabled !== false;
 
+const commerceVisible = (ctx: SidebarContext) =>
+  Boolean(ctx.user?.capabilities?.some((key) => key.startsWith("commerce."))) && ctx.commerceEnabled === true;
+
 /** Everything that can appear in a sub-sidebar (the chat section is special: it shows conversation history instead). */
 const SUB_NAV_ITEMS: SubNavItem[] = [
+  { href: "/commerce", label: "انبار", icon: "store", section: "commerce", visible: commerceVisible, isActive: (pathname) => pathname === "/commerce" },
+  { href: "/commerce/purchases", label: "خریدها", icon: "document", section: "commerce", visible: commerceVisible },
+  { href: "/commerce/production", label: "تولید", icon: "plus", section: "commerce", visible: commerceVisible },
+  { href: "/commerce/sales", label: "فروش‌ها", icon: "chart", section: "commerce", visible: commerceVisible },
+  { href: "/commerce/basics", label: "کالاها و طرف‌حساب‌ها", icon: "users", section: "commerce", visible: commerceVisible },
+
   { href: "/technical-office/contracts", label: "قراردادها", icon: "document", section: "technical", visible: technicalOfficeVisible },
   { href: "/technical-office/statements", label: "صورت‌وضعیت‌ها", icon: "document", section: "technical", visible: technicalOfficeVisible },
   { href: "/technical-office/incomes", label: "ثبت درآمد", icon: "chart", section: "technical", visible: technicalOfficeVisible },
@@ -120,6 +132,7 @@ export function getRailItems(ctx: SidebarContext): RailItem[] {
   const { user } = ctx;
   return [
     { key: "chat", href: "/chat", label: "چت", icon: "chat" },
+    ...(commerceVisible(ctx) ? [{ key: "commerce" as const, href: "/commerce", label: "بازرگانی", icon: "store" as const }] : []),
     ...(technicalOfficeVisible(ctx) ? [{ key: "technical" as const, href: "/technical-office/contracts", label: "دفتر فنی", icon: "folder" as const }] : []),
     ...((user?.daily_payments_access || user?.accounting_access)
       ? [{ key: "finance" as const, href: user?.daily_payments_access && ctx.dailyPaymentsEnabled === true ? "/daily-payments" : user?.daily_payments_access && ctx.dailyExpensesEnabled === true ? "/daily-expenses" : "/budget-dashboard", label: "مالی", icon: "wallet" as const }]

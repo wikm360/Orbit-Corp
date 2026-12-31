@@ -48,6 +48,14 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
     }
   }, [hasHydrated, pathname, router, token, user?.technical_office_access]);
 
+  // Commerce needs one of its two capabilities.
+  const commerceAllowed = user?.capabilities?.some((key) => key.startsWith("commerce.")) === true;
+  useEffect(() => {
+    if (hasHydrated && token && pathname.startsWith("/commerce") && !commerceAllowed) {
+      router.replace("/chat");
+    }
+  }, [hasHydrated, pathname, router, token, commerceAllowed]);
+
   // Daily payments likewise: its own delegated flag, independent of accounting access.
   useEffect(() => {
     if (hasHydrated && token && pathname.startsWith("/daily-payments") && user?.daily_payments_access !== true) {
@@ -60,6 +68,7 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
     !token ||
     (pathname.startsWith("/admin") && user?.role !== "admin" && user?.role !== "super_admin") ||
     (pathname.startsWith("/technical-office") && user?.technical_office_access !== true) ||
+    (pathname.startsWith("/commerce") && !commerceAllowed) ||
     (pathname.startsWith("/daily-payments") && user?.daily_payments_access !== true)
   ) {
     return (

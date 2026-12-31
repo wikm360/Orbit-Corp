@@ -17,6 +17,8 @@
 | /user-management | → user-management/UserManagementScreen | مدیریت کاربران و رمز عبور؛ منو بر اساس access flag. |
 | /budget-dashboard | → budget-dashboard/BudgetDashboardScreen | عملکرد راهکاران در برابر بودجه‌ی تعدیل‌شده‌ی ضریب‌دار و انتخاب بازه‌ی ماهانه؛ مشاهده با accounting access و import/تأیید با budget_management_access. |
 | /daily-payments | page قاب‌بندی‌شده → daily-payments/DailyPaymentsScreen | import پرداخت روزانه، تطبیق، صف اجرا و خروجی سند؛ دسترسی و module probe جداگانه. |
+| /commerce | → commerce/StockScreen | انبار بازرگانی: موجودی هر کالا، محموله‌های مانده‌دار، KPI بازهٔ فروش/سود، کاردکس، خرید/فروش جدید. قابلیت `commerce.read|write` + probe. |
+| /commerce/purchases, /production, /sales, /basics | → commerce/{Purchases,Sales,Basics}Screen (`/production` = `PurchasesScreen source="production"`) | دفتر خرید، تولید و فروش با فیلتر سمت‌سرور و خروجی اکسل؛ فهرست کالا و طرف‌حساب. فرم فروش: کاربر خریدهای مبدأ و مقدار هر کدام را انتخاب می‌کند (`SaleDialog`). |
 | /technical-office | redirect به /technical-office/contracts | ورودی گروه دفتر فنی. |
 | /technical-office/contracts | → technical-office/ContractsScreen | فهرست سمت‌سرور با فیلتر روی هر ستون، sort، جمع کل-فیلتر، import/export هم‌فیلتر. |
 | /technical-office/contracts/[id] | useParams → ContractDetailScreen | سه تب: صورت‌وضعیت‌ها (با نامه‌های هر کدام)، نامه‌های درآمد، مشخصات؛ KPI و پیشرفت مالی. |

@@ -4,6 +4,7 @@ import { useEffect, useMemo } from "react";
 
 import { authApi } from "@/features/auth/api/authApi";
 import { useAuthStore } from "@/features/auth/hooks/useAuthStore";
+import { useCommerceEnabled } from "@/features/commerce/hooks/useCommerceEnabled";
 import { useDailyExpensesEnabled } from "@/features/daily-expenses/hooks/useDailyExpensesEnabled";
 import { useDailyPaymentsEnabled } from "@/features/daily-payments/hooks/useDailyPaymentsEnabled";
 import { useDataLabStatus } from "@/features/data-lab/hooks/useDataLabStatus";
@@ -23,6 +24,7 @@ export const DESKTOP_NAV_QUERY = "(min-width: 1024px)";
 export function useSidebarContext(user: User | null) {
   const setUser = useAuthStore((state) => state.setUser);
   const userId = user?.id;
+  const commerceEnabled = useCommerceEnabled();
   const volumeEnabled = useVolumeEnabled();
   const technicalOfficeEnabled = useTechnicalOfficeEnabled();
   const dailyPaymentsEnabled = useDailyPaymentsEnabled();
@@ -37,8 +39,8 @@ export function useSidebarContext(user: User | null) {
   }, [userId, setUser]);
 
   const context = useMemo<SidebarContext>(
-    () => ({ user, volumeEnabled, technicalOfficeEnabled, dailyPaymentsEnabled, dailyExpensesEnabled, dataLabEnabled }),
-    [user, volumeEnabled, technicalOfficeEnabled, dailyPaymentsEnabled, dailyExpensesEnabled, dataLabEnabled],
+    () => ({ user, commerceEnabled, volumeEnabled, technicalOfficeEnabled, dailyPaymentsEnabled, dailyExpensesEnabled, dataLabEnabled }),
+    [user, commerceEnabled, volumeEnabled, technicalOfficeEnabled, dailyPaymentsEnabled, dailyExpensesEnabled, dataLabEnabled],
   );
   const railItems = useMemo(() => getRailItems(context), [context]);
 

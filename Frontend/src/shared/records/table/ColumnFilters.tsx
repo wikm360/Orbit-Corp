@@ -11,10 +11,10 @@ import { useMemo, useState } from "react";
 
 import { Button } from "@/shared/components/ui/Button";
 
-import { fromFa } from "../../lib/format";
-import { JalaliDateInput } from "../form/JalaliDateInput";
-import { MoneyInput } from "../form/MoneyInput";
-import type { ListQuery } from "../../hooks/useListQuery";
+import { fromFa } from "@/shared/records/lib/format";
+import { JalaliDateInput } from "@/shared/records/form/JalaliDateInput";
+import { MoneyInput } from "@/shared/records/form/MoneyInput";
+import type { ListQuery } from "@/shared/records/hooks/useListQuery";
 
 type FilterProps = Pick<ColumnType<never>, "filterDropdown" | "filteredValue">;
 

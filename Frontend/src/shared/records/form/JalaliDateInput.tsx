@@ -4,9 +4,9 @@ import { Input, Popover } from "antd";
 import { CalendarDays } from "lucide-react";
 import { useId, useState } from "react";
 
-import { fromFa } from "../../lib/format";
-import { parseJalali } from "../../lib/jalali";
-import { JalaliCalendar } from "./JalaliCalendar";
+import { fromFa } from "@/shared/records/lib/format";
+import { parseJalali } from "@/shared/records/lib/jalali";
+import { JalaliCalendar } from "@/shared/records/form/JalaliCalendar";
 
 /** Keep only digits and slashes (Persian digits accepted) and add the separators while the user types. */
 function mask(previous: string, typed: string): string {

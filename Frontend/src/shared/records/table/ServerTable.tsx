@@ -9,8 +9,8 @@ import type { ReactNode } from "react";
 
 import { Button } from "@/shared/components/ui/Button";
 
-import type { ListQuery } from "../../hooks/useListQuery";
-import { toFa } from "../../lib/format";
+import type { ListQuery } from "@/shared/records/hooks/useListQuery";
+import { toFa } from "@/shared/records/lib/format";
 
 const INTERACTIVE = "a, button, input, label, .ant-checkbox-wrapper, .ant-dropdown, .ant-select, .ant-picker";
 

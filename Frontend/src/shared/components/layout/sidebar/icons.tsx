@@ -1,11 +1,11 @@
-import { Brain, ChartNoAxesCombined, ChevronDown, FileText, FlaskConical, Folder, LayoutGrid, MessageCircle, Plus, Search, ShieldCheck, Users, Wallet } from "lucide-react";
+import { Brain, ChartNoAxesCombined, ChevronDown, FileText, FlaskConical, Folder, LayoutGrid, MessageCircle, Plus, Search, ShieldCheck, Store, Users, Wallet } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 import { cn } from "@/shared/lib/utils";
 
 export type IconName =
   | "plus" | "chat" | "search" | "document" | "memory" | "workspace"
-  | "folder" | "chevron" | "admin" | "users" | "chart" | "wallet" | "lab";
+  | "folder" | "chevron" | "admin" | "users" | "chart" | "wallet" | "lab" | "store";
 
 const icons: Record<IconName, LucideIcon> = {
   plus: Plus,
@@ -21,6 +21,7 @@ const icons: Record<IconName, LucideIcon> = {
   chart: ChartNoAxesCombined,
   wallet: Wallet,
   lab: FlaskConical,
+  store: Store,
 };
 
 export function Icon({ name, className }: { name: IconName; className?: string }) {

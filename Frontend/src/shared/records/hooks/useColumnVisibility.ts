@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-import { runSoon } from "../lib/defer";
+import { runSoon } from "@/shared/records/lib/defer";
 
 /** Which optional columns are shown; remembered per table in localStorage (a per-viewer convenience only). */
 export function useColumnVisibility(storageKey: string, defaults: string[]) {

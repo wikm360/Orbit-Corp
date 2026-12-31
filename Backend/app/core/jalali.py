@@ -1,7 +1,6 @@
 """Minimal Jalali↔Gregorian helpers for parsing shamsi date strings of imports.
 
-Same 33-year leap rule as `volume_report.jalali` (kept local so this feature does
-not depend on another feature's module). Only years 1300–1500 are covered, which
+Same 33-year leap rule as `volume_report.jalali`. Only years 1300–1500 are covered, which
 is the whole realistic range of contract/statement dates.
 """
 

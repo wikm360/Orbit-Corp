@@ -28,6 +28,8 @@ USER_MANAGEMENT = "user_management"
 WORKSPACE = "workspace"
 DATA_LAB_ANALYST = "data_lab.analyst"
 DATA_LAB_VIEW = "data_lab.view"
+COMMERCE_READ = "commerce.read"
+COMMERCE_WRITE = "commerce.write"
 
 
 @dataclass(frozen=True)
@@ -63,6 +65,8 @@ _CAPABILITY_LIST = (
     Capability(USER_MANAGEMENT, "مدیریت کاربران", "ساخت و ویرایش کاربران عادی، ریست رمز و حذف", "مناسب تیم IT؛ بدون دسترسی به بقیهٔ پنل مدیریت.", legacy_column="user_management_access"),
     Capability(DATA_LAB_ANALYST, "تحلیلگر آزمایشگاه داده", "بارگذاری، بازخوانی و اصلاح داده‌های آزمایشگاه آنالیز داده", "همه‌ی شرکت‌ها و پروژه‌ها را می‌بیند."),
     Capability(DATA_LAB_VIEW, "مشاهده‌ی آزمایشگاه داده", "دیدن داده‌های همه‌ی شرکت‌ها و پروژه‌ها در آزمایشگاه (فقط خواندنی)", "برای مدیرعامل و مدیر فنی."),
+    Capability(COMMERCE_READ, "بازرگانی: مشاهده", "دیدن خریدها، فروش‌ها، موجودی انبار و خروجی گرفتن"),
+    Capability(COMMERCE_WRITE, "بازرگانی: ثبت و ویرایش", "ثبت، ویرایش و ابطال خرید و فروش و تعریف کالا و طرف‌حساب", requires=(COMMERCE_READ,)),
     Capability(
         PROJECTS_READ_ALL,
         "مشاهدهٔ همهٔ پروژه‌ها (فقط خواندنی)",

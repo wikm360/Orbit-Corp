@@ -7,8 +7,8 @@ import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/shared/components/ui/Button";
 
-import type { ListQuery } from "../../hooks/useListQuery";
-import { toFa } from "../../lib/format";
+import type { ListQuery } from "@/shared/records/hooks/useListQuery";
+import { toFa } from "@/shared/records/lib/format";
 
 export interface ChipDef {
   /** API parameter names this chip stands for (a range uses two). */

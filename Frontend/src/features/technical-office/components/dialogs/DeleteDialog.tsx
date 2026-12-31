@@ -9,7 +9,7 @@ import { Button } from "@/shared/components/ui/Button";
 import { Modal } from "@/shared/components/ui/Modal";
 
 import { technicalOfficeApi } from "../../api/technicalOfficeApi";
-import { useToast } from "../../hooks/useToast";
+import { useToast } from "@/shared/records/hooks/useToast";
 import { toFa } from "../../lib/format";
 
 type Kind = "contract" | "statement" | "income";

@@ -15,11 +15,11 @@ import { useMemo, useState } from "react";
 import { Button } from "@/shared/components/ui/Button";
 
 import { downloadTechnicalOfficeFile, technicalOfficeApi } from "../api/technicalOfficeApi";
-import { useColumnVisibility } from "../hooks/useColumnVisibility";
+import { useColumnVisibility } from "@/shared/records/hooks/useColumnVisibility";
 import { useListExport } from "../hooks/useListExport";
-import { useListQuery } from "../hooks/useListQuery";
-import { useRemoteList } from "../hooks/useRemoteList";
-import { useToast } from "../hooks/useToast";
+import { useListQuery } from "@/shared/records/hooks/useListQuery";
+import { useRemoteList } from "@/shared/records/hooks/useRemoteList";
+import { useToast } from "@/shared/records/hooks/useToast";
 import { APPROVAL_STAGE_LABEL, formatRialSummary, formatNumber, toFa } from "../lib/format";
 import type { ApprovalStage, Income, Statement, StatementTypeTotal } from "../types";
 import { DeleteDialog } from "./dialogs/DeleteDialog";
@@ -27,9 +27,9 @@ import { ImportDialog } from "./dialogs/ImportDialog";
 import { IncomeFormDialog } from "./dialogs/IncomeFormDialog";
 import { SECTIONS, StatementFormDialog } from "./dialogs/StatementFormDialog";
 import { ApprovalStages, FinalTag, KpiStrip, RowMenu, TwoLine, WorkflowTag } from "./kit";
-import { choiceFilter, rangeFilter, textFilter } from "./table/ColumnFilters";
-import { ListToolbar, type ChipDef } from "./table/ListToolbar";
-import { ServerTable, sortable } from "./table/ServerTable";
+import { choiceFilter, rangeFilter, textFilter } from "@/shared/records/table/ColumnFilters";
+import { ListToolbar, type ChipDef } from "@/shared/records/table/ListToolbar";
+import { ServerTable, sortable } from "@/shared/records/table/ServerTable";
 
 const TYPES = ["وضعیت", "تعدیل", "مابه‌التفاوت"];
 const NEXT_STAGE: Record<ApprovalStage, "contractor_approved" | "consultant_approved" | "employer_approved"> = {

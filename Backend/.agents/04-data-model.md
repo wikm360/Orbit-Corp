@@ -151,6 +151,7 @@ erDiagram
 | `0070_generated_files` | جدول `generated_files` (خروجی Excel چت) |
 | `0071_statement_section_nullable` | بخش صورت‌وضعیت nullable و بدون پیش‌فرض دیتابیس |
 | `0073_to_permissions` | backfill شش capability دفتر فنی برای کاربرانی که دسترسی سراسری قدیمی `technical_office` داشتند؛ grantهای قدیمی به read/write قرارداد، صورت‌وضعیت و درآمد تبدیل می‌شود |
+| `0074_commerce` | ماژول بازرگانی: `com_products`, `com_parties`, `com_purchases`, `com_sales`, `com_sale_allocations` (← [flows/commerce.md](flows/commerce.md)) |
 
 قواعد: ← [guides/add-migration.md](guides/add-migration.md). تست `tests/test_migrations.py` تضمین می‌کند `upgrade head` دقیقاً همان جدول/ستون‌های `Base.metadata` را می‌سازد (فقط نام ستون‌ها مقایسه می‌شود، نه نوع/ایندکس).
 

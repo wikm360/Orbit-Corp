@@ -173,6 +173,7 @@ OCR و SQL از همان `LLM_API_BASE_URL`/`LLM_API_KEY` استفاده می‌
 ## Technical office (`technical_office`)
 | متغیر | پیش‌فرض | کار |
 |---|---|---|
+| `COMMERCE_ENABLED` | false | ماژول بازرگانی؛ با false هیچ endpointی از `/commerce` ثبت نمی‌شود و منوی فرانت پنهان است |
 | `TECHNICAL_OFFICE_ENABLED` | false | سوییچ اصلی: با false هیچ endpointی از `/technical-office` ثبت نمی‌شود (فرانت با probe 404 منو را پنهان می‌کند) |
 | `TECHNICAL_OFFICE_CHROMIUM_PATH` | خالی | مسیر صریح Chrome/Chromium برای رندر PDF «کاربرگ ثبت درآمد»؛ خالی = ترتیب خودکار (google-chrome/chromium سیستم، سپس Chromium خود Playwright) |
 

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { runSoon } from "../lib/defer";
+import { runSoon } from "@/shared/records/lib/defer";
 
 /**
  * Loads data for a params object. The previous result stays on screen while the next one loads (the table shows

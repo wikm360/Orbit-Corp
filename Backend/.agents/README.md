@@ -30,6 +30,7 @@
 | پرداختی‌های روزانه → سند حسابداری راهکاران | [flows/daily-payments.md](flows/daily-payments.md) |
 | هزینه‌های روزانه (صوت/متن) → سند حسابداری راهکاران | [flows/daily-expenses.md](flows/daily-expenses.md) |
 | همگام‌سازی بکاپ FULL/DIFF راهکاران از SMB و وضعیت restore | [flows/rahkaran-backup-sync.md](flows/rahkaran-backup-sync.md) |
+| بازرگانی: خرید، فروش، موجودی انبار | [flows/commerce.md](flows/commerce.md) |
 | دفتر فنی، قرارداد، صورت‌وضعیت و درآمد | [flows/technical-office.md](flows/technical-office.md) |
 | انتقال دیتای گزارش‌های حجم از سیستم لوکال به سرور | [ops/vr-data-promotion.md](ops/vr-data-promotion.md) |
 | ماژول مکاتبات: طرح ورود داده‌ی اتوماسیون فرزین (هنوز پیاده نشده) | [correspondence-plan.md](correspondence-plan.md) |

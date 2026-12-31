@@ -1,4 +1,4 @@
-/* Technical office — layout, tables, filters, forms. Tokens only, so light and dark both work. */
+/* Record screens (technical office, commerce) — layout, tables, filters, forms. Tokens only, so light and dark both work. */
 
 .to-shell { margin-inline: auto; width: 100%; max-width: 1440px; padding: 16px 16px 48px; }
 @media (min-width: 768px) { .to-shell { padding: 24px 24px 56px; } }

@@ -14,6 +14,7 @@
 | مدیریت کاربران | Screen خودش از API مربوطه استفاده می‌کند | /user-management/users, /user-management/users/{id}, /reset-password. |
 | بودجه | features/budget-dashboard/api/budgetDashboardApi.ts | /budget-dashboard؛ عملکرد و بودجه‌ی تعدیل‌شده با from/to fiscal month؛ `/budgets` list/import/approve/delete و `/period-inputs` (GET/PUT ورودی‌های دستی ماهانه) برای مجوز مدیریت بودجه؛ تاریخ تصویب و سال مالی خودکار از فایل خوانده می‌شود. |
 | پرداخت روزانه | features/daily-payments/api/dailyPaymentsApi.ts | /daily-payments، batch detail/preview/run/job/cancel، aliases، row update، /settings/project-codes، xlsx export. |
+| بازرگانی | features/commerce/api/commerceApi.ts | کالا/طرف‌حساب، خرید، فروش (با تخصیص به خریدها)، موجودی، کاردکس، شماره سند گروهی و خروجی XLSX. |
 | دفتر فنی | features/technical-office/api/technicalOfficeApi.ts | contracts/statements/incomes با sort و فیلتر ستونی و `summary` کل-فیلتر، facets، bulk-workflow، grouped statements، import/template، export هم‌فیلتر، PDF نامه درآمد و پیوست درآمد (بارگذاری/جایگزینی، دریافت و حذف). |
 | گزارش حجم | features/volume-reports/api/volumeReportApi.ts | /volume-reports, /catalog، report CRUD/run/continue/recompute/reopen/publish، files، questions/review، results، activity، analytics، insights، weekly packs و settings. |
 | آزمایشگاه داده | features/data-lab/api/dataLabApi.ts | /data-lab: status (probe)، companies، coverage، files (list/upload/import-volume-reports/PATCH/reprocess/DELETE)، sheets/{id}/source و records. |

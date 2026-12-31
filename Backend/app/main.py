@@ -162,6 +162,10 @@ if settings.data_lab_enabled:
     app.include_router(data_lab_router, prefix=settings.api_prefix)
 if settings.technical_office_enabled:
     app.include_router(technical_office_router, prefix=settings.api_prefix)
+if settings.commerce_enabled:
+    from app.features.commerce.router import router as commerce_router
+
+    app.include_router(commerce_router, prefix=settings.api_prefix)
 if settings.daily_payments_enabled:
     from app.features.daily_payments.router import router as daily_payments_router
 

@@ -16,7 +16,7 @@ import { IncomesTable } from "../components/IncomesTable";
 import { ContractStatusTag, KpiStrip } from "../components/kit";
 import { PageTitle } from "../components/PageTitle";
 import { StatementsTable } from "../components/StatementsTable";
-import { useRemoteList } from "../hooks/useRemoteList";
+import { useRemoteList } from "@/shared/records/hooks/useRemoteList";
 import { formatRialSummary, formatJalaliDate, formatNumber, toFa } from "../lib/format";
 import type { ContractDetail, IncomeSummary, IncomeTypeSummary, Statement } from "../types";
 

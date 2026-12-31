@@ -9,7 +9,7 @@
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import type { ListParams } from "../api/technicalOfficeApi";
+import type { ListParams } from "@/shared/records/lib/params";
 
 export interface SortState {
   orderBy: string;
