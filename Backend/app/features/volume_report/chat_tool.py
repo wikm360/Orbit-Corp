@@ -9,6 +9,8 @@ from typing import Any
 
 from sqlalchemy import select
 
+from app.core.capabilities import VOLUME_REPORTS
+from app.core.exceptions import ForbiddenError
 from app.features.agent.schemas import ToolExecutionResult
 from app.features.agent.scope import resolve_retrieval_scope
 from app.features.agent.tools.base import BaseTool
@@ -57,8 +59,13 @@ class GetVolumeReportTool(BaseTool):
         },
     }
 
+    def is_available_for(self, context=None, conversation=None) -> bool:
+        return context is not None and context.has_capability(VOLUME_REPORTS)
+
     async def execute(self, *, db, context, conversation, period: str | None = None, company: str | None = None,
                       site: str | None = None, item: str | None = None, group_by: str = "holding", **_: Any) -> ToolExecutionResult:
+        if not context.has_capability(VOLUME_REPORTS):
+            raise ForbiddenError("Volume reports access is required.")
         project_id = resolve_retrieval_scope(context, conversation)
         if project_id is None:
             return ToolExecutionResult(text="This conversation isn't linked to any project.")

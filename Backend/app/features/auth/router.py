@@ -2,10 +2,12 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.dependencies import get_current_user
+from app.core.dependencies import UserContext, get_current_user, get_current_user_context
 from app.features.auth import service
 from app.features.auth.models import User
-from app.features.auth.schemas import RefreshTokenRequest, TokenResponse, UserLogin, UserRead, UserRegister
+from app.features.auth.schemas import NavigationRead, RefreshTokenRequest, TokenResponse, UserLogin, UserRead, UserRegister
+from app.features.projects.permissions import MEMORY
+from app.features.projects.service import manages_any_project
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -37,6 +39,17 @@ async def logout(payload: RefreshTokenRequest, db: AsyncSession = Depends(get_db
 @router.get("/me", response_model=UserRead)
 async def me(user: User = Depends(get_current_user)):
     return user
+
+
+@router.get("/me/navigation", response_model=NavigationRead)
+async def my_navigation(context: UserContext = Depends(get_current_user_context), db: AsyncSession = Depends(get_db)):
+    """Membership-derived facts the UI needs to decide which sections to show."""
+    return NavigationRead(
+        manages_projects=context.is_admin
+        or await manages_any_project(
+            db, context.led_team_ids, [pid for pid, held in context.project_permissions.items() if MEMORY in held]
+        )
+    )
 
 
 @router.get("/me/quota")

@@ -19,6 +19,7 @@ from app.core.capabilities import (
     TO_INCOMES_WRITE,
     TO_STATEMENTS_READ,
     TO_STATEMENTS_WRITE,
+    VOLUME_REPORTS,
 )
 from app.core.database import get_db
 from app.core.exceptions import ForbiddenError, NotFoundError, UnauthorizedError
@@ -401,3 +402,10 @@ async def require_project_access(
         logger.info("read-all access: user=%s project=%s", context.id, project.id)
         return project
     raise ForbiddenError("You are not a member of this project")
+
+
+async def require_volume_reports(context: UserContext = Depends(get_current_user_context)) -> UserContext:
+    """Gate of the whole volume-report router; project membership is still checked per report."""
+    if not context.has_capability(VOLUME_REPORTS):
+        raise ForbiddenError("Volume reports access is required")
+    return context

@@ -8,6 +8,7 @@ from collections.abc import Awaitable, Callable
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.capabilities import VOLUME_REPORTS
 from app.core.config import get_settings
 from app.core.dependencies import UserContext
 from app.features.agent.schemas import AgentTurnResult, SourceCitation, ToolExecutionResult
@@ -571,7 +572,7 @@ class AgentEngine:
                 "(and which filters were applied) - never claim that the data does not exist, and never invent a reason."
             )
 
-        if settings.volume_report_enabled:
+        if settings.volume_report_enabled and context is not None and context.has_capability(VOLUME_REPORTS):
             # After the accounting clause and before the project tree: keeps the stable prefix cache-friendly.
             system_content += (
                 "\n\nFor questions about weekly/monthly physical work volumes (excavation, fill, subbase, base, asphalt, concrete, rebar, "

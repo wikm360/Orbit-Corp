@@ -56,6 +56,14 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
     }
   }, [hasHydrated, pathname, router, token, commerceAllowed]);
 
+  // Volume reports need their delegated capability.
+  const reportsAllowed = user?.capabilities?.includes("volume_reports") === true;
+  useEffect(() => {
+    if (hasHydrated && token && pathname.startsWith("/volume-reports") && !reportsAllowed) {
+      router.replace("/chat");
+    }
+  }, [hasHydrated, pathname, router, token, reportsAllowed]);
+
   // Daily payments likewise: its own delegated flag, independent of accounting access.
   useEffect(() => {
     if (hasHydrated && token && pathname.startsWith("/daily-payments") && user?.daily_payments_access !== true) {
@@ -69,6 +77,7 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
     (pathname.startsWith("/admin") && user?.role !== "admin" && user?.role !== "super_admin") ||
     (pathname.startsWith("/technical-office") && user?.technical_office_access !== true) ||
     (pathname.startsWith("/commerce") && !commerceAllowed) ||
+    (pathname.startsWith("/volume-reports") && !reportsAllowed) ||
     (pathname.startsWith("/daily-payments") && user?.daily_payments_access !== true)
   ) {
     return (

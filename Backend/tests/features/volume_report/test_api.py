@@ -9,11 +9,15 @@ from sqlalchemy import select
 
 from app.core.config import get_settings
 from app.core.database import async_session_factory
+from app.core.dependencies import UserContext
+from app.features.auth.models import User
 from app.features.documents.models import Document, DocumentStatus
 from app.features.volume_report import pipeline, service
+from app.features.volume_report.chat_tool import GetVolumeReportTool
 from app.features.volume_report.models import Company, QuestionStatus, RawSheet, ReportFile, Site
 from app.features.volume_report.router import router as vr_router
 from app.main import app
+from tests.features.volume_report.grants import grant_volume_reports
 from tests.features.volume_report.extraction.builders import add_income_sheet, save
 
 API = "/api/v1/volume-reports"
@@ -196,6 +200,7 @@ def _env(monkeypatch, tmp_path):
 
 async def _register(client, email):
     body = (await client.post("/api/v1/auth/register", json={"email": email, "password": "supersecret"})).json()
+    await grant_volume_reports(body["user"]["id"])
     return {"Authorization": f"Bearer {body['access_token']}"}, body["user"]["id"]
 
 
@@ -1207,3 +1212,25 @@ async def test_forecast_for_override_decides_when_the_file_does_not_say(client, 
     assert (project["pv_source"], project["pv"], project["spi"]) == ("forecast_file", "74547200000.00", "1.35")
     files = (await client.get(f"{API}/{rid}/sources", headers=leader)).json()
     assert {f["forecast_for"] for f in files} == {"auto", "this_period"}
+
+
+async def test_module_needs_the_volume_reports_capability(client):
+    """Membership alone is not enough: without the grant every endpoint of the module is 403."""
+    await _register(client, "cap-owner@example.com")  # the first user is the super admin
+    body = (await client.post("/api/v1/auth/register", json={"email": "cap-none@example.com", "password": "supersecret"})).json()
+    headers = {"Authorization": f"Bearer {body['access_token']}"}
+    assert (await client.get(f"{API}/catalog", headers=headers)).status_code == 403
+    assert (await client.get(f"{API}/settings/thresholds", headers=headers)).status_code == 403
+
+    context = UserContext(user=await _load_user(body["user"]["id"]))
+    tool = GetVolumeReportTool()
+    assert not tool.is_available_for(context, None)
+
+    await grant_volume_reports(body["user"]["id"])
+    assert (await client.get(f"{API}/catalog", headers=headers)).status_code == 200
+    assert tool.is_available_for(UserContext(user=await _load_user(body["user"]["id"])), None)
+
+
+async def _load_user(user_id):
+    async with async_session_factory() as db:
+        return (await db.execute(select(User).where(User.id == uuid.UUID(user_id)))).scalar_one()

@@ -8,6 +8,7 @@ import { useCommerceEnabled } from "@/features/commerce/hooks/useCommerceEnabled
 import { useDailyExpensesEnabled } from "@/features/daily-expenses/hooks/useDailyExpensesEnabled";
 import { useDailyPaymentsEnabled } from "@/features/daily-payments/hooks/useDailyPaymentsEnabled";
 import { useDataLabStatus } from "@/features/data-lab/hooks/useDataLabStatus";
+import { useManagesProjects } from "@/features/memory/hooks/useManagesProjects";
 import { useTechnicalOfficeEnabled } from "@/features/technical-office/hooks/useTechnicalOfficeEnabled";
 import { useVolumeEnabled } from "@/features/volume-reports/hooks/useVolumeEnabled";
 import type { User } from "@/shared/types";
@@ -26,6 +27,7 @@ export function useSidebarContext(user: User | null) {
   const userId = user?.id;
   const commerceEnabled = useCommerceEnabled();
   const volumeEnabled = useVolumeEnabled();
+  const managesProjects = useManagesProjects();
   const technicalOfficeEnabled = useTechnicalOfficeEnabled();
   const dailyPaymentsEnabled = useDailyPaymentsEnabled();
   const dailyExpensesEnabled = useDailyExpensesEnabled();
@@ -39,8 +41,8 @@ export function useSidebarContext(user: User | null) {
   }, [userId, setUser]);
 
   const context = useMemo<SidebarContext>(
-    () => ({ user, commerceEnabled, volumeEnabled, technicalOfficeEnabled, dailyPaymentsEnabled, dailyExpensesEnabled, dataLabEnabled }),
-    [user, commerceEnabled, volumeEnabled, technicalOfficeEnabled, dailyPaymentsEnabled, dailyExpensesEnabled, dataLabEnabled],
+    () => ({ user, commerceEnabled, volumeEnabled, technicalOfficeEnabled, dailyPaymentsEnabled, dailyExpensesEnabled, dataLabEnabled, managesProjects }),
+    [user, commerceEnabled, volumeEnabled, technicalOfficeEnabled, dailyPaymentsEnabled, dailyExpensesEnabled, dataLabEnabled, managesProjects],
   );
   const railItems = useMemo(() => getRailItems(context), [context]);
 

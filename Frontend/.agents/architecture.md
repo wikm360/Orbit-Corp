@@ -23,6 +23,7 @@
 - features/auth/hooks/useAuthStore.ts store پایدار Zustand است؛ کلیدهای مرورگر در apiClient.ts/store استفاده می‌شوند. فرم ورود/ثبت‌نام در LoginScreen و endpointها در authApi است.
 - features/auth/types.ts و shared/types/index.ts تعریف نقش و فیلدهای دسترسی را نگه می‌دارند.
 - (main)/layout.tsx پس از hydrate نبودن توکن را به /login می‌فرستد، رویدادهای AUTH_UNAUTHORIZED_EVENT و AUTH_REFRESHED_EVENT را مدیریت می‌کند و برای admin، دفتر فنی و پرداخت روزانه redirect حفاظتی سمت UI دارد.
+- «گزارشات» فقط برای دارنده‌ی قابلیت `volume_reports` است (منو، دکمه‌ی گزارش در فایل‌منیجر و گارد مسیر در layout). «کارپوشه» فقط برای `workspace_access` یا `manages_projects` (از `/auth/me/navigation`، هوک `useManagesProjects`) نمایش داده می‌شود و زیرصفحه‌ی «حافظه پروژه» فقط برای دسته‌ی دوم.
 - AppSidebar آیتم‌ها را بر اساس role، access flags و probe فعال‌بودن بعضی ماژول‌ها پنهان می‌کند. کنترل‌های layout و sidebar تجربهٔ دسترسی‌اند؛ مجوز قطعی باید سمت بک‌اند هم اعمال شود.
 - دسترسی‌های مهم در user: accounting_access, workspace_access, user_management_access, technical_office_access, daily_payments_access؛ نقش‌های admin شامل admin و super_admin است.
 - کنترل جابه‌جایی کاربر از header حذف شده است؛ state و APIهای impersonation/auth همچنان در auth/admin موجودند، اما shell فعلی کنترل آغاز/توقف impersonation ندارد. دکمهٔ جمع‌کردن rail، گزینهٔ settings تکراری پروفایل و footer profile/role/logout از AppSidebar حذف شده‌اند؛ آواتار پروفایل تنها لینک profile در rail است.

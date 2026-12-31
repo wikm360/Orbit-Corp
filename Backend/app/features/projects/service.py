@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import and_, func, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import BadRequestError, ConflictError, NotFoundError
@@ -359,3 +359,15 @@ async def delete_team(db: AsyncSession, team: Team, *, preserve_documents: bool)
     await db.delete(team)
     await db.commit()
     return preserved_count, len(projects)
+
+
+async def manages_any_project(db: AsyncSession, led_team_ids: list[uuid.UUID], memory_project_ids: list[uuid.UUID]) -> bool:
+    """Is there a writable project of a led team, or one where the user holds the `memory` permission?"""
+    if not led_team_ids and not memory_project_ids:
+        return False
+    found = await db.execute(
+        select(Project.id)
+        .where(Project.is_shared_library.is_(False), or_(Project.team_id.in_(led_team_ids), Project.id.in_(memory_project_ids)))
+        .limit(1)
+    )
+    return found.first() is not None

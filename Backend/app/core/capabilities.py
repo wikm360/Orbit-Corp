@@ -30,6 +30,7 @@ DATA_LAB_ANALYST = "data_lab.analyst"
 DATA_LAB_VIEW = "data_lab.view"
 COMMERCE_READ = "commerce.read"
 COMMERCE_WRITE = "commerce.write"
+VOLUME_REPORTS = "volume_reports"
 
 
 @dataclass(frozen=True)
@@ -67,6 +68,7 @@ _CAPABILITY_LIST = (
     Capability(DATA_LAB_VIEW, "مشاهده‌ی آزمایشگاه داده", "دیدن داده‌های همه‌ی شرکت‌ها و پروژه‌ها در آزمایشگاه (فقط خواندنی)", "برای مدیرعامل و مدیر فنی."),
     Capability(COMMERCE_READ, "بازرگانی: مشاهده", "دیدن خریدها، فروش‌ها، موجودی انبار و خروجی گرفتن"),
     Capability(COMMERCE_WRITE, "بازرگانی: ثبت و ویرایش", "ثبت، ویرایش و ابطال خرید و فروش و تعریف کالا و طرف‌حساب", requires=(COMMERCE_READ,)),
+    Capability(VOLUME_REPORTS, "گزارشات", "گزارش حجم عملیات و داشبورد پایش، و پرسیدن ارقام آن‌ها در چت", "فقط گزارش پروژه‌هایی که کاربر عضو آن‌هاست."),
     Capability(
         PROJECTS_READ_ALL,
         "مشاهدهٔ همهٔ پروژه‌ها (فقط خواندنی)",

@@ -22,6 +22,11 @@ class UserLogin(BaseModel):
     password: str = Field(max_length=_MAX_PASSWORD_LENGTH)
 
 
+class NavigationRead(BaseModel):
+    # True when the user has at least one project whose memory they manage (team leader, delegated member, or admin).
+    manages_projects: bool
+
+
 class UserRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

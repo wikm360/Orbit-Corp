@@ -25,6 +25,7 @@ from app.features.documents.models import Document, DocumentStatus
 from app.features.volume_report import pipeline, service, weekly_pack
 from app.features.volume_report.router import router as vr_router
 from app.main import app
+from tests.features.volume_report.grants import grant_volume_reports
 from tests.features.volume_report.extraction.builders import save
 
 API = "/api/v1/volume-reports"
@@ -53,6 +54,7 @@ def _env(monkeypatch, tmp_path):
 
 async def _register(client, email):
     body = (await client.post("/api/v1/auth/register", json={"email": email, "password": "supersecret"})).json()
+    await grant_volume_reports(body["user"]["id"])
     return {"Authorization": f"Bearer {body['access_token']}"}, body["user"]["id"]
 
 

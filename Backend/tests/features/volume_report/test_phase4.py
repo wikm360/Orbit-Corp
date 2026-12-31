@@ -8,7 +8,7 @@ from app.core.config import get_settings
 from app.core.database import async_session_factory, engine
 from app.core.dependencies import UserContext
 from app.features.agent.tools.registry import build_default_registry
-from app.features.auth.models import User
+from app.features.auth.models import User, UserRole
 from app.features.chat.models import Conversation, ConversationType
 from app.features.volume_report import pipeline
 from app.features.volume_report.agent.playbook import build_system_prompt
@@ -80,11 +80,14 @@ async def test_reopened_version_hides_the_superseded_one_until_republished(clien
 
 
 async def test_tool_registered_only_when_enabled(monkeypatch):
-    names = lambda: {t["function"]["name"] for t in build_default_registry().to_openai_tools()}
+    holder = UserContext(user=User(role=UserRole.SUPER_ADMIN))  # holds every capability implicitly
+    nobody = UserContext(user=User(role=UserRole.USER))
+    names = lambda context=holder: {t["function"]["name"] for t in build_default_registry().to_openai_tools(context) if t["function"]["name"] == "get_volume_report"}
     monkeypatch.setattr(get_settings(), "volume_report_enabled", False)
     assert "get_volume_report" not in names()
     monkeypatch.setattr(get_settings(), "volume_report_enabled", True)
     assert "get_volume_report" in names()
+    assert "get_volume_report" not in names(nobody)
 
 
 async def test_catalog_and_lexicon_editing(client, tmp_path):

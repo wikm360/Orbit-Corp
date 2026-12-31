@@ -12,6 +12,7 @@
 | `POST /auth/refresh` | `{refresh_token}` | `TokenResponse` (rotation) |
 | `POST /auth/logout` | `{refresh_token}` | 204 |
 | `GET /auth/me` | — | `UserRead{id,email,full_name,role,created_at}` |
+| `GET /auth/me/navigation` | — | `{manages_projects}`: آیا کاربر حافظه‌ی دست‌کم یک پروژه را مدیریت می‌کند (برای نمایش «کارپوشه») |
 `TokenResponse = {access_token, refresh_token, token_type:"bearer", user}`.
 
 ## Teams / Projects

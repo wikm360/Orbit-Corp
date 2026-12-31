@@ -41,7 +41,7 @@ const { SheetGridView } = load('features/data-lab/components/SheetGridView.tsx')
 const block = (over) => ({ id: 'b', kind: 'machines', status: 'extracted', r0: 0, c0: 0, r1: 0, c1: 0, check: 'none', ...over });
 const context = (over) => ({
   user: { role: 'user' }, volumeEnabled: false, technicalOfficeEnabled: false, dailyPaymentsEnabled: false,
-  dailyExpensesEnabled: false, dataLabEnabled: false, ...over,
+  dailyExpensesEnabled: false, dataLabEnabled: false, managesProjects: false, ...over,
 });
 
 test('the lab has its own menu entry, shown only when the probe says this user may enter', () => {
@@ -52,6 +52,17 @@ test('the lab has its own menu entry, shown only when the probe says this user m
   assert.equal(rail.find((item) => item.key === 'lab').href, '/data-lab');
   const reports = nav.getSubNavItems('reports', context({ volumeEnabled: true }));
   assert.equal(reports.find((item) => item.href === '/volume-reports/insights').label, 'داشبورد پایش');
+});
+
+test('the workspace section is only shown to people who have something to manage', () => {
+  const rail = (over) => nav.getRailItems(context(over)).find((item) => item.key === 'workspace');
+  const subPages = (over) => nav.getSubNavItems('workspace', context(over)).map((item) => item.href);
+  assert.equal(rail({}), undefined);
+  assert.equal(rail({ managesProjects: null }), undefined);
+  assert.equal(rail({ managesProjects: true }).href, '/memories');
+  assert.deepEqual(subPages({ managesProjects: true }), ['/memories']);
+  assert.equal(rail({ user: { role: 'user', workspace_access: true } }).href, '/workspace');
+  assert.deepEqual(subPages({ user: { role: 'user', workspace_access: true } }), ['/workspace']);
 });
 
 test('spreadsheet column names and cells are shown the way the file numbers them', () => {

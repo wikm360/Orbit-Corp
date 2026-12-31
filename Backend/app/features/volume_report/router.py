@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.database import get_db
-from app.core.dependencies import UserContext, get_current_user_context
+from app.core.dependencies import UserContext, get_current_user_context, require_volume_reports
 from app.core.exceptions import BadRequestError, ConflictError, NotFoundError
 from app.features.usage.service import enforce_quota, usage_scope
 from app.features.volume_report import activity, export, memory, questions, service, site_preview
@@ -20,7 +20,7 @@ from app.features.volume_report.schemas import (
 from app.features.volume_report.extraction.normalize import normalize_text
 from app.features.volume_report.seed import bump_catalog_version, ensure_seeded
 
-router = APIRouter(prefix="/volume-reports", tags=["volume-reports"])
+router = APIRouter(prefix="/volume-reports", tags=["volume-reports"], dependencies=[Depends(require_volume_reports)])
 
 _XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 

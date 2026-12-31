@@ -23,6 +23,8 @@ export interface SidebarContext {
   /** True only when the lab is on and this user holds one of its capabilities. */
   dataLabEnabled: Flag;
   commerceEnabled: Flag;
+  /** True when the user manages the memory of at least one project. */
+  managesProjects: Flag;
 }
 
 export interface RailItem {
@@ -103,7 +105,7 @@ const SUB_NAV_ITEMS: SubNavItem[] = [
 
   { href: "/documents", label: "اسناد", icon: "document", section: "documents" },
 
-  { href: "/memories", label: "حافظه پروژه", icon: "memory", section: "workspace" },
+  { href: "/memories", label: "حافظه پروژه", icon: "memory", section: "workspace", visible: (ctx) => ctx.managesProjects === true },
   { href: "/workspace", label: "فضای کاری", icon: "workspace", section: "workspace", visible: (ctx) => ctx.user?.workspace_access === true },
 
   { href: "/admin", label: "مدیریت", icon: "admin", section: "admin", visible: (ctx) => isAdmin(ctx.user) },
@@ -140,7 +142,9 @@ export function getRailItems(ctx: SidebarContext): RailItem[] {
     ...(ctx.volumeEnabled === true ? [{ key: "reports" as const, href: "/volume-reports", label: "گزارشات", icon: "chart" as const }] : []),
     ...(ctx.dataLabEnabled === true ? [{ key: "lab" as const, href: "/data-lab", label: "آزمایشگاه داده", icon: "lab" as const }] : []),
     { key: "documents", href: "/documents", label: "اسناد", icon: "document" },
-    { key: "workspace", href: user?.workspace_access ? "/workspace" : "/memories", label: "کارپوشه", icon: "workspace" },
+    ...((user?.workspace_access || ctx.managesProjects === true)
+      ? [{ key: "workspace" as const, href: user?.workspace_access ? "/workspace" : "/memories", label: "کارپوشه", icon: "workspace" as const }]
+      : []),
     ...((isAdmin(user) || user?.user_management_access)
       ? [{ key: "admin" as const, href: isAdmin(user) ? "/admin" : "/user-management", label: "مدیریت", icon: "admin" as const }]
       : []),
