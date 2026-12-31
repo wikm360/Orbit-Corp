@@ -2371,5 +2371,131 @@
  "g38": {
   "kind": "refusal",
   "rows": []
+ },
+ "g40": {
+  "kind": "rows",
+  "value_col": "other_payments",
+  "row_count": 1,
+  "rows": [
+   {
+    "jalali_year": 1404,
+    "cost_center_dl_code": "661265",
+    "cost_center": "(15/1401/13729)عملیات تکمیل باند دوم سیرجان-قطروئیه و حاده اتصالی مجتمع گل گهر به بزرگراه بندرعباس",
+    "is_head_office": 0,
+    "months_with_payroll": 12,
+    "first_payroll_year_month": 140103,
+    "avg_male_employees": 90.5,
+    "avg_female_employees": 0,
+    "avg_simple_workers": 9.8,
+    "avg_skilled_workers": 12.8,
+    "avg_technicians": 5.4,
+    "avg_engineers": 8.1,
+    "avg_non_production_staff": 54.4,
+    "wage_paid": 116912391891,
+    "other_payments": 230363143314,
+    "employer_insurance": 110680361142,
+    "annual_bonus": 18350667841,
+    "mission_pay": 224350368197,
+    "shift_work_pay": 0
+   }
+  ]
+ },
+ "g41": {
+  "kind": "rows",
+  "value_col": "wage_paid",
+  "row_count": 13,
+  "rows": [
+   {
+    "cost_center_dl_code": "661188",
+    "cost_center": "پروژه بارگیری و حمل باطله معدن 3 گل گهر(گهر زمین)",
+    "months_with_payroll": 12,
+    "avg_male_employees": 154.3,
+    "wage_paid": 200147824779
+   },
+   {
+    "cost_center_dl_code": "661279",
+    "cost_center": "احداث راه ارتباطی بین چاه هایCGW-1,CG-2 وتاسیسات فرآورش سیار(MOS)میدان نفتی چنگوله به روشEPC",
+    "months_with_payroll": 8,
+    "avg_male_employees": 118.1,
+    "wage_paid": 99119552749
+   },
+   {
+    "cost_center_dl_code": "661265",
+    "cost_center": "(15/1401/13729)عملیات تکمیل باند دوم سیرجان-قطروئیه و حاده اتصالی مجتمع گل گهر به بزرگراه بندرعباس",
+    "months_with_payroll": 12,
+    "avg_male_employees": 90.5,
+    "wage_paid": 116912391891
+   },
+   {
+    "cost_center_dl_code": "661278",
+    "cost_center": "تکمیل زیرسازی و آسفالت محور کرمان-دیهوک قطعه 6(راور-دیهوک حد فاصل کیلومتر53 الی73)",
+    "months_with_payroll": 11,
+    "avg_male_employees": 53.1,
+    "wage_paid": 62362022827
+   },
+   {
+    "cost_center_dl_code": "661280",
+    "cost_center": "عملیات آماده سازی،حفاری،استخراج،دپو،بارگیری و حمل و تخلیه ماده معدنی و باطله در معدن طلای قلقله سقز",
+    "months_with_payroll": 12,
+    "avg_male_employees": 35.1,
+    "wage_paid": 45308830840
+   },
+   {
+    "cost_center_dl_code": "661276",
+    "cost_center": "پل غیر همسطح شهید یونس زنگی ابادی(ق 64253)(سه راهی شرف اباد)",
+    "months_with_payroll": 2,
+    "avg_male_employees": 34.5,
+    "wage_paid": 7776634009
+   },
+   {
+    "cost_center_dl_code": "661269",
+    "cost_center": "احداث راه های دسترسی طرفین تونل محرم در راه اصلی کازرون -کنار تخته بطول 22 کیلومتر و یک دستگاه پل خاص",
+    "months_with_payroll": 11,
+    "avg_male_employees": 31.2,
+    "wage_paid": 35127291828
+   },
+   {
+    "cost_center_dl_code": "661274",
+    "cost_center": "خط انتقال آب کنار گذر تونل جاوشیر(سیستان و بلوچستان)(ق con-3-100-1403)",
+    "months_with_payroll": 2,
+    "avg_male_employees": 25.5,
+    "wage_paid": 5693556661
+   },
+   {
+    "cost_center_dl_code": "661281",
+    "cost_center": "اجرای عملیات خاکی،مسیر دسترسیٍ،بتنی و ابنیه احداث کامل محوطه موقعیت چاه شمارهEP06-EP07-EP-08پروژه میادین نفتی چشمه خوش،دال پری و پایدارشرق",
+    "months_with_payroll": 7,
+    "avg_male_employees": 24.1,
+    "wage_paid": 16803080576
+   },
+   {
+    "cost_center_dl_code": "661277",
+    "cost_center": "احداث خیابان اطراف ساختمان رستوران سایت شرکت معدنی و صنعتی گهرزمین",
+    "months_with_payroll": 2,
+    "avg_male_employees": 22,
+    "wage_paid": 4816585329
+   },
+   {
+    "cost_center_dl_code": "661284",
+    "cost_center": "پروژه عملیات اجرای پروژه های راه سازی و روکش آسقالت تعدادی از خیابان های شهر سیرجان فاز دوم(بخش اول)",
+    "months_with_payroll": 4,
+    "avg_male_employees": 14.5,
+    "wage_paid": 5942708170
+   },
+   {
+    "cost_center_dl_code": "661070",
+    "cost_center": "دفتر مرکزی",
+    "months_with_payroll": 12,
+    "avg_male_employees": 10.5,
+    "wage_paid": 14362408484
+   },
+   {
+    "cost_center_dl_code": "661260",
+    "cost_center": "طراحی و بهسازی قطعه 2 محور خرامه-نیریز در استان فارس(قرارداد 7911)",
+    "months_with_payroll": 2,
+    "avg_male_employees": 1,
+    "wage_paid": 235318946
+   }
+  ]
  }
 }

@@ -47,7 +47,8 @@ class AskAccountingDbTool(BaseTool):
                 "type": "string",
                 "description": (
                     "A self-contained question in Persian about accounting, financial figures, contracts, or payroll. "
-                    "Include every name, period and contract needed (resolve references like 'and last year?' from the chat first)."
+                    "Include every name, period and contract needed (resolve references like 'and last year?' from the chat first), "
+                    "and any definition from an attached form (what a figure includes or excludes)."
                 ),
             }
         },

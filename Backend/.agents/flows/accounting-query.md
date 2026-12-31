@@ -143,3 +143,11 @@ artifactهای بدون role (پیام‌های قدیمی نسخهٔ ۱) مثل
 
 ## تست‌ها
 `tests/features/db_connector/`: `test_sql_validator` (اعتبارسنج)، `test_generator`، `test_hints`، `test_lexical`، `test_summary`، `test_formatter`، `test_artifacts`، `test_service_and_executor`، `test_agent_accounting_tool`، `test_compute_tool` (محاسبهٔ قطعی + persist نتیجهٔ مشتق)، `test_router` (۴۱ تست). SQL Server در تست‌ها stub می‌شود؛ هیچ تستی به SQL Server واقعی وصل نیست. persist شدن number guard: `tests/features/chat/test_unverified_numbers_persist.py`.
+
+## معنی «سال» و پرسشنامه‌ی کارگاه صنعتی
+- دفتر کل / سود و زیان: «سال ۱۴۰۴» = `fiscal_year` (مهر تا شهریور).
+- حقوق، نیروی انسانی و پرسشنامه‌های آماری: `jalali_year` (فروردین تا اسفند)، مگر کاربر «سال مالی» بگوید. قاعده در `sql/rahkaran/hints/notes.py`.
+- صفحه ۳ پرسشنامه‌ی کارگاه صنعتی از `ai.workshop_survey_year` (در `60_payroll.sql`، materialized) خوانده می‌شود؛ تعریف‌ها در SQL ثابت‌اند، نه در پرامپت.
+  - مأموریت جدا (`mission_pay`) و خارج از مزد و سایر پرداختی‌ها. این‌که در اصل مزد است یا نه هنوز با حسابداری تأیید نشده (در ۱۴۰۴ حدود نیمی از کل مزایا و عملاً مشمول بیمه بوده).
+  - `other_payments` = سایر مزایا + بیمه‌ی کارفرما + عیدی (به نسبت ماه‌های کارکرد در هر کارگاه).
+  - رده‌ی شغلی از `job_title` با الگوی متنی است؛ عنوان شغلی جدید را بررسی کنید.

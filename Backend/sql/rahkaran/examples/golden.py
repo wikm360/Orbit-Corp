@@ -178,6 +178,17 @@ GOLDEN = [
          sql="SELECT SUM(amount) AS amount FROM ai.pnl_by_category_year WHERE fiscal_year = 1404 AND detail_category = N'سوخت'",
          views=["pnl_by_category_year", "cost_by_nature_year"], note="regression: دسته‌ی کلی"),
 
+    # ---------------- پرسشنامه‌ی کارگاه صنعتی: سال شمسی، مأموریت جدا ----------------
+    dict(id="g40", group="workshop", kind="rows", value_col="other_payments",
+         question="صفحه ۳ پرسشنامه صنعت سال ۱۴۰۴ را برای کارگاه با کد 661265 پر کن",
+         sql="SELECT * FROM ai.workshop_survey_year WHERE jalali_year = 1404 AND cost_center_dl_code = '661265'",
+         views=["workshop_survey_year"], note="سال شمسی نه مالی؛ سایر پرداختی‌ها بدون مأموریت و با بیمه‌ی کارفرما و عیدی"),
+    dict(id="g41", group="workshop", kind="rows", value_col="wage_paid",
+         question="کدام کارگاه‌ها در سال ۱۴۰۴ اطلاعات کافی برای پرسشنامه‌ی کارگاه صنعتی دارند؟",
+         sql="SELECT cost_center_dl_code, cost_center, months_with_payroll, avg_male_employees, wage_paid FROM ai.workshop_survey_year "
+             "WHERE jalali_year = 1404 ORDER BY avg_male_employees DESC",
+         views=["workshop_survey_year"], note="فهرست از حقوق سال شمسی، نه از گردش دفتر کل"),
+
     # ---------------- داده‌ای که وجود ندارد / مبهم ----------------
     dict(id="g24", group="unavailable", kind="refusal", sql=None,
          question="در فاکتورهای قطعات پروژه راور چند عدد پنوماتیک زانویی ۱/۴ خریده‌ایم؟",

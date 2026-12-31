@@ -148,3 +148,15 @@ def test_core_prompt_limits_norm_columns_to_the_views_that_have_them():
     prompt = H.load_core_prompt()
     assert "فقط** در ai.cost_lines و ai.equipment_project_cost_year" in prompt
     assert "Invalid column name" in prompt
+
+
+def test_workshop_questionnaire_retrieves_the_survey_view():
+    got = _retrieve("اطلاعات صفحه ۳ پرسشنامه صنعت سال ۱۴۰۴ برای کارگاه: متوسط شاغلان، کارگر ساده و ماهر، مزد و حقوق و سایر پرداختی‌ها")
+    assert "workshop_survey_year" in _views(got)
+    assert "note:workshop_survey" in got.keys
+
+
+def test_core_prompt_uses_the_calendar_year_for_payroll_and_forbids_made_up_rows():
+    prompt = H.load_core_prompt()
+    for needle in ("jalali_year = 1404", "fiscal_year = 1404", "ai.dl_accounts", "متن ثابت"):
+        assert needle in prompt, needle

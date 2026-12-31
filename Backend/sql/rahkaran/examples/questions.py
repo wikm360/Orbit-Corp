@@ -99,6 +99,8 @@ Q = [
 # ---------------- حقوق و دستمزد ----------------
 ("payroll", "جمع حقوق و هزینه کارفرما در هر ماه سال ۱۴۰۵",
  "SELECT issue_year_month, jalali_month_name, employee_count, total_benefits, net_pay, employer_total_cost FROM ai.payroll_month_summary WHERE jalali_year = 1405 ORDER BY issue_year_month"),
+("payroll", "اطلاعات پرسشنامه‌ی صنعتی همه‌ی کارگاه‌ها در سال ۱۴۰۳",
+ "SELECT * FROM ai.workshop_survey_year WHERE jalali_year = 1403 ORDER BY avg_male_employees DESC"),
 ("payroll", "کل پرداختی حقوق (خالص) در سال مالی ۱۴۰۴",
  "SELECT * FROM ai.payroll_year_summary WHERE fiscal_year = 1404"),
 ("payroll", "چند نفر در مرداد ۱۴۰۵ حقوق گرفتند؟",
@@ -110,7 +112,7 @@ Q = [
 ("payroll", "حقوق به تفکیک واحد سازمانی در مرداد ۱۴۰۵",
  "SELECT department_name, employee_count, net_pay, employer_total_cost FROM ai.payroll_by_department_month WHERE issue_year_month = 140505 ORDER BY employer_total_cost DESC"),
 ("payroll", "بیمه تأمین اجتماعی (سهم کارگر و کارفرما) ماهانه در سال ۱۴۰۴",
- "SELECT issue_year_month, employee_social_insurance, employer_social_insurance, unemployment_insurance FROM ai.payroll_month_summary WHERE fiscal_year = 1404 ORDER BY issue_year_month"),
+ "SELECT issue_year_month, employee_social_insurance, employer_social_insurance, unemployment_insurance FROM ai.payroll_month_summary WHERE jalali_year = 1404 ORDER BY issue_year_month"),
 ("payroll", "مالیات حقوق پرداختی در هر ماه",
  "SELECT issue_year_month, income_tax FROM ai.payroll_month_summary WHERE jalali_year >= 1404 ORDER BY issue_year_month"),
 ("payroll", "عیدی پرداخت‌شده و ذخیره‌ی عیدی ماهانه",
@@ -122,7 +124,7 @@ Q = [
 ("payroll", "اقساط وام یک کارمند",
  "SELECT l.employee_name, l.loan_type, l.loan_amount, i.payment_year_month, i.amount FROM ai.loans l JOIN ai.loan_instalments i ON i.loan_id = l.loan_id WHERE l.employee_name LIKE N'%روح اله مظفری%' ORDER BY i.payment_year_month DESC"),
 ("payroll", "هزینه‌ی حقوق در سطح قرارداد در سال ۱۴۰۴",
- "SELECT cost_center, SUM(employer_total_cost) AS cost FROM ai.payroll_by_cost_center_month WHERE fiscal_year = 1404 GROUP BY cost_center ORDER BY cost DESC"),
+ "SELECT cost_center, SUM(employer_total_cost) AS cost FROM ai.payroll_by_cost_center_month WHERE jalali_year = 1404 GROUP BY cost_center ORDER BY cost DESC"),
 # ---------------- منابع انسانی ----------------
 ("hr", "تعداد کارکنان فعال به تفکیک واحد",
  "SELECT department_name, SUM(employee_count) AS employees FROM ai.headcount_current GROUP BY department_name ORDER BY employees DESC"),
