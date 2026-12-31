@@ -56,6 +56,68 @@ async def test_only_super_admin_delegates_and_super_admin_target_is_rejected(cli
 
 
 @pytest.mark.asyncio
+async def test_granular_read_and_write_capabilities_are_independent(client):
+    ((root, _), (plain, plain_id)) = await make_super_admin_and_user(client)
+    contract_path = "/api/v1/technical-office/contracts"
+    statement_path = "/api/v1/technical-office/statements"
+    contract = await client.post(
+        contract_path, json={"contract_no": "1", "contractor_company": "A"}, headers=root
+    )
+    contract_id = contract.json()["id"]
+
+    # Read-only contracts permission opens only contract reads; it cannot mutate.
+    granted = await client.put(
+        f"/api/v1/admin/users/{plain_id}/capabilities/technical_office.contracts.read",
+        json={"enabled": True}, headers=root,
+    )
+    assert granted.status_code == 200
+    assert granted.json()["technical_office_access"] is True  # legacy UI/menu flag reflects granular grants
+    assert (await client.get(contract_path, headers=plain)).status_code == 200
+    assert (await client.post(contract_path, json={"contract_no": "1", "contractor_company": "A"}, headers=plain)).status_code == 403
+    assert (await client.get(statement_path, headers=plain)).status_code == 403
+
+    # Write permission requires the matching read permission and remains independent elsewhere.
+    rejected = await client.put(
+        f"/api/v1/admin/users/{plain_id}/capabilities/technical_office.statements.write",
+        json={"enabled": True}, headers=root,
+    )
+    assert rejected.status_code == 400
+    granted = await client.put(
+        f"/api/v1/admin/users/{plain_id}/capabilities/technical_office.statements.read",
+        json={"enabled": True}, headers=root,
+    )
+    assert granted.status_code == 200
+    granted = await client.put(
+        f"/api/v1/admin/users/{plain_id}/capabilities/technical_office.statements.write",
+        json={"enabled": True}, headers=root,
+    )
+    assert granted.status_code == 200
+    assert (await client.get(statement_path, headers=plain)).status_code == 200
+    assert (await client.post(
+        f"/api/v1/technical-office/contracts/{contract_id}/statements",
+        json={"type": "وضعیت", "statement_no": "1", "amount": "10"}, headers=plain,
+    )).status_code == 201
+    assert (await client.get("/api/v1/technical-office/incomes", headers=plain)).status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_legacy_technical_office_switch_still_grants_full_access(client):
+    ((root, _), (plain, plain_id)) = await make_super_admin_and_user(client)
+    response = await _grant(client, root, plain_id)
+    assert response.status_code == 200
+    capabilities = response.json()["capabilities"]
+    assert all(
+        key in capabilities
+        for key in (
+            "technical_office.contracts.read", "technical_office.contracts.write",
+            "technical_office.statements.read", "technical_office.statements.write",
+            "technical_office.incomes.read", "technical_office.incomes.write",
+        )
+    )
+    assert (await client.get("/api/v1/technical-office/incomes", headers=plain)).status_code == 200
+
+
+@pytest.mark.asyncio
 async def test_every_endpoint_requires_the_flag(client):
     ((root, root_id), (plain, plain_id)) = await make_super_admin_and_user(client)
     contract = await client.post(

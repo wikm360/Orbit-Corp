@@ -5,7 +5,23 @@ from datetime import datetime, timezone
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.capabilities import CAPABILITIES, ACCOUNTING, BUDGET_MANAGEMENT, DAILY_PAYMENTS, TECHNICAL_OFFICE, USER_MANAGEMENT, WORKSPACE, dependents_of, get_capability
+from app.core.capabilities import (
+    CAPABILITIES,
+    ACCOUNTING,
+    BUDGET_MANAGEMENT,
+    DAILY_PAYMENTS,
+    TECHNICAL_OFFICE,
+    TO_CONTRACTS_READ,
+    TO_CONTRACTS_WRITE,
+    TO_INCOMES_READ,
+    TO_INCOMES_WRITE,
+    TO_STATEMENTS_READ,
+    TO_STATEMENTS_WRITE,
+    USER_MANAGEMENT,
+    WORKSPACE,
+    dependents_of,
+    get_capability,
+)
 from app.core.exceptions import BadRequestError, ConflictError, ForbiddenError, NotFoundError
 from app.core.security import (
     create_access_token,
@@ -181,6 +197,18 @@ async def set_capability(db: AsyncSession, user_id: uuid.UUID, key: str, *, enab
         if missing:
             raise BadRequestError(f"'{capability.label}' requires: {', '.join(missing)}")
     changed = _apply_capability(user, key, enabled, granted_by)
+    if key == TECHNICAL_OFFICE:
+        # The legacy umbrella switch continues to mean full access. Granular switches
+        # can then be managed independently through the regular capability API.
+        for granular_key in (
+            TO_CONTRACTS_READ,
+            TO_CONTRACTS_WRITE,
+            TO_STATEMENTS_READ,
+            TO_STATEMENTS_WRITE,
+            TO_INCOMES_READ,
+            TO_INCOMES_WRITE,
+        ):
+            changed = _apply_capability(user, granular_key, enabled, granted_by) or changed
     if not enabled:
         for dependent in dependents_of(key):
             changed = _apply_capability(user, dependent.key, False, granted_by) or changed

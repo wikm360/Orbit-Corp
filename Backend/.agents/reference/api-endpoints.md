@@ -214,7 +214,7 @@
 | `GET /sheets/{id}/source` · `GET /sheets/{id}/records` | «دیدن منبع»: گرید + بلوک‌ها؛ fact‌های استخراج‌شده |
 
 ## technical-office (فقط با `TECHNICAL_OFFICE_ENABLED=true`)
-پیشوند `/api/v1/technical-office`؛ **همه** مسیرها `Depends(require_technical_office_access)` دارند (فلگ `technical_office_access`؛ super_admin همیشه) و با فلگ خاموش کل router ثبت نمی‌شود (404). لیست‌ها `limit/offset` با پاسخ `{items,total}`؛ اعداد رشته‌ی دسیمال. جزئیات: [../flows/technical-office.md](../flows/technical-office.md).
+پیشوند `/api/v1/technical-office`؛ دسترسی هر مسیر با capability خواندن/نوشتن همان بخش کنترل می‌شود؛ `write` خواندن را هم می‌دهد. دسترسی legacy `technical_office` همچنان full access می‌دهد. با فلگ خاموش کل router ثبت نمی‌شود (404). لیست‌ها `limit/offset` با پاسخ `{items,total}`؛ اعداد رشته‌ی دسیمال. جزئیات: [../flows/technical-office.md](../flows/technical-office.md).
 
 | مسیر | شرح |
 |---|---|
@@ -238,7 +238,7 @@
 | `GET /import/template/{contracts\|statements\|incomes}?format=csv\|xlsx` | قالب نمونه با سرستون‌های فارسی + ردیف راهنما |
 
 ### واگذاری دسترسی (در router ادمین)
-`PUT /admin/users/{user_id}/technical-office-access` با بدنه `{enabled}` — فقط super_admin (الگوی `accounting-access`): هدف super_admin → 400؛ `granted_by/at` ست/پاک می‌شود؛ پاسخ `UserRead` شامل `technical_office_access` و `technical_office_access_granted_at`. فلگ در `/auth/me` هم برمی‌گردد.
+`PUT /admin/users/{user_id}/capabilities/{key}` برای شش کلید `technical_office.{contracts|statements|incomes}.{read|write}` — فقط super_admin؛ write شامل read همان بخش است. `GET /admin/capabilities` فهرست را به UI می‌دهد و `/auth/me.capabilities` قابلیت‌های مؤثر را برمی‌گرداند. `PUT /admin/users/{user_id}/technical-office-access {enabled}` همچنان alias سازگار برای full access است؛ هدف super_admin → 400. migration `0073` دسترسی‌های قبلی را به هر شش capability منتقل می‌کند. مسیرهای write شامل mutation/import/finalize/پیوست هستند؛ export/PDF/attachment GET در سطح read قرار دارند؛ حذف قرارداد نیازمند write هر سه بخش است.
 
 ## daily-expenses (فقط با `DAILY_EXPENSES_ENABLED=true`)
 پیشوند `/api/v1/daily-expenses`؛ همه‌ی مسیرها `require_daily_payments_access` (همان permission مستقل پرداختی‌ها؛ در service هم دوباره چک می‌شود)؛ batch فقط برای سازنده/ادمین (غیرمالک = 404). جزئیات و قواعد: [../flows/daily-expenses.md](../flows/daily-expenses.md).

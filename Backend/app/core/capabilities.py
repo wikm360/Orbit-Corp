@@ -17,6 +17,12 @@ PROJECTS_READ = "projects.read"  # scoped: read-only access to ONE project or AL
 ACCOUNTING = "accounting"
 BUDGET_MANAGEMENT = "budget_management"
 TECHNICAL_OFFICE = "technical_office"
+TO_CONTRACTS_READ = "technical_office.contracts.read"
+TO_CONTRACTS_WRITE = "technical_office.contracts.write"
+TO_STATEMENTS_READ = "technical_office.statements.read"
+TO_STATEMENTS_WRITE = "technical_office.statements.write"
+TO_INCOMES_READ = "technical_office.incomes.read"
+TO_INCOMES_WRITE = "technical_office.incomes.write"
 DAILY_PAYMENTS = "daily_payments"
 USER_MANAGEMENT = "user_management"
 WORKSPACE = "workspace"
@@ -46,6 +52,12 @@ _CAPABILITY_LIST = (
     Capability(ACCOUNTING, "دسترسی مالی", "پرس‌وجوی حسابداری راهکاران در چت و داشبورد بودجه", "شامل «پرداختی‌های روزانه» نمی‌شود.", legacy_column="accounting_access"),
     Capability(BUDGET_MANAGEMENT, "مدیریت بودجه", "بارگذاری، بررسی و تأیید نسخه‌های بودجهٔ داشبورد", "دارنده باید دسترسی مالی هم داشته باشد.", requires=(ACCOUNTING,), legacy_column="budget_management_access"),
     Capability(TECHNICAL_OFFICE, "دفتر فنی", "قراردادها، صورت‌وضعیت‌ها و ثبت درآمد", legacy_column="technical_office_access"),
+    Capability(TO_CONTRACTS_READ, "قراردادها: فقط خواندن", "مشاهده و خروجی گرفتن از قراردادها"),
+    Capability(TO_CONTRACTS_WRITE, "قراردادها: خواندن و نوشتن", "ساخت، ویرایش، حذف و ورود گروهی قراردادها", requires=(TO_CONTRACTS_READ,)),
+    Capability(TO_STATEMENTS_READ, "صورت‌وضعیت‌ها: فقط خواندن", "مشاهده و خروجی گرفتن از صورت‌وضعیت‌ها"),
+    Capability(TO_STATEMENTS_WRITE, "صورت‌وضعیت‌ها: خواندن و نوشتن", "ساخت، ویرایش، حذف و ورود گروهی صورت‌وضعیت‌ها", requires=(TO_STATEMENTS_READ,)),
+    Capability(TO_INCOMES_READ, "درآمدها: فقط خواندن", "مشاهده و خروجی گرفتن از ثبت درآمدها و نامه‌ها"),
+    Capability(TO_INCOMES_WRITE, "درآمدها: خواندن و نوشتن", "ثبت، ویرایش، حذف، ورود و نهایی‌سازی درآمدها", requires=(TO_INCOMES_READ,)),
     Capability(DAILY_PAYMENTS, "پرداختی‌های روزانه", "تبدیل فایل اکسل به سند حسابداری", "مستقل از دسترسی مالی؛ هزینهٔ AI به‌نام سازنده ثبت می‌شود.", legacy_column="daily_payments_access"),
     Capability(WORKSPACE, "مدیریت فضای کاری", "ساخت تیم و پروژه و مدیریت اعضا (بدون دسترسی به محتوای پروژه‌ها)", "مدیران همیشه دارند.", implied_roles=("super_admin", "admin"), legacy_column="workspace_access"),
     Capability(USER_MANAGEMENT, "مدیریت کاربران", "ساخت و ویرایش کاربران عادی، ریست رمز و حذف", "مناسب تیم IT؛ بدون دسترسی به بقیهٔ پنل مدیریت.", legacy_column="user_management_access"),

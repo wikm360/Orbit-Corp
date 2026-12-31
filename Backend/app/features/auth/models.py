@@ -12,6 +12,12 @@ from app.core.capabilities import (
     CAPABILITIES,
     DAILY_PAYMENTS,
     TECHNICAL_OFFICE,
+    TO_CONTRACTS_READ,
+    TO_CONTRACTS_WRITE,
+    TO_INCOMES_READ,
+    TO_INCOMES_WRITE,
+    TO_STATEMENTS_READ,
+    TO_STATEMENTS_WRITE,
     USER_MANAGEMENT,
     WORKSPACE,
 )
@@ -105,7 +111,17 @@ class User(Base):
 
     @property
     def has_technical_office_access(self) -> bool:
-        return self.has_capability(TECHNICAL_OFFICE)
+        return self.has_capability(TECHNICAL_OFFICE) or any(
+            self.has_capability(key)
+            for key in (
+                TO_CONTRACTS_READ,
+                TO_CONTRACTS_WRITE,
+                TO_STATEMENTS_READ,
+                TO_STATEMENTS_WRITE,
+                TO_INCOMES_READ,
+                TO_INCOMES_WRITE,
+            )
+        )
 
     @property
     def has_daily_payments_access(self) -> bool:

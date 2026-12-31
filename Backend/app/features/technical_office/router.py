@@ -12,7 +12,16 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, File, Query, Response, UploadFile
 from app.core.config import get_settings
 from app.core.database import get_db
-from app.core.dependencies import UserContext, get_current_user_context, require_technical_office_access
+from app.core.dependencies import (
+    UserContext,
+    get_current_user_context,
+    require_to_contracts_read,
+    require_to_contracts_write,
+    require_to_incomes_read,
+    require_to_incomes_write,
+    require_to_statements_read,
+    require_to_statements_write,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from . import service
@@ -42,7 +51,7 @@ from .schemas import (
     StatementUpdate,
 )
 
-router = APIRouter(prefix="/technical-office", tags=["technical-office"], dependencies=[Depends(require_technical_office_access)])
+router = APIRouter(prefix="/technical-office", tags=["technical-office"])
 
 
 def _content_disposition(filename: str) -> str:
@@ -59,7 +68,7 @@ def _file_response(payload: bytes, filename: str, media_type: str) -> Response:
 
 
 # ------------------------------------------------------------------- contracts
-@router.get("/contracts", response_model=ContractPage)
+@router.get("/contracts", response_model=ContractPage, dependencies=[Depends(require_to_contracts_read)])
 async def list_contracts(
     filters: ContractFilters = Depends(),
     db: AsyncSession = Depends(get_db),
@@ -69,13 +78,13 @@ async def list_contracts(
     return await service.list_contracts(db, limit=limit, offset=offset, **filters.as_kwargs())
 
 
-@router.get("/contracts/facets", response_model=ContractFacets)
+@router.get("/contracts/facets", response_model=ContractFacets, dependencies=[Depends(require_to_contracts_read)])
 async def contract_facets(db: AsyncSession = Depends(get_db)):
     """Distinct provinces/employers/companies/… for the filter dropdowns."""
     return await service.contract_facets(db)
 
 
-@router.post("/contracts", response_model=ContractRead, status_code=201)
+@router.post("/contracts", response_model=ContractRead, status_code=201, dependencies=[Depends(require_to_contracts_write)])
 async def create_contract(
     payload: ContractCreate,
     context: UserContext = Depends(get_current_user_context),
@@ -84,7 +93,7 @@ async def create_contract(
     return await service.create_contract(db, payload, context.id)
 
 
-@router.get("/contracts/export")
+@router.get("/contracts/export", dependencies=[Depends(require_to_contracts_read)])
 async def export_contracts(
     format: str = Query("csv", pattern="^(csv|xlsx)$"),
     filters: ContractFilters = Depends(),
@@ -95,29 +104,29 @@ async def export_contracts(
     return _file_response(payload, f"contracts.{format}", "text/csv" if format == "csv" else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
-@router.get("/contracts/{contract_id}", response_model=ContractDetail)
+@router.get("/contracts/{contract_id}", response_model=ContractDetail, dependencies=[Depends(require_to_contracts_read), Depends(require_to_statements_read), Depends(require_to_incomes_read)])
 async def get_contract(contract_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
     return await service.get_contract(db, contract_id)
 
 
-@router.patch("/contracts/{contract_id}", response_model=ContractRead)
+@router.patch("/contracts/{contract_id}", response_model=ContractRead, dependencies=[Depends(require_to_contracts_write)])
 async def update_contract(contract_id: uuid.UUID, payload: ContractUpdate, db: AsyncSession = Depends(get_db)):
     return await service.update_contract(db, contract_id, payload)
 
 
-@router.delete("/contracts/{contract_id}", status_code=204)
+@router.delete("/contracts/{contract_id}", status_code=204, dependencies=[Depends(require_to_contracts_write), Depends(require_to_statements_write), Depends(require_to_incomes_write)])
 async def delete_contract(contract_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
     await service.delete_contract(db, contract_id)
     return Response(status_code=204)
 
 
-@router.get("/contracts/{contract_id}/income-summary", response_model=IncomeSummary)
+@router.get("/contracts/{contract_id}/income-summary", response_model=IncomeSummary, dependencies=[Depends(require_to_contracts_read), Depends(require_to_incomes_read)])
 async def contract_income_summary(contract_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
     return await service.contract_income_summary(db, contract_id)
 
 
 # ------------------------------------------------------------------ statements
-@router.get("/statements", response_model=StatementPage)
+@router.get("/statements", response_model=StatementPage, dependencies=[Depends(require_to_statements_read)])
 async def list_statements(
     filters: StatementFilters = Depends(),
     db: AsyncSession = Depends(get_db),
@@ -127,7 +136,7 @@ async def list_statements(
     return await service.list_statements(db, limit=limit, offset=offset, **filters.as_kwargs())
 
 
-@router.get("/statements/grouped", response_model=StatementGroupPage)
+@router.get("/statements/grouped", response_model=StatementGroupPage, dependencies=[Depends(require_to_statements_read), Depends(require_to_contracts_read)])
 async def list_statements_grouped(
     db: AsyncSession = Depends(get_db),
     contract_id: uuid.UUID | None = None,
@@ -161,7 +170,7 @@ async def list_statements_grouped(
     )
 
 
-@router.get("/statements/export")
+@router.get("/statements/export", dependencies=[Depends(require_to_statements_read)])
 async def export_statements(
     format: str = Query("csv", pattern="^(csv|xlsx)$"),
     filters: StatementFilters = Depends(),
@@ -172,7 +181,7 @@ async def export_statements(
     return _file_response(payload, f"statements.{format}", "text/csv" if format == "csv" else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
-@router.get("/contracts/{contract_id}/statements", response_model=list[StatementRead])
+@router.get("/contracts/{contract_id}/statements", response_model=list[StatementRead], dependencies=[Depends(require_to_contracts_read), Depends(require_to_statements_read)])
 async def list_contract_statements(
     contract_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
@@ -187,24 +196,24 @@ async def list_contract_statements(
     )
 
 
-@router.post("/contracts/{contract_id}/statements", response_model=StatementRead, status_code=201)
+@router.post("/contracts/{contract_id}/statements", response_model=StatementRead, status_code=201, dependencies=[Depends(require_to_contracts_read), Depends(require_to_statements_write)])
 async def create_statement(contract_id: uuid.UUID, payload: StatementCreate, db: AsyncSession = Depends(get_db)):
     return await service.create_statement(db, contract_id, payload)
 
 
-@router.patch("/statements/{statement_id}", response_model=StatementRead)
+@router.patch("/statements/{statement_id}", response_model=StatementRead, dependencies=[Depends(require_to_statements_write)])
 async def update_statement(statement_id: uuid.UUID, payload: StatementUpdate, db: AsyncSession = Depends(get_db)):
     return await service.update_statement(db, statement_id, payload)
 
 
-@router.delete("/statements/{statement_id}", status_code=204)
+@router.delete("/statements/{statement_id}", status_code=204, dependencies=[Depends(require_to_statements_write), Depends(require_to_incomes_write)])
 async def delete_statement(statement_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
     await service.delete_statement(db, statement_id)
     return Response(status_code=204)
 
 
 # --------------------------------------------------------------------- incomes
-@router.get("/incomes", response_model=IncomePage)
+@router.get("/incomes", response_model=IncomePage, dependencies=[Depends(require_to_incomes_read)])
 async def list_incomes(
     filters: IncomeFilters = Depends(),
     db: AsyncSession = Depends(get_db),
@@ -214,14 +223,14 @@ async def list_incomes(
     return await service.list_incomes(db, limit=limit, offset=offset, **filters.as_kwargs())
 
 
-@router.post("/incomes/bulk-workflow", response_model=BulkWorkflowResult)
+@router.post("/incomes/bulk-workflow", response_model=BulkWorkflowResult, dependencies=[Depends(require_to_incomes_write)])
 async def bulk_income_workflow(payload: BulkWorkflowRequest, db: AsyncSession = Depends(get_db)):
     """Finalize or un-finalize many income letters in one call (the table's bulk action)."""
     status = IncomeWorkflow.FINAL if payload.action == "finalize" else IncomeWorkflow.DRAFT
     return await service.bulk_set_workflow(db, payload.income_ids, status)
 
 
-@router.post("/import/incomes", response_model=ImportReport)
+@router.post("/import/incomes", response_model=ImportReport, dependencies=[Depends(require_to_incomes_write)])
 async def import_incomes(
     file: UploadFile = File(...),
     dry_run: bool = True,
@@ -232,7 +241,7 @@ async def import_incomes(
     return await service.import_incomes(db, data, file.filename, dry_run=dry_run, user_id=context.id)
 
 
-@router.get("/incomes/export")
+@router.get("/incomes/export", dependencies=[Depends(require_to_incomes_read)])
 async def export_incomes(
     format: str = Query("csv", pattern="^(csv|xlsx|pdf)$"),
     filters: IncomeFilters = Depends(),
@@ -249,12 +258,12 @@ async def export_incomes(
     return _file_response(payload, f"incomes.{format}", "text/csv" if format == "csv" else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
-@router.get("/statements/{statement_id}/incomes", response_model=list[IncomeRead])
+@router.get("/statements/{statement_id}/incomes", response_model=list[IncomeRead], dependencies=[Depends(require_to_statements_read), Depends(require_to_incomes_read)])
 async def list_statement_incomes(statement_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
     return await service.list_statement_incomes(db, statement_id)
 
 
-@router.post("/statements/{statement_id}/incomes", response_model=IncomeRead, status_code=201)
+@router.post("/statements/{statement_id}/incomes", response_model=IncomeRead, status_code=201, dependencies=[Depends(require_to_statements_read), Depends(require_to_incomes_write)])
 async def create_income(
     statement_id: uuid.UUID,
     payload: IncomeCreate,
@@ -264,12 +273,12 @@ async def create_income(
     return await service.create_income(db, statement_id, payload, context.id)
 
 
-@router.patch("/incomes/{income_id}", response_model=IncomeRead)
+@router.patch("/incomes/{income_id}", response_model=IncomeRead, dependencies=[Depends(require_to_incomes_write)])
 async def update_income(income_id: uuid.UUID, payload: IncomeUpdate, db: AsyncSession = Depends(get_db)):
     return await service.update_income(db, income_id, payload)
 
 
-@router.put("/incomes/{income_id}/attachment")
+@router.put("/incomes/{income_id}/attachment", dependencies=[Depends(require_to_incomes_write)])
 async def replace_income_attachment(
     income_id: uuid.UUID,
     file: UploadFile = File(...),
@@ -281,7 +290,7 @@ async def replace_income_attachment(
     return income
 
 
-@router.get("/incomes/{income_id}/attachment")
+@router.get("/incomes/{income_id}/attachment", dependencies=[Depends(require_to_incomes_read)])
 async def get_income_attachment(income_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
     from app.core.exceptions import NotFoundError
     from app.features.technical_office.models import ToIncomeRegistration
@@ -306,29 +315,29 @@ async def get_income_attachment(income_id: uuid.UUID, db: AsyncSession = Depends
     )
 
 
-@router.delete("/incomes/{income_id}/attachment", status_code=204)
+@router.delete("/incomes/{income_id}/attachment", status_code=204, dependencies=[Depends(require_to_incomes_write)])
 async def delete_income_attachment(income_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
     await service.remove_income_attachment(db, income_id)
     return Response(status_code=204)
 
 
-@router.delete("/incomes/{income_id}", status_code=204)
+@router.delete("/incomes/{income_id}", status_code=204, dependencies=[Depends(require_to_incomes_write)])
 async def delete_income(income_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
     await service.delete_income(db, income_id)
     return Response(status_code=204)
 
 
-@router.post("/incomes/{income_id}/finalize", response_model=IncomeRead)
+@router.post("/incomes/{income_id}/finalize", response_model=IncomeRead, dependencies=[Depends(require_to_incomes_write)])
 async def finalize_income(income_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
     return await service.set_workflow_status(db, income_id, IncomeWorkflow.FINAL)
 
 
-@router.post("/incomes/{income_id}/unfinalize", response_model=IncomeRead)
+@router.post("/incomes/{income_id}/unfinalize", response_model=IncomeRead, dependencies=[Depends(require_to_incomes_write)])
 async def unfinalize_income(income_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
     return await service.set_workflow_status(db, income_id, IncomeWorkflow.DRAFT)
 
 
-@router.get("/incomes/{income_id}/letter.pdf")
+@router.get("/incomes/{income_id}/letter.pdf", dependencies=[Depends(require_to_incomes_read)])
 async def income_letter_pdf(income_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
     from app.core.exceptions import NotFoundError
     from app.features.technical_office.models import ToContract, ToIncomeRegistration, ToStatement
@@ -346,7 +355,7 @@ async def income_letter_pdf(income_id: uuid.UUID, db: AsyncSession = Depends(get
 
 
 # ---------------------------------------------------------------------- import
-@router.post("/import/contracts", response_model=ImportReport)
+@router.post("/import/contracts", response_model=ImportReport, dependencies=[Depends(require_to_contracts_write)])
 async def import_contracts(
     file: UploadFile = File(...),
     dry_run: bool = True,
@@ -357,7 +366,7 @@ async def import_contracts(
     return await service.import_contracts(db, data, file.filename, dry_run=dry_run, user_id=context.id)
 
 
-@router.post("/import/statements", response_model=ImportReport)
+@router.post("/import/statements", response_model=ImportReport, dependencies=[Depends(require_to_statements_write), Depends(require_to_contracts_write)])
 async def import_statements(
     file: UploadFile = File(...),
     dry_run: bool = True,
@@ -369,13 +378,27 @@ async def import_statements(
 
 
 @router.get("/import/template/{kind}")
-async def import_template(kind: str, format: str = Query("csv", pattern="^(csv|xlsx)$")):
-    from .export import template_csv, template_xlsx
+async def import_template(
+    kind: str,
+    format: str = Query("csv", pattern="^(csv|xlsx)$"),
+    context: UserContext = Depends(get_current_user_context),
+):
+    from app.core.exceptions import ForbiddenError
 
-    if kind not in ("contracts", "statements", "incomes"):
+    write_capability = {
+        "contracts": "technical_office.contracts.write",
+        "statements": "technical_office.statements.write",
+        "incomes": "technical_office.incomes.write",
+    }.get(kind)
+    if write_capability is None:
         from app.core.exceptions import NotFoundError
 
         raise NotFoundError("Template kind not found")
+    if not context.has_capability(write_capability):
+        raise ForbiddenError("Technical office write permission is required")
+
+    from .export import template_csv, template_xlsx
+
     payload = await asyncio.to_thread(template_xlsx if format == "xlsx" else template_csv, kind)
     return _file_response(
         payload,

@@ -8,7 +8,16 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.capabilities import PROJECTS_READ, PROJECTS_READ_ALL
+from app.core.capabilities import (
+    PROJECTS_READ,
+    PROJECTS_READ_ALL,
+    TO_CONTRACTS_READ,
+    TO_CONTRACTS_WRITE,
+    TO_INCOMES_READ,
+    TO_INCOMES_WRITE,
+    TO_STATEMENTS_READ,
+    TO_STATEMENTS_WRITE,
+)
 from app.core.database import get_db
 from app.core.exceptions import ForbiddenError, NotFoundError, UnauthorizedError
 from app.core.security import decode_access_token
@@ -217,6 +226,25 @@ async def require_technical_office_access(user: User = Depends(get_current_user)
     if not user.has_technical_office_access:
         raise ForbiddenError("Technical office access is required for this action")
     return user
+
+
+def _require_technical_office_capability(read_key: str, write_key: str, *, write: bool):
+    async def dependency(user: User = Depends(get_current_user)) -> User:
+        allowed = user.has_capability(write_key) if write else (user.has_capability(read_key) or user.has_capability(write_key))
+        if not allowed:
+            mode = "write" if write else "read"
+            raise ForbiddenError(f"Technical office {mode} permission is required")
+        return user
+
+    return dependency
+
+
+require_to_contracts_read = _require_technical_office_capability(TO_CONTRACTS_READ, TO_CONTRACTS_WRITE, write=False)
+require_to_contracts_write = _require_technical_office_capability(TO_CONTRACTS_READ, TO_CONTRACTS_WRITE, write=True)
+require_to_statements_read = _require_technical_office_capability(TO_STATEMENTS_READ, TO_STATEMENTS_WRITE, write=False)
+require_to_statements_write = _require_technical_office_capability(TO_STATEMENTS_READ, TO_STATEMENTS_WRITE, write=True)
+require_to_incomes_read = _require_technical_office_capability(TO_INCOMES_READ, TO_INCOMES_WRITE, write=False)
+require_to_incomes_write = _require_technical_office_capability(TO_INCOMES_READ, TO_INCOMES_WRITE, write=True)
 
 
 async def require_daily_payments_access(user: User = Depends(get_current_user)) -> User:
