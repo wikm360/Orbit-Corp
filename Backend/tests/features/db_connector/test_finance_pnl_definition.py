@@ -70,5 +70,8 @@ def test_auto_applied_increments_are_re_applicable_view_files():
         assert "CREATE OR ALTER VIEW" in text
         for forbidden in ("CREATE TABLE", "DROP ", "INSERT ", "UPDATE ", "DELETE ", "SELECT INTO", " INTO #"):
             assert forbidden not in text, (file.name, forbidden)
+    deployed = "".join(f.read_text(encoding="utf-8") for f in files)
+    for view in ("workshop_survey_year", "payroll_by_cost_center_month", "payroll_by_department_month"):
+        assert f"CREATE OR ALTER VIEW ai.{view} AS" in deployed, view
     first = layer.signature()
     assert first == layer.signature() and len(first) == 64

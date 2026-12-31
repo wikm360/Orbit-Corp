@@ -21,7 +21,7 @@ import pymssql
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # View-only files that can be re-applied at any time (never the materializing ones: 35_*, entities). Add a prefix when a release ships a new increment.
-INCREMENT_PREFIXES = ("41",)
+INCREMENT_PREFIXES = ("41", "61")
 WAIT_SECONDS = int(os.environ.get("RAHKARAN_LAYER_WAIT_SECONDS", "90"))
 
 HOST = os.environ.get("RAHKARAN_HOST") or os.environ.get("RAHKARAN_DB_HOST") or "mssql"
